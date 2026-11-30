@@ -809,6 +809,31 @@ def _attribution_last_width() -> tuple[str, ...]:
                             f"{COVERAGE}/narrowness_attribution.txt"), 2),)
 
 
+def _constant_fisher_ratio_range() -> tuple[str, ...]:
+    """Leading-order Var(sigma_hat^2) with a free constant over that without,
+    at sigma^2 = sigma_0^2 on the standard grid, over the four shapes. Computed
+    from the library's Fisher information, so it needs no table."""
+    from width_debias import (ConstantBaselineModel, Experiment, GaussianModel,
+                              GeneralizedGaussianModel, VoigtModel)
+    from width_debias.fisher import var_of_fitted_variance
+
+    x = Experiment().x
+    bases = (GaussianModel(), VoigtModel(), GeneralizedGaussianModel(shape=1.5),
+             GeneralizedGaussianModel(shape=4.0))
+    ratios = [Decimal(repr(var_of_fitted_variance(ConstantBaselineModel(base), x, 1.0, 1e-4)
+                           / var_of_fitted_variance(base, x, 1.0, 1e-4))) for base in bases]
+    return _rounded(min(ratios), 2), _rounded(max(ratios), 2)
+
+
+def _series_fixture_frames() -> tuple[str, ...]:
+    """Frames in the series CNR reference fixture: shapes x CNR_0 x runs x frames."""
+    import numpy as np
+
+    with np.load(ROOT / "tests" / "data" / "series_cnr_reference.npz") as fixture:
+        shape = fixture["profiles"].shape
+    return (str(int(np.prod(shape[:4]))),)
+
+
 # --------------------------------------------------------------------------
 # The claims
 # --------------------------------------------------------------------------
@@ -1008,7 +1033,7 @@ CLAIMS = [
                                       "within 0.004",),
               "docs/DERIVATION.md": ("matches the exact key to within 0.004 from CNR₀ 15",),
               "src/width_debias/bias_lookup.py": (
-                  "matched the exact key to within 0.004 from CNR_0 15",)}),
+                  "matched reading at the nominal width to within 0.004 from CNR_0 15",)}),
     Claim("high-N halide, iterated key against the exact key from CNR_0 15",
           lambda: _halide_key_gap("iterated"), {
               f"{HALIDE}/README.md": ("and the iterated key to within 0.002",)}),
@@ -1190,6 +1215,13 @@ CLAIMS = [
         f"{ESTIMATOR}/README.md": ("fitted variance 1.038, 1.016, 1.010 sigma_0^2",),
         f"{ESTIMATOR}/unbounded_fit_comparison_caption.md": ("(1.038, 1.016, and 1.010 σ₀²",),
         "src/width_debias/models.py": ("variance 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52",)}),
+    Claim("leading-order departure in the README, Gaussian and Voigt",
+          lambda: (_rounded(Decimal(_analytical("gaussian")[2]), 1), _analytical("voigt")[2]), {
+              "README.md": ("(per-frame CNR about 1.2, about 0.85 for Voigt)",)}),
+    Claim("constant-baseline Fisher variance ratio", _constant_fisher_ratio_range, {
+        "src/width_debias/models.py": ("variance by 1.13 to 1.34, by shape",)}),
+    Claim("frames in the series CNR fixture", _series_fixture_frames, {
+        "CHANGELOG.md": ("reproduces them on all 192 of its frames",)}),
     Claim("proof of concept, Gaussian CNR_0 5", _poc_gaussian_cnr0_5, {
         "experiments/poc-bias-correction/README.md": ("2.67 ± 0.86",),
         "experiments/poc-bias-correction/poc_demo_caption.md": ("2.67 ± 0.86 at CNR₀ 5",)}),

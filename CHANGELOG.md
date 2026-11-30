@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `series_cnr` (with its result `SeriesCNR`): a per-frame CNR for a delay
+  series whose error is uncorrelated with the width error to first order under
+  white noise. Each frame's amplitude is fitted on the profile model at unit
+  peak, with the template's variance and centre taken from the other frames by
+  Theil-Sen lines, and divided by one noise level pooled over the series. It
+  replaces the single-frame CNR (`per_frame_cnr`) in the subtracted bias, the
+  weight and the per-frame cutoff (min_cnr) where the lowest per-frame CNR in
+  the fit is below about 8, the boundary in an external simulation study;
+  above it, calibrated weights at the single-frame CNR are enough. The definition and its validation
+  come from an external simulation study; on a fixture regenerated from that
+  study's cells the template variances, centres and series CNRs equal its
+  reference values. Needs fft-cnr 0.4.2 or later for the noise level and
+  centres: 0.4.2 adds a second start to the generalized-Gaussian fit, which
+  moves the fitted centres the series CNR smooths, and that study ran on 0.4.2.
+  The default floor-referenced noise level is the square root of the noise
+  model's stored baseline variance, 0 for a frame where that variance is not
+  positive. The study first formed its floor levels on fft-cnr 0.4.0 from the
+  noise model's gain and read noise; with the stored-variance form its series
+  correction moves only slightly on its noise laws.
+- `ConstantBaselineModel`: the Gaussian, Voigt (fixed gamma) or
+  generalized-Gaussian width fit with a free constant baseline, equivariant
+  under a constant added to the profile. It needs its own calibration
+  (`calibrate_d_free(..., model=ConstantBaselineModel(base))`); no tables ship.
+  It is meant for a background that cannot be removed beforehand, on records
+  of about +/-6 sigma_0; on records of +/-4 sigma_0 the external study found
+  it not usable. Model specs take a `+constant` suffix, and the
+  Fisher-information functions count the constant as a nuisance parameter. Its
+  amplitude is bounded by twice the profile's range, not by the base fits'
+  twice max|y|, which cut off the peak on narrow windows (0.892 of the variance
+  on a noise-free Gaussian at +/-2 sigma with a constant of 0.3). Fits made
+  with the base fits' bound form differ slightly from these even where neither
+  bound binds, because scipy's 'trf' solver scales each parameter by its
+  distance to its bounds; the test fixture's fits with a constant use the range
+  bound, and the package reproduces them on all 192 of its frames.
+- `smoothing.theil_sen`, the robust line the series CNR uses.
+- `scripts/release_identity_check.py`, which byte-compares the outputs of the
+  paths an external simulation study used, of the Fisher-information
+  functions, and of the calibration-to-D pipeline under each noise law between
+  two git refs.
+
+### Unchanged
+
+- The paths an external simulation study used give the same results as
+  0.4.0: `scripts/release_identity_check.py v0.4.0 HEAD` finds 877 of 877
+  outputs byte-identical: 105 of 105 path outputs, 28 of 28
+  Fisher-information outputs, and 744 of 744 pipeline outputs (calibration and
+  application under the white and shot-noise laws, a Fickian and an anomalous
+  bed, a NaN frame, D under the library's weights, its calibration SE, and a
+  save and load round trip). The Fisher change counts a fitted constant only
+  for a model that fits one.
+
 ### Documentation
 
 - `CITATION.cff` and the README give the concept DOI, 10.5281/zenodo.24617596, which

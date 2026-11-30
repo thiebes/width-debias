@@ -137,17 +137,188 @@ calibration's geometry but does not check it against the data.
   unless asked. A CNR outside the calibrated grid takes the value at the
   nearest grid edge, and `msd_and_weights` then issues a
   `CalibrationRangeWarning`.
-- **The estimated CNR holds over a narrower range.** With the CNR estimated
-  from each frame by `fft-cnr` instead of known, the estimate is biased near
-  the cutoff (it does not scatter evenly about the exact value) and its error is
-  correlated with the width error, so the corrected mean D holds in simulation
-  only where every fitted frame stays well above the cutoff. How far above
-  depends on the profile shape and the diffusion length.
-  See
+- **Do not subtract at the single-frame CNR.** In an external simulation
+  study, subtracting the bias at the CNR estimated from each frame alone did
+  not improve on calibrated weighting at that CNR: the root-mean-square error
+  of one measurement was essentially unchanged, and from moderate initial CNRs
+  the mean without the subtraction was the closer to the nominal D in every
+  cell. Use one of the two methods in
+  [Which per-frame CNR](#which-per-frame-cnr-single-frame-or-series) instead.
+  See also
   [`experiments/wse2-strobescat`](https://github.com/thiebes/width-debias/tree/v0.5.0/experiments/wse2-strobescat).
 - **Estimate the CNR on the spot.** Cut each profile to about ±4 sigma_0 around
   the spot before calling `per_frame_cnr`. Background and fringe structure in a
-  full line cut corrupts the spectral CNR estimate at low signal.
+  full line cut corrupts the spectral CNR estimate at low signal. The cut must
+  still hold the widest frame whose single-frame CNR is used: in the same
+  study the median reading of `per_frame_cnr`'s generalized-Gaussian path
+  stayed close to the nominal CNR only when the record held several standard
+  deviations of that frame's own width on each side, and on narrower records
+  it read low or fell back to the peak path more often. fft-cnr's default peak
+  path needed a wider record still. Where the spot widens inside a fixed
+  record, use the series CNR, which does not need this.
+
+### Which per-frame CNR: single-frame or series
+
+The correction needs each frame's CNR, and there are two estimates of it, both
+one value per frame. The single-frame CNR (`per_frame_cnr`) comes from each
+frame alone; its error is correlated with that frame's width error. The series
+CNR (`series_cnr`), the series estimate of the per-frame CNR, fits each
+frame's amplitude on a template whose width and centre come from the other
+frames, over one noise level pooled over the series (from fft-cnr; DOI
+10.5281/zenodo.20691435), so its error is uncorrelated with the width error to
+first order under white noise. The tests check that its rank correlation with
+the width error stays within 0.06 of zero from a nominal per-frame CNR of 2
+(`tests/test_series_cnr.py`).
+
+Choose by the lowest per-frame CNR in the fit: the nominal per-frame CNR of the
+last fitted frame, which the experimenter computes from the initial CNR and the
+decay at that delay (and the spreading, where the peak falls as the profile
+spreads). The external study placed its cells by this value. The single-frame
+CNR of the last fitted frame is the practical substitute, but it was not the
+quantity tested.
+
+- **About 8 or more:** calibrated weights at the single-frame CNR are enough
+  (a lowest per-frame CNR of about 8 was the boundary in an external simulation
+  study, described below).
+- **Lower:** use calibrated weights and the subtraction at the series CNR.
+- **Either way:** do not weight by the inverse of each frame's own fit
+  variance (1 / SE^2).
+
+This guidance comes from the external simulation study (the four profile
+shapes, a range of D and initial CNR, each cell fitted over all 12 frames and
+over the delays up to one and two lifetimes). Calibrated weighting at the
+single-frame CNR read below the correction at the series CNR, by a margin that
+was small when the last fitted frame's per-frame CNR was high (largest there
+at small D) and that grew steadily as that CNR fell. The series correction
+agreed closely with the correction at the nominal (simulated) CNR in every
+combination of shape and D. Calibrated weights at the single-frame CNR read
+low on the three peaked shapes, and the series correction held every cell mean
+close to the nominal D from a lower initial CNR than they did. Weights from
+the inverse of each frame's own fit variance read far below the nominal D,
+with negative cell means on every shape at low initial CNR, and still read low
+where the last fitted frame's per-frame CNR was high. A weight of the form
+(sigma^2 / SE)^2 read above the nominal D, by more than calibrated weights at
+the nominal CNR did.
+
+In that study the calibration's contribution to the uncertainty,
+`calibration_D_se`, matched the observed change between separately built
+lookups for a correction at the nominal CNR, and overstated it for corrections
+at an estimated CNR, single-frame or series.
+
+The lookup is read at the CNR alone. In that geometry, where the mean squared
+width grows by a factor of 1.6 or less, the mean D from the D = 0 lookup lay
+close to the mean D with the bias read at each frame's true width, and the
+difference did not grow with D. Reading the lookup at a width taken from the
+data (a line through the corrected widths, or each frame's own fit) lowered D
+by more than that difference at low initial CNRs in most combinations, so do
+not read it at such a width in that geometry. Where the width grows
+several-fold, see `BiasLookup.var_bias` ("Choice of reading width").
+
+This guidance was observed with the three-parameter width fit in that geometry
+(profiles of 20 samples standard deviation on 241 samples, 12 frames over
+three lifetimes), at its sampling, and under white noise, with the peak
+falling by the decay alone and also as the profile spreads (a profile summed
+across the other axis). Between the two, the series correction barely moved.
+
+A second simulated geometry has records of +/-4 sigma_0, spots of 3.4 to 6.4
+samples standard deviation (nominally 3.5, 5 and 6.5 px), D of 0.1 to 1
+sigma_0^2/tau, and a variance growth of 1.6 to 7 over the series, with the peak
+falling as in a cut through the centre of a spot that spreads along both axes.
+There, weights and the subtraction at the series CNR, with the three-parameter
+fit, held every cell mean of D close to the nominal D from a much lower
+initial CNR than calibrated weights at the single-frame CNR needed, and the
+series correction agreed closely with the nominal-CNR correction. Calibrated
+weights at the single-frame CNR read above the nominal D, and higher than on
+the same noise with the peak falling by the decay alone, in every pair of spot
+size and D. On the widest frames the median series CNR read slightly below the
+nominal CNR. These are results in the initial CNR for a decay over three
+lifetimes, not per-frame thresholds, and the boundary of about 8 between the
+two methods was not re-derived at this geometry.
+
+The two methods, both with the per-frame cutoff (min_cnr):
+
+```python
+from width_debias import (GaussianModel, calibrate_d_free, fit_D, msd_and_weights,
+                          per_frame_cnr, series_cnr)
+
+model = GaussianModel()            # the same profile model as the calibration
+lookup = calibrate_d_free(cnr0, model=model)
+
+# Lowest per-frame CNR about 8 or more: calibrated weights at the single-frame CNR
+cnr = per_frame_cnr(profiles)
+msd, w = msd_and_weights("inverse_variance", variance, cnr, lookup, min_cnr=1.0)
+fit = fit_D(times, msd, w)
+
+# Lower: calibrated weights and the subtraction at the series CNR
+res = series_cnr(profiles, x, times, model, variances=variance)   # one CNR per frame
+msd, w = msd_and_weights("subtract", variance, res.cnr, lookup, min_cnr=1.0)
+fit = fit_D(times, msd, w)
+```
+
+Under shot noise the boundary of about 8 between the two methods was not
+established. With the default `noise="floor"`, the constant in both fits, the template
+centre taken from the other frames, and the peak falling as the profile
+spreads (Gaussian and p = 1.5 profiles), the series CNR with the subtraction
+stayed close to the result with the nominal floor-referenced CNR at every read
+noise tested, from 0 to 16 counts, though under most shot-noise combinations
+it read slightly low, by more than its combined standard error. Its gain over
+calibrated weights at the single-frame CNR is largest where the constant part
+of the noise is large (white noise, or a large read noise) and small where the
+signal's own shot noise dominates, because there the bias itself is small.
+
+With a free constant baseline in both fits (`ConstantBaselineModel`), the
+series CNR with the subtraction reproduced the nominal-CNR result within the
+combined standard error in every combination tested, with either amplitude
+bound (the range bound that `ConstantBaselineModel` uses was re-scored on the
+Gaussian profile only). The boundary of about 8 between the two methods was
+derived with three-parameter fits only. Fit the constant only where the data carry a
+background that cannot be removed beforehand, and then use a higher per-frame
+cutoff than the three-parameter fit needs in any unweighted fit (for example a
+fit of the anomalous exponent to the averaged trajectory): near the cutoff the
+fit with a constant runs away more often, and its calibrated bias there is far
+larger. On narrow records the constant is not usable. On records of +/-4
+sigma_0 (the second geometry above), the root-mean-square error of one
+measurement's D was clearly larger with it than without it, and with it the
+series CNR read well above the nominal-CNR result in a sizeable share of cells
+at large D (but not with the peak falling by the decay alone). So remove the
+background beforehand and use the three-parameter fit there. The advice above
+comes from records of +/-6 sigma_0, and no record width between +/-4 and +/-6
+sigma_0 was tested. The `ConstantBaselineModel` docstring gives the details.
+
+The per-frame cutoff (min_cnr) is needed because far below it the fitted width
+is dominated by noise, the calibrated mean is dominated by rare fits at the
+edge of the window, and a single subtraction can drive the corrected variance
+negative; a cutoff of 1 lies close to where the additive bias model itself
+departs from its leading 1/CNR^2 term (per-frame CNR about 1.2, about 0.85 for
+Voigt). The external study's simulations used `min_cnr=1.0`; this
+repository's measured-data analysis used 1.3, fixed before that study.
+Neither value was tuned. A frame whose series CNR is NaN could not get a
+template; leave it out like a frame below the cutoff.
+
+Limits:
+
+- The initial CNR from which every cell mean of the series correction lies
+  close to the nominal D depends on the diffusion length: it is higher for a
+  short diffusion length, and higher still for calibrated weights at the
+  single-frame CNR. Below the tested range the series CNR can fail badly: one
+  shot-noise cell at a low initial CNR, with a large read noise and the
+  constant in both fits, gave a mean many times the nominal D from a heavy
+  upper tail, far above the result with the nominal CNR. Neither measures D
+  there: only a small share of the realizations lie within a factor of 2 of
+  the nominal D.
+- With a calibration made for white noise, no fit recovered D under noise
+  correlated over 10 pixels along the profile (all read above the nominal D);
+  at 2 pixels the fits read close to it.
+- Every fit here corrects the mean over measurements, and one measurement
+  scatters widely. At D = 0.02 sigma_0^2/tau, with the series correction, a
+  large share of single measurements on the three peaked shapes lie outside a
+  factor of 2 of the nominal D at moderate initial CNRs, fewer as the initial
+  CNR rises; the root-mean-square error of one measurement is comparable to
+  the nominal D at the lowest of those initial CNRs.
+- `series_cnr` needs a delay series whose width changes smoothly with delay, and
+  fft-cnr 0.4.2 or later for its noise level and centres. If the width fit
+  carries a free constant baseline (`ConstantBaselineModel`), the amplitude fit
+  carries it too; a constant in one fit only biases the result.
 
 ## What the validation shows
 
