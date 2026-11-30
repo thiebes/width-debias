@@ -1,17 +1,14 @@
-"""Byte-compare the outputs of an external study's paths between two git refs.
+"""Byte-compare the outputs of the package's established paths between two git refs.
 
-An external simulation study ran on width-debias 0.4.0. A later release must
-leave the paths it used numerically unchanged, so that its results still
-describe this package. This script extracts ``src/`` at two refs, evaluates
-the same probe under each tree in a fresh interpreter, and reports how many
-outputs are byte-identical, in three groups:
+A release must leave the paths that an external simulation study used
+numerically unchanged, so that its results still describe this package. This
+script extracts ``src/`` at two refs, evaluates the same probe under each tree
+in a fresh interpreter, and reports how many outputs are byte-identical, in
+three groups:
 
-* ``paths`` -- the paths that study used: ``calibrate_d_free``
-  grids and ``var_bias`` for the four validation shapes, ``run_ensemble`` with
-  each model's width fit, ``corrected_variance`` and ``msd_and_weights`` for
-  all four schemes, ``fit_D`` with fixed weights, the joint (CNR, sigma^2)
-  lookup of the NC-solid calibration, the noise models, and the anomalous
-  bed (105 outputs).
+* ``paths`` -- calibration, ensembles, the four schemes and the slope fit for
+  the four validation shapes, a joint (CNR, sigma^2) lookup, the noise models
+  and the anomalous bed (105 outputs).
 * ``fisher`` -- the Fisher-information functions for the same four model
   specs: ``profile_jacobian``, ``var_of_fitted_variance`` (both estimators),
   ``sequence_fisher_information``, ``per_frame_crlb``, ``crlb_D``, and
@@ -24,7 +21,7 @@ outputs are byte-identical, in three groups:
   realisation, through all four schemes, ``fit_D`` with the library's own
   weights, ``calibration_D_se``, and a lookup without ``framevar_grid``
   (744 outputs). It runs after the other two groups with its own seeds, so
-  their outputs and counts are as they were before it was added.
+  it cannot change their outputs.
 
 Usage, from the repository root::
 
@@ -126,8 +123,7 @@ def probe_pipeline(wd, outputs: dict) -> None:
     shot-noise law, applies each lookup to a Fickian and an anomalous bed under
     every noise law with one NaN frame per realisation, and records what each
     scheme returns, D under the library's own weights, its calibration SE, a
-    lookup saved before ``framevar_grid`` existed, and a save and load round
-    trip.
+    lookup without ``framevar_grid``, and a save and load round trip.
     """
     from width_debias.noise import ShotNoise, WhiteNoise
 

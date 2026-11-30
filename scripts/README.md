@@ -38,13 +38,13 @@ Windows. Outputs go to `output/` with matching base names.
 ## Release checks
 
 - **`release_identity_check.py <ref_a> <ref_b>`** -- extracts `src/` at two git
-  refs and byte-compares the outputs of the paths an external simulation
-  study used (105 outputs), of the Fisher-information functions (28 outputs),
+  refs and byte-compares the outputs of the calibration, ensemble, scheme and
+  fit paths (105 outputs), of the Fisher-information functions (28 outputs),
   and of the calibration-to-D pipeline under each noise law, with a NaN frame
   and a save and load round trip (744 outputs), under each. Run it against
-  `v0.4.0`, on which that study ran, before a release, so that those paths
-  stay unchanged. Exit status 1 on any difference. It takes about 5 minutes on
-  one core.
+  the reference release (for example `v0.4.0`) before a release, so that
+  those paths stay unchanged. Exit status 1 on any difference. It takes about
+  5 minutes on one core.
 
 ## Summary figures
 
