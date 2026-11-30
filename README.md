@@ -225,8 +225,7 @@ not read it at such a width in that geometry. Where the width grows
 several-fold, see `BiasLookup.var_bias` ("Choice of reading width").
 
 This guidance was observed with the three-parameter width fit in the geometry
-of the default `Experiment` (profiles of 20 samples standard deviation on 241
-samples, 12 frames over three lifetimes), at its sampling, and under white
+of the default `Experiment`, at its sampling, and under white
 noise, with the peak falling by the decay alone and also as the profile
 spreads (a profile summed across the other axis). Between the two, the series
 correction barely moved.
@@ -294,8 +293,8 @@ measurement's D was clearly larger with it than without it, and with it the
 series CNR read well above the nominal-CNR result in a sizeable share of cells
 at large D (but not with the peak falling by the decay alone). So remove the
 background beforehand and use the three-parameter fit there. The advice above
-comes from records of +/-6 sigma_0 (the default `Experiment`), and no record
-width between those narrow records and +/-6 sigma_0 was tested. The
+comes from records as wide as the default `Experiment` window, and no record
+width between those narrow records and that window was tested. The
 `ConstantBaselineModel` docstring gives the details.
 
 The per-frame cutoff (min_cnr) is needed because far below it the fitted width
@@ -321,7 +320,7 @@ Limits:
   correlated over many pixels along the profile (all read above the nominal
   D); under noise correlated over only a few pixels the fits read close to it.
 - Every fit here corrects the mean over measurements, and one measurement
-  scatters widely. At D = 0.02 sigma_0^2/tau, with the series correction, a
+  scatters widely. In that study, with the series correction, a
   large share of single measurements on the three peaked shapes lie far from
   the nominal D at moderate initial CNRs, fewer as the initial CNR rises; the root-mean-square error of one measurement is comparable to
   the nominal D at the lowest of those initial CNRs.

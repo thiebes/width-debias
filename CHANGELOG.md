@@ -30,17 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.4.2's second start to the generalized-Gaussian fit moves the fitted
   centres the series CNR smooths. The default floor-referenced noise level is
   the square root of the noise model's stored baseline variance, 0 for a
-  frame where that variance is not positive; when that makes the pooled level
-  0, `series_cnr` raises ValueError and asks for `noise="noise_rms"` or a
-  known `noise_level`.
+  frame where that variance is not positive; when half the frames or more
+  have level 0, so that the pooled level is 0 or biased low, `series_cnr`
+  raises ValueError and asks for `noise="noise_rms"` or a known positive
+  `noise_level`.
 - `ConstantBaselineModel`: the Gaussian, Voigt (fixed gamma) or
   generalized-Gaussian width fit with a free constant baseline, equivariant
   under a constant added to the profile. It needs its own calibration
   (`calibrate_d_free(..., model=ConstantBaselineModel(base))`); no tables ship.
   `fit_variance` returns the width fit, and `fit_with_constant` returns it
   with the fitted constant. It is meant for a background that cannot be
-  removed beforehand, on records of about +/-6 sigma_0 (the default
-  `Experiment` window); on narrow records the external study found it not
+  removed beforehand, on records as wide as the default `Experiment` window;
+  on narrow records the external study found it not
   usable. Model specs take a `+constant` suffix, and the Fisher-information
   functions count the constant as a nuisance parameter. Its amplitude is
   bounded by twice the profile's range, not by the base fits' twice max|y|,
@@ -48,8 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bound form differ slightly from these even where neither bound binds,
   because scipy's 'trf' solver scales each parameter by its distance to its
   bounds; the test fixture's fits with a constant use the range bound, and
-  the package reproduces them on all 192 of its frames.
-- `smoothing.theil_sen`, the robust line the series CNR uses.
+  the package reproduces them on every frame.
 - `scripts/release_identity_check.py`, which byte-compares the outputs of the
   paths an external simulation study used, of the Fisher-information
   functions, and of the calibration-to-D pipeline under each noise law between

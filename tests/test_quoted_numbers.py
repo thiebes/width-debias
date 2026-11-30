@@ -825,15 +825,6 @@ def _constant_fisher_ratio_range() -> tuple[str, ...]:
     return _rounded(min(ratios), 2), _rounded(max(ratios), 2)
 
 
-def _series_fixture_frames() -> tuple[str, ...]:
-    """Frames in the series CNR reference fixture: shapes x CNR_0 x runs x frames."""
-    import numpy as np
-
-    with np.load(ROOT / "tests" / "data" / "series_cnr_reference.npz") as fixture:
-        shape = fixture["profiles"].shape
-    return (str(int(np.prod(shape[:4]))),)
-
-
 # --------------------------------------------------------------------------
 # The claims
 # --------------------------------------------------------------------------
@@ -1220,8 +1211,6 @@ CLAIMS = [
               "README.md": ("(per-frame CNR about 1.2, about 0.85 for Voigt)",)}),
     Claim("constant-baseline Fisher variance ratio", _constant_fisher_ratio_range, {
         "src/width_debias/models.py": ("variance by 1.13 to 1.34, by shape",)}),
-    Claim("frames in the series CNR fixture", _series_fixture_frames, {
-        "CHANGELOG.md": ("reproduces them on all 192 of its frames",)}),
     Claim("proof of concept, Gaussian CNR_0 5", _poc_gaussian_cnr0_5, {
         "experiments/poc-bias-correction/README.md": ("2.67 ± 0.86",),
         "experiments/poc-bias-correction/poc_demo_caption.md": ("2.67 ± 0.86 at CNR₀ 5",)}),
