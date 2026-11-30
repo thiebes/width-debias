@@ -31,11 +31,11 @@ repo-root `output/`; committed snapshots are here.
 ## Key result + figure
 
 The naive fit pins at the ballistic α = 2.0 for CNR₀ ≲ 13, and for α = 1.2
-also at CNR₀ 21. The working regime is CNR₀ 21 to 90, above the design threshold
-exp(t_max/τ) ≈ 20 (D-free Gaussian calibration of 60 CNR₀ × 1500 runs; 2000 runs
-per cell; Monte Carlo SE from 200 resamples of the realisations). There, the
-signed exponent error of the mean trajectory, α − α_ref pooled over the cells
-with inverse-variance weights, is:
+also at CNR₀ 21. The working regime is CNR₀ 21 to 90, above the design floor
+exp(t_max/τ) ≈ 20 (D-free Gaussian calibration of 60 CNR₀ × 1500 runs; 2000
+runs per cell; Monte Carlo SE from 200 resamples of the realisations). There,
+the signed exponent error of the mean trajectory, α − α_ref pooled over the
+cells with inverse-variance weights, is:
 
 | α_ref | Naive | z | Cells | Corrected | z | Cells |
 | ------- | ------- | ------- | ------- | ------- | ------- | ------- |

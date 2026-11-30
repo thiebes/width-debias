@@ -178,10 +178,10 @@ calibration's geometry but does not check it against the data.
   cell satisfies |residual| + 2 combined SE <= 0.3 x 2 D t_max, which is
   0.036 sigma_0^2 at D = 0.02 sigma_0^2/tau), where the leading-order bias model
   `var_bias = A / CNR^2` itself breaks (`experiments/correction-floor`). With
-  single-exponential decay to 3 tau, every frame stays above the cutoff from an
-  initial CNR of about 20 when the peak falls with the decay alone; a peak that
-  also falls as the profile spreads needs a higher initial CNR, the more so at
-  larger D.
+  single-exponential decay to 3 tau, every frame stays above a per-frame CNR of
+  about 1 from an initial CNR of about 20 when the peak falls with the decay
+  alone; a peak that also falls as the profile spreads needs a higher initial
+  CNR, the more so at larger D.
 - It corrects the anomalous exponent of subdiffusive transport as well as D
   (`experiments/subdiffusive-alpha`, `experiments/nc-solid`).
 

@@ -89,7 +89,7 @@ FONT = 9
 ALPHA_TRUE = (0.6, 0.8, 1.0, 1.2)
 MSD_END = 0.12               # matched end-point MSD (sigma0^2); L_D/FWHM_0 ~ 0.15
 CNR0_EVAL = (5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 90.0)
-FLOOR_CNR = 1.0              # per-profile working floor (nc_solid bed)
+FLOOR_CNR = 1.0              # per-frame cutoff (nc_solid bed)
 ALPHA_BOUNDS = (0.2, 2.0)    # power-law fit bounds on the exponent
 
 # D-free calibration grid (geometry-matched; built once, cached).
@@ -207,7 +207,7 @@ def recover_alpha(alpha_true: float, cnr0: float, model,
     # frames above the per-frame cutoff). The naive + cut arm applies the
     # cutoff without the subtraction, so naive -> naive + cut isolates the cut
     # and naive + cut -> corrected isolates the subtraction; below the design
-    # threshold, where the cut drops frames, naive -> corrected mixes both.
+    # floor, where the cut drops frames, naive -> corrected mixes both.
     dn, a_naive_traj = fit_msd_powerlaw(t, np.nanmean(ens.variance, axis=0))
     _, a_naive_cut_traj = fit_msd_powerlaw(t, np.nanmean(ens.variance, axis=0),
                                            mask=work)
@@ -271,7 +271,7 @@ def write_report(cells: list[CellSamples], model_name: str, n_frames: int,
     The figure of merit mirrors the project's metric (lower residual bias in
     the working regime is better): the mean absolute exponent error
     ``|alpha_recovered - alpha_true|`` over the operating points at or above the
-    design threshold, naive against corrected.
+    design floor, naive against corrected.
     """
     by_alpha = {a: [c for c in cells if c.alpha_true == a] for a in ALPHA_TRUE}
     lines = [
@@ -305,9 +305,9 @@ def write_report(cells: list[CellSamples], model_name: str, n_frames: int,
                 f"{med:5.2f} [{lo:4.2f},{hi:4.2f}]      | {c.d_corr_traj:7.2f}")
         lines.append("")
 
-    # Figures of merit over the working regime (cnr0 >= design threshold). There
-    # the cut drops no frame, so naive + cut equals naive and naive -> corrected
-    # is the subtraction alone. Cells have independent seeds, so their errors
+    # Figures of merit over the working regime (cnr0 >= design floor). There the
+    # cut drops no frame, so naive + cut equals naive and naive -> corrected is
+    # the subtraction alone. Cells have independent seeds, so their errors
     # combine independently; the SEs are Monte Carlo over realisations and leave
     # out the calibration's own error, which all cells share. A cell whose
     # exponent sits at a fit bound is left out of the pooled value: resampling
@@ -371,7 +371,7 @@ def make_figure(cells: list[CellSamples], model_name: str,
 
     Mean recovered alpha is the bias line; the shaded band is the inter-quartile
     spread (per-measurement precision, which widens as the contrast falls). The
-    truth line and the design-threshold marker frame each panel.
+    truth line and the design-floor marker frame each panel.
 
     matplotlib is imported here, not at module top, so the Monte Carlo's spawned
     worker processes (which re-import this script on Windows) do not pay the
