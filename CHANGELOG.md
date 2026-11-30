@@ -57,8 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Unchanged
 
-- The paths an external simulation study used give the same results as
-  0.4.0: `scripts/release_identity_check.py v0.4.0 HEAD` finds 877 of 877
+- The paths `scripts/release_identity_check.py` probes give the same results
+  as 0.4.0: `scripts/release_identity_check.py v0.4.0 HEAD` finds 877 of 877
   outputs byte-identical: 105 of 105 path outputs, 28 of 28
   Fisher-information outputs, and 744 of 744 pipeline outputs (calibration and
   application under the white and shot-noise laws, a Fickian and an anomalous

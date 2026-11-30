@@ -517,10 +517,11 @@ def test_series_cnr_converts_the_fitted_centre_from_pixels_to_x(stub_fft_cnr):
 
 
 def test_series_cnr_refuses_a_floor_level_that_is_not_resolved(stub_fft_cnr):
-    """More than half the frames with a non-positive baseline variance: the pooled floor is 0.
+    """Half the frames or more with a non-positive baseline variance: the pooled floor is 0 or low.
 
-    That would make every series CNR infinite, so series_cnr raises and names
-    the remedies. With fewer such frames the pooled level stays positive.
+    That would make every series CNR infinite or too high, so series_cnr raises
+    and names the remedies, also at exactly half, where the median would average
+    0 with a positive level. With fewer such frames the pooled level is positive.
     """
     from types import SimpleNamespace
     calls, state = stub_fft_cnr
@@ -533,6 +534,10 @@ def test_series_cnr_refuses_a_floor_level_that_is_not_resolved(stub_fft_cnr):
     with pytest.raises(ValueError, match="floor noise level is not resolved.*noise_rms"):
         series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
     calls.clear()                        # the stub numbers frames by call
+    state["noise_model"] = lambda i: noise_model(-0.01 if i < 3 else 0.04)   # 3 of 6
+    with pytest.raises(ValueError, match="floor noise level is not resolved"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
+    calls.clear()
     state["noise_model"] = lambda i: noise_model(-0.01 if i == 0 else 0.04)
     res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
     assert res.frame_noise[0] == 0.0 and res.noise_level == pytest.approx(0.2)

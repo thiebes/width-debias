@@ -317,9 +317,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         an external simulation study), and the floor is not resolved there.
         Falling back to ``noise_rms`` instead would put the mean-rate level,
         several times the floor level at low read noise, into the median. When
-        more than half the frames get level 0 the pooled level is 0, which
-        would make every series CNR infinite, so ``series_cnr`` raises
-        instead: pass ``noise="noise_rms"`` or a known ``noise_level``. A
+        half the frames or more get level 0 the pooled level is 0 or biased
+        low, which would make every series CNR infinite or too high, so
+        ``series_cnr`` raises instead: pass ``noise="noise_rms"`` or a known ``noise_level``. A
         frame whose noise model declines (fit skipped, a dim frame) uses its
         own ``noise_rms``. ``peak_snr`` is not used. The floor level was the
         primary noise level of an external simulation study on every noise
@@ -425,9 +425,12 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     if noise_level is not None:
         pooled = float(noise_level)
     elif np.isfinite(frame_noise).any():
-        pooled = float(np.nanmedian(frame_noise))
-        if pooled == 0.0:
+        finite = frame_noise[np.isfinite(frame_noise)]
+        # A median over half or more zero levels is 0, or the mean of 0 and the
+        # smallest positive level, which would inflate every series CNR.
+        if 2 * np.count_nonzero(finite == 0.0) >= finite.size:
             raise ValueError(_zero_pooled_level_message(noise, frame_noise))
+        pooled = float(np.nanmedian(frame_noise))
     else:
         pooled = float("nan")
 
@@ -450,10 +453,10 @@ def _zero_pooled_level_message(noise: str, frame_noise: np.ndarray) -> str:
     if noise == "floor":
         return (f"the floor noise level is not resolved: {zeros} of {finite} frames have a "
                 "non-positive baseline variance (little read noise), so the pooled level "
-                "is 0 and every series CNR would be infinite; pass noise='noise_rms' or a "
+                "is 0 or biased low and every series CNR would be too high; pass noise='noise_rms' or a "
                 "known noise_level")
     return (f"fft-cnr's noise level is 0 on {zeros} of {finite} frames, so the pooled level "
-            "is 0 and every series CNR would be infinite; pass a known noise_level")
+            "is 0 or biased low and every series CNR would be too high; pass a known noise_level")
 
 
 def _template_variances(times: np.ndarray, variances: np.ndarray, *,
