@@ -91,12 +91,12 @@ from __future__ import annotations
 import importlib.metadata
 import re
 from dataclasses import dataclass
-from types import SimpleNamespace
 
 import numpy as np
+from scipy.stats import theilslopes
 
-from .models import _FIXED_SHAPE_BASES, ConstantBaselineModel, VoigtModel
-from .smoothing import theil_sen
+from .fisher import _profile_stack
+from .models import ConstantBaselineModel, _require_fixed_shape
 
 __all__ = ["HAVE_FFT_CNR", "SERIES_FFT_CNR_MIN", "SeriesCNR", "per_frame_cnr",
            "series_cnr"]
@@ -114,8 +114,9 @@ _INSTALL_HINT = "install it with `pip install width-debias[cnr]`."
 SERIES_FFT_CNR_MIN = (0, 4, 2)
 _SERIES_MIN = ".".join(map(str, SERIES_FFT_CNR_MIN))
 _NOISE_LEVELS = ("floor", "noise_rms")
-# fft-cnr options series_cnr sets itself (see series_cnr, fft_cnr_kwargs).
-_RESERVED_FFT_CNR_OPTIONS = ("fit_model", "estimate_noise_model", "roi")
+# fft-cnr options series_cnr sets itself (see series_cnr, fft_cnr_kwargs). A
+# template would switch fft-cnr to its matched filter, which fits no centre.
+_RESERVED_FFT_CNR_OPTIONS = ("fit_model", "estimate_noise_model", "roi", "template")
 
 
 def per_frame_cnr(profiles: np.ndarray,
@@ -252,7 +253,8 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
        taper and no other mean subtraction.
     3. Noise level. One level for the series: the median over the frames of
        the per-frame noise level from ``fft-cnr`` (``noise``), or the value
-       passed as ``noise_level``. A median of 0 raises (see ``noise``).
+       passed as ``noise_level``. When half the frames or more have level 0
+       the median is 0 or biased low, and the function raises (see ``noise``).
     4. Series CNR = amplitude / noise level (dimensionless). Use it in place of
        the single-frame CNR wherever the correction takes a per-frame CNR: the
        subtracted bias, the weight, and the per-frame cutoff (``msd_and_weights(...,
@@ -332,8 +334,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     noise_level : a known noise level of the series in the profile's units.
         When given, ``noise`` is ignored and ``fft-cnr`` is called only if
         ``centres`` is ``None``, without its noise model; ``frame_noise`` is
-        then NaN. A level of 0 gives an infinite series CNR for a positive
-        amplitude (above every calibration point) and 0 otherwise.
+        then NaN. It must be positive: a level of 0 would make every series
+        CNR infinite, passing every cutoff and reading the lowest bias in the
+        lookup, the same reason a pooled level of 0 is refused.
     n_neighbours, clip : the number of other frames in the variance line (6)
         and the range of the template variance as multiples of their median
         variance ((0.5, 2.0)). Both were fixed once in an external simulation
@@ -342,8 +345,10 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         needs (3).
     **fft_cnr_kwargs : passed to ``fft_cnr.fft_cnr`` for every frame (for
         example ``window`` or ``rng``). ``fit_model``, ``estimate_noise_model``
-        and ``roi`` are set here; window the rows by slicing instead of
-        ``roi``, so the amplitude fit and the noise level see the same samples.
+        and ``roi`` are set here, and ``template`` is refused because it
+        switches ``fft-cnr`` to its matched filter, which fits no centre;
+        window the rows by slicing instead of ``roi``, so the amplitude fit
+        and the noise level see the same samples.
 
     Returns
     -------
@@ -353,16 +358,18 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     ------
     ValueError
         On inputs of the wrong shape, fewer than four frames, non-finite or
-        unordered ``x``, non-finite times, too few finite variances for any
+        unordered ``x``, non-finite times or times that are all equal (no
+        line through them), too few finite variances for any
         frame to get a template, a ``fit_constant`` that contradicts the
         model's own fit, an unknown ``noise``, ``min_neighbours`` and
         ``n_neighbours`` that do not satisfy
         ``2 <= min_neighbours <= n_neighbours``, a ``clip`` that does not
-        satisfy ``0 < low <= high``, a ``noise_level`` that is negative or
-        not finite, an ``fft_cnr_kwargs`` key that ``series_cnr`` sets itself
-        (``fit_model``, ``estimate_noise_model``, ``roi``), ``fft-cnr``
-        failing on every frame, or a pooled noise level of 0 from
-        ``fft-cnr``.
+        satisfy ``0 < low <= high``, a ``noise_level`` that is not positive
+        and finite, an ``fft_cnr_kwargs`` key that ``series_cnr`` sets or
+        refuses (``fit_model``, ``estimate_noise_model``, ``roi``,
+        ``template``), ``fft-cnr`` failing on every frame, or half the
+        frames or more with an ``fft-cnr`` noise level of 0, which makes the
+        pooled level 0 or biased low.
     TypeError
         For a model with no fixed template (moment, unbounded, Voigt with a
         fitted ``gamma``).
@@ -386,11 +393,13 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     lo, hi = (float(c) for c in clip)
     if not 0.0 < lo <= hi:
         raise ValueError(f"clip must satisfy 0 < low <= high, got {clip!r}")
-    if noise_level is not None and not (np.isfinite(noise_level) and noise_level >= 0):
-        raise ValueError(f"noise_level must be finite and non-negative, got {noise_level!r}")
+    if noise_level is not None and not (np.isfinite(noise_level) and noise_level > 0):
+        raise ValueError(f"noise_level must be finite and positive, got {noise_level!r}")
     reserved = sorted(set(fft_cnr_kwargs) & set(_RESERVED_FFT_CNR_OPTIONS))
     if reserved:
-        raise ValueError(f"series_cnr sets fft-cnr's {reserved} itself; slice the rows "
+        raise ValueError(f"series_cnr sets or refuses fft-cnr's {reserved}: it sets the "
+                         "fit model and noise model itself, needs the fitted centre a "
+                         "template gives up, and takes windowed rows; slice the rows "
                          "to window them")
 
     if variances is None:
@@ -416,7 +425,8 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
                     for row in profiles]
         if all(r.status == "estimator_failed" for r in readings):
             raise ValueError("fft-cnr failed on every frame, so the series has no noise "
-                             f"level or centres; first error: {readings[0].error}")
+                             f"level or centres; first error: {readings[0].error}"
+                             ) from readings[0].exception
         frame_noise = np.array([r.noise for r in readings])
         single = np.array([r.cnr for r in readings])
         status = tuple(r.status for r in readings)
@@ -459,6 +469,21 @@ def _zero_pooled_level_message(noise: str, frame_noise: np.ndarray) -> str:
             "is 0 or biased low and every series CNR would be too high; pass a known noise_level")
 
 
+def _theil_sen(t: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """Robust line through (t, y): (slope, intercept), NaN for both when all t are equal.
+
+    ``scipy.stats.theilslopes`` in its joint form (the intercept is the median
+    of ``y - slope * t``), so one wild frame moves neither. scipy raises when
+    no pair of points has distinct t; the template helpers read NaN there as
+    "no line".
+    """
+    t = np.asarray(t, float)
+    if np.all(t == t[0]):
+        return float("nan"), float("nan")
+    fit = theilslopes(np.asarray(y, float), t, method="joint")
+    return float(fit.slope), float(fit.intercept)
+
+
 def _template_variances(times: np.ndarray, variances: np.ndarray, *,
                        n_neighbours: int = 6, clip: tuple[float, float] = (0.5, 2.0),
                        min_neighbours: int = 3) -> np.ndarray:
@@ -480,7 +505,7 @@ def _template_variances(times: np.ndarray, variances: np.ndarray, *,
             continue
         order = np.lexsort((others, np.abs(times[others] - times[i])))
         nb = np.sort(others[order[:n_neighbours]])
-        slope, icpt = theil_sen(times[nb], variances[nb])
+        slope, icpt = _theil_sen(times[nb], variances[nb])
         med = float(np.median(variances[nb]))
         out[i] = np.clip(icpt + slope * times[i], clip[0] * med, clip[1] * med)
     return out
@@ -503,7 +528,7 @@ def _template_centres(times: np.ndarray, centres: np.ndarray, *,
         use[i] = False
         idx = np.flatnonzero(use)
         if idx.size >= 3:
-            slope, icpt = theil_sen(times[idx], centres[idx])
+            slope, icpt = _theil_sen(times[idx], centres[idx])
             value = icpt + slope * times[i]
             if np.isnan(value):            # all times equal: no line
                 value = float(np.median(centres[idx]))
@@ -550,6 +575,8 @@ def _check_series(profiles, x, times) -> tuple[np.ndarray, np.ndarray, np.ndarra
         raise ValueError("x must be finite and strictly increasing")
     if not np.all(np.isfinite(times)):
         raise ValueError("times must be finite")
+    if np.all(times == times[0]):
+        raise ValueError("times are all equal, so no template line can be drawn through them")
     return profiles, x, times
 
 
@@ -563,16 +590,17 @@ def _per_frame(name: str, values, n_frames: int) -> np.ndarray:
 def _template_model(model):
     """The model whose noise-free profile is the template (the base of a constant model)."""
     base = model.base if isinstance(model, ConstantBaselineModel) else model
-    if isinstance(base, VoigtModel) and base.fit_gamma:
-        raise TypeError("a VoigtModel with a fitted gamma has no fixed template")
-    if not isinstance(base, _FIXED_SHAPE_BASES):
-        raise TypeError(f"{type(model).__name__} has no fixed template; use GaussianModel, "
-                        "VoigtModel, GeneralizedGaussianModel or a ConstantBaselineModel "
-                        "of one of them")
+    _require_fixed_shape(base, "the series CNR's template (no fixed template otherwise)")
     return base
 
 
 def _resolve_fit_constant(model, fit_constant: bool | None, *, fitting: bool) -> bool:
+    """Whether the amplitude fit carries a constant: it must match the width fit's.
+
+    A constant in one fit only correlates the series CNR with the width error.
+    When the function fits the widths itself the model fixes the answer; with
+    caller-supplied variances only a constant model's refusal can be checked.
+    """
     model_constant = isinstance(model, ConstantBaselineModel)
     if fit_constant is None:
         return model_constant
@@ -593,19 +621,18 @@ def _unit_peak_templates(model, x: np.ndarray, variance: np.ndarray,
     out = np.full((variance.size, x.size), np.nan)
     for i, (v, c) in enumerate(zip(variance, centre)):
         if np.isfinite(v) and np.isfinite(c) and v > 0:
-            stand_in = SimpleNamespace(x=x, mean=float(c), amplitude=np.array([1.0]),
-                                       true_variance=np.array([float(v)]))
-            out[i] = model.noise_free_series(stand_in)[0]
+            out[i] = _profile_stack(model, x, [float(v)], [1.0], float(c))[0]
     return out
 
 
 def _over_noise(amplitude: np.ndarray, level: float) -> np.ndarray:
+    """Amplitude over the pooled level; all NaN when no level could be pooled.
+
+    A level of 0 never reaches here: series_cnr refuses it.
+    """
     if np.isnan(level):
         return np.full(amplitude.shape, np.nan)
-    if level > 0:
-        return amplitude / level
-    with np.errstate(invalid="ignore"):
-        return np.where(np.isnan(amplitude), np.nan, np.where(amplitude > 0, np.inf, 0.0))
+    return amplitude / level
 
 
 _SERIES_INSTALL_HINT = f"install it with `pip install \"fft-cnr>={_SERIES_MIN}\"`."
@@ -651,6 +678,7 @@ class _Reading:
     cnr: float
     status: str
     error: str = ""
+    exception: BaseException | None = None
 
 
 def _fft_cnr_reading(row: np.ndarray, x: np.ndarray, noise: str | None,
@@ -673,7 +701,7 @@ def _fft_cnr_reading(row: np.ndarray, x: np.ndarray, noise: str | None,
                        estimate_noise_model=noise == "floor", **fft_cnr_kwargs)
     except (ValueError, RuntimeError, ArithmeticError, np.linalg.LinAlgError) as err:
         return _Reading(np.nan, np.nan, np.nan, "estimator_failed",
-                        f"{type(err).__name__}: {err}")
+                        f"{type(err).__name__}: {err}", err)
     diagnostics = est.diagnostics
     if _FFT_CNR_03_KEY in diagnostics:
         raise ImportError(f"series_cnr needs fft-cnr {_SERIES_MIN} or later (this fft-cnr reports "

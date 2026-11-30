@@ -1,9 +1,9 @@
 """Tests of the series CNR (width_debias.cnr.series_cnr) and the constant-baseline width fit.
 
 Reference fixture ``data/series_cnr_reference.npz``: a fixture regenerated from
-an external simulation study's cells, two realizations at D = 0.02
-sigma_0^2/tau and initial CNR 8 and 21 for each of the four shapes (Gaussian,
-Voigt, generalized-Gaussian p = 1.5 and p = 4). The profiles are regenerated
+an external simulation study's cells, two realizations at each of two initial
+CNRs for each of the four shapes (Gaussian, Voigt, generalized-Gaussian
+p = 1.5 and p = 4); the cell parameters are in the fixture's own arrays. The profiles are regenerated
 from the cells' seeds; the fitted variances, the fft-cnr generalized-Gaussian
 centres (fft-cnr 0.4.2) and the pooled noise level come from that study's
 saved results; the expected template variances, template centres and series
@@ -15,7 +15,7 @@ The arrays of the fit with a constant (``variance_offset``,
 ``tpl_variance_offset``, ``cnr_constant``) come instead from refitting the
 same profiles with that study's fit with a constant under the amplitude bound
 ``ConstantBaselineModel`` uses, generated with numpy 2.4.2 and scipy 1.17.1;
-the package reproduces them bit for bit on all 192 frames.
+the package reproduces them bit for bit on every frame.
 """
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ from width_debias import (BiasLookup, ConstantBaselineModel, Experiment,
                           GaussianModel, GeneralizedGaussianModel, MomentModel,
                           VoigtModel, calibrate_cnr_sigma2, calibrate_d_free,
                           model_from_spec, series_cnr, spec_tag)
+from width_debias import cnr as cnr_module
 from width_debias.cnr import (SERIES_FFT_CNR_MIN, _installed_fft_cnr_version,
-                              _template_centres, _template_variances)
+                              _template_centres, _template_variances, _theil_sen)
 from width_debias.fisher import var_of_fitted_variance
-from width_debias.smoothing import theil_sen
 
 FIXTURE = Path(__file__).parent / "data" / "series_cnr_reference.npz"
 SHAPES = {"gaussian": GaussianModel(), "voigt": VoigtModel(),
@@ -177,9 +177,9 @@ def test_theil_sen_line_ignores_one_wild_point_and_equal_delays():
     t = np.arange(7.0)
     y = 2.0 + 0.5 * t
     y[3] = 100.0
-    slope, icpt = theil_sen(t, y)
+    slope, icpt = _theil_sen(t, y)
     assert slope == pytest.approx(0.5) and icpt == pytest.approx(2.0)
-    assert np.isnan(theil_sen(np.ones(4), np.arange(4.0))).all()
+    assert np.isnan(_theil_sen(np.ones(4), np.arange(4.0))).all()
 
 
 def test_template_variance_ranks_neighbours_by_delay_and_skips_unusable_frames():
@@ -195,7 +195,7 @@ def test_template_variance_ranks_neighbours_by_delay_and_skips_unusable_frames()
     np.testing.assert_allclose(out, variances, rtol=1e-12)
     # the clip bounds the line to 0.5 to 2 times the neighbours' median variance
     steep = np.array([0.0, 40.0, 30.0, 20.0, 10.0, 4.0, 2.0])
-    slope, icpt = theil_sen(np.arange(1.0, 7.0), steep[1:])
+    slope, icpt = _theil_sen(np.arange(1.0, 7.0), steep[1:])
     assert icpt > 2.0 * np.median(steep[1:])                   # the line would overshoot
     assert _template_variances(np.arange(7.0), steep)[0] == pytest.approx(2.0 * np.median(steep[1:]))
     lone = np.array([1.0, np.nan, np.nan, np.nan, 1.0, 1.0])
@@ -289,11 +289,33 @@ def test_series_cnr_enforces_the_constant_in_both_fits_or_neither():
     assert series_cnr(clean, x, t, GaussianModel(), variances=v, fit_constant=True, **kw).fit_constant
 
 
-def test_series_cnr_zero_noise_level_reads_above_every_calibration_point():
+def test_series_cnr_refuses_a_known_noise_level_of_zero():
+    """A caller's level of 0 would make every series CNR infinite, as a pooled 0 would."""
     clean, x, t, v = _toy_series()
-    res = series_cnr(clean, x, t, GaussianModel(), variances=v, centres=np.zeros(t.size),
-                     noise_level=0.0)
-    assert np.all(np.isinf(res.cnr))
+    with pytest.raises(ValueError, match="noise_level must be finite and positive"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v, centres=np.zeros(t.size),
+                   noise_level=0.0)
+
+
+def test_theil_sen_matches_scipy_joint_form():
+    """The private line is scipy's joint Theil-Sen, with NaN where all times are equal."""
+    from scipy.stats import theilslopes
+    rng = np.random.default_rng(7)
+    for n in (3, 4, 6, 7):
+        t = np.sort(rng.choice(20, size=n, replace=False)).astype(float)
+        t[1] = t[0] if n > 3 else t[1]                   # a tied time
+        y = rng.normal(size=n)
+        ref = theilslopes(y, t, method="joint")
+        assert _theil_sen(t, y) == (ref.slope, ref.intercept)
+
+
+def test_series_cnr_refuses_equal_times_and_an_fft_cnr_template():
+    clean, x, t, v = _toy_series()
+    kw = dict(variances=v, centres=np.zeros(t.size), noise_level=0.1)
+    with pytest.raises(ValueError, match="times are all equal"):
+        series_cnr(clean, x, np.ones(t.size), GaussianModel(), **kw)
+    with pytest.raises(ValueError, match=r"\['template'\]"):
+        series_cnr(clean, x, t, GaussianModel(), template=np.ones(x.size), **kw)
 
 
 # --------------------------------------------------------------------------
@@ -305,12 +327,20 @@ def _has_series_fft_cnr() -> bool:
     return version is not None and version >= SERIES_FFT_CNR_MIN
 
 
-def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres():
-    if _has_series_fft_cnr():
-        pytest.skip("fft-cnr 0.4.2 or later is installed")
+def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres(monkeypatch):
+    """The version guard refuses an older fft-cnr, and a missing one, whatever is installed."""
     clean, x, t, v = _toy_series()
-    with pytest.raises(ImportError, match="0.4.2"):
+    monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", True)
+    monkeypatch.setattr(cnr_module, "_installed_fft_cnr_version", lambda: (0, 4, 1))
+    with pytest.raises(ImportError, match=r"0\.4\.2 or later, found 0\.4\.1"):
         series_cnr(clean, x, t, GaussianModel(), variances=v)
+    monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", False)
+    with pytest.raises(ImportError, match="pass noise_level and centres"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v)
+    # with both given, fft-cnr is not needed at all
+    res = series_cnr(clean, x, t, GaussianModel(), variances=v, centres=np.zeros(t.size),
+                     noise_level=0.1)
+    assert np.all(np.isfinite(res.cnr))
 
 
 def test_series_cnr_fft_cnr_path_reproduces_the_reference_inputs(reference):
@@ -338,8 +368,8 @@ def _floor_reference():
     """Reference cells for the floor-referenced noise level.
 
     A fixture regenerated from an external simulation study's cells: Gaussian
-    profiles at initial CNR 21, D = 0.02 sigma_0^2/tau, two realizations each
-    of white noise and shot noise with read noise of 1 and 16 counts. Profiles
+    profiles at one initial CNR and D, two realizations each of white noise
+    and of shot noise at a low and a high read noise (values in the arrays). Profiles
     regenerated from the cells' seeds; expected per-frame noise_rms from that
     study's saved run, saved as float32. The floor levels are in
     ``series_cnr_floor041_reference.npz``.
@@ -542,9 +572,6 @@ def test_series_cnr_refuses_a_floor_level_that_is_not_resolved(stub_fft_cnr):
     res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
     assert res.frame_noise[0] == 0.0 and res.noise_level == pytest.approx(0.2)
     assert np.all(np.isfinite(res.cnr))
-    # a known level of 0 stays the caller's choice
-    assert np.all(np.isinf(series_cnr(clean, x, t, GaussianModel(), variances=v,
-                                      centres=np.zeros(t.size), noise_level=0.0).cnr))
 
 
 def test_series_cnr_rejects_the_fft_cnr_03_diagnostics_layout(stub_fft_cnr):

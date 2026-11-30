@@ -49,6 +49,8 @@ def profile_jacobian(model, x: np.ndarray, variance: float, *,
                      rel_step: float = 1e-4) -> np.ndarray:
     """Derivatives of one noise-free profile, shape (3, n_pix): d/dv, d/dA, d/dc.
 
+    Shape (4, n_pix) for a constant-baseline model (see below).
+
     Central differences in v and the centre c; the amplitude derivative is the
     profile over its amplitude, exact because every model is linear in its peak.
     A model whose width fit carries a free constant baseline

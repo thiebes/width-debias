@@ -380,8 +380,22 @@ class UnboundedGaussianModel:
 # --------------------------------------------------------------------------
 # The models with a fixed profile shape: the bases ConstantBaselineModel takes
 # and the models whose noise-free profile can serve as the series CNR's
-# template (a VoigtModel only with a fixed gamma, checked separately).
+# template (a VoigtModel only with a fixed gamma).
 _FIXED_SHAPE_BASES = (GaussianModel, VoigtModel, GeneralizedGaussianModel)
+
+
+def _require_fixed_shape(base, role: str) -> None:
+    """Raise TypeError unless ``base`` has a fixed profile shape.
+
+    A fitted shape parameter (a Voigt's free gamma) moves with the noise, so
+    neither a constant-baseline fit nor a template from the other frames can
+    hold it fixed. ``role`` names what the caller needs the shape for.
+    """
+    if isinstance(base, VoigtModel) and base.fit_gamma:
+        raise TypeError(f"{role} needs a VoigtModel with a fixed gamma")
+    if not isinstance(base, _FIXED_SHAPE_BASES):
+        raise TypeError(f"{role} needs a GaussianModel, VoigtModel or "
+                        f"GeneralizedGaussianModel, not {type(base).__name__}")
 
 
 @dataclass(frozen=True)
@@ -430,7 +444,7 @@ class ConstantBaselineModel:
     per-frame cutoff than the three-parameter fit needs in any unweighted fit.
     The free constant multiplies the variance of the fitted variance by 1.13
     to 1.34, by shape, and near the cutoff it lets more fits run away. In an
-    external simulation study (records of +/-6 sigma_0, the default
+    external simulation study (records as wide as the default
     :class:`~width_debias.simulate.Experiment` window, anomalous transport),
     fits with the constant ran away to several times the nominal variance more
     often than the three-parameter fits on the last, lowest-CNR frames, and
@@ -466,8 +480,8 @@ class ConstantBaselineModel:
     CNR. So on such records, remove the background beforehand and use the
     three-parameter fit. That result covers centred Gaussian spots on a flat
     baseline, its three-parameter results carry evaluation standard errors
-    only, and no record width between these narrow records and +/-6 sigma_0
-    was tested, so it sets no threshold between them.
+    only, and no record width between these narrow records and the default
+    ``Experiment`` window was tested, so it sets no threshold between them.
 
     When the series CNR (:func:`width_debias.cnr.series_cnr`) is used with
     this model, its amplitude fit carries the constant too; the width fit and
@@ -477,11 +491,7 @@ class ConstantBaselineModel:
     base: GaussianModel | VoigtModel | GeneralizedGaussianModel
 
     def __post_init__(self):
-        if isinstance(self.base, VoigtModel) and self.base.fit_gamma:
-            raise TypeError("ConstantBaselineModel takes a VoigtModel with a fixed gamma")
-        if not isinstance(self.base, _FIXED_SHAPE_BASES):
-            raise TypeError("ConstantBaselineModel takes a GaussianModel, VoigtModel "
-                            f"or GeneralizedGaussianModel, not {type(self.base).__name__}")
+        _require_fixed_shape(self.base, "ConstantBaselineModel")
 
     @property
     def name(self) -> str:
