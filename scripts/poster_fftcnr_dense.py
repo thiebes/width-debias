@@ -17,7 +17,7 @@ mismatch. Each profile is estimated through ``fit_model="generalized_gaussian"``
 A noise mode is selected on the command line. ``white`` (the default) adds the
 constant-sigma Gaussian noise the calibration is built on; ``shot`` uses the
 project's photon-counting :class:`width_debias.noise.ShotNoise` (pure Poisson,
-no read floor), whose variance follows the local signal. Under shot noise the
+no read noise), whose variance follows the local signal. Under shot noise the
 true CNR is the peak SNR -- peak counts / sqrt(peak counts) -- so the frame-0
 peak holds ``cnr**2`` counts and the target CNR is recovered by construction;
 the test asks whether fft-cnr's single, spatially-averaged noise estimate reads
@@ -47,7 +47,7 @@ from width_debias.noise import ShotNoise  # noqa: E402
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
 OUTPUT.mkdir(exist_ok=True)
 
-_SHOT = ShotNoise(read=0.0, poisson=True)   # photon-limited, no read floor
+_SHOT = ShotNoise(read=0.0, poisson=True)   # photon-limited, no read noise
 
 # Geometry and shape parameters -- identical to the external sweep.
 N = 512

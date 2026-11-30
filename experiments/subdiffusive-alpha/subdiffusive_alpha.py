@@ -30,11 +30,11 @@ Three analyses per operating point:
 * **naive** -- the field-standard fit: raw fitted variances, all frames, power
   law ``2 D t^alpha``.
 * **naive + cut** -- the raw variances fitted over only the frames above the
-  per-profile CNR floor, with no subtraction. It separates the two
+  per-frame cutoff, with no subtraction. It separates the two
   interventions the corrected arm combines.
 * **corrected** -- the ``subtract`` scheme: subtraction of the calibrated per-frame
   ``var_bias(CNR)``, then the same power-law fit over only the frames above the
-  per-profile CNR floor (the design rule: keep ``cnr0 * exp(-t/tau) >~ 1``,
+  per-frame cutoff (the design rule: keep ``cnr0 * exp(-t/tau) >~ 1``,
   i.e. ``cnr0 >~ exp(t_max/tau) ~ 20`` for ``t_max = 3 tau``).
 
 Each mean-trajectory exponent carries a Monte Carlo standard error from
@@ -115,7 +115,8 @@ def fit_msd_powerlaw(t: np.ndarray, var: np.ndarray,
 
     MSD uses the fitted t=0 width (``msd = var - var[0]``, the project
     invariant). The fit runs over ``t > 0`` with NaN frames dropped; ``mask``
-    (frames above the CNR floor) implements the discard-sub-floor-frames rule.
+    (frames above the CNR cutoff) implements the rule that discards frames
+    below the cutoff.
     """
     msd = var - var[0]
     keep = (t > 0) & np.isfinite(msd)
@@ -172,9 +173,9 @@ class CellSamples:
 
     alpha_true: float
     cnr0: float
-    frames_kept: float          # frames surviving the floor cut (deterministic in CNR)
+    frames_kept: float          # frames surviving the cutoff (deterministic in CNR)
     a_naive_traj: float         # exponent from the mean raw trajectory, all frames
-    a_naive_cut_traj: float     # exponent from the mean raw trajectory + floor cut
+    a_naive_cut_traj: float     # exponent from the mean raw trajectory + cutoff
     a_corr_traj: float          # exponent from the mean corrected trajectory + cut
     a_naive_se: float           # Monte Carlo standard errors of the three
     a_naive_cut_se: float       #   mean-trajectory exponents (resampling the
@@ -203,10 +204,10 @@ def recover_alpha(alpha_true: float, cnr0: float, model,
         for r in range(ens.n_runs)])
 
     # Bias: fit the mean trajectory (naive over all frames, corrected over the
-    # frames above the per-profile CNR floor). The naive + cut arm applies the
-    # floor cut without the subtraction, so naive -> naive + cut isolates the
-    # cut and naive + cut -> corrected isolates the subtraction; below the
-    # design floor, where the cut drops frames, naive -> corrected mixes both.
+    # frames above the per-frame cutoff). The naive + cut arm applies the
+    # cutoff without the subtraction, so naive -> naive + cut isolates the cut
+    # and naive + cut -> corrected isolates the subtraction; below the design
+    # threshold, where the cut drops frames, naive -> corrected mixes both.
     dn, a_naive_traj = fit_msd_powerlaw(t, np.nanmean(ens.variance, axis=0))
     _, a_naive_cut_traj = fit_msd_powerlaw(t, np.nanmean(ens.variance, axis=0),
                                            mask=work)
@@ -270,7 +271,7 @@ def write_report(cells: list[CellSamples], model_name: str, n_frames: int,
     The figure of merit mirrors the project's metric (lower residual bias in
     the working regime is better): the mean absolute exponent error
     ``|alpha_recovered - alpha_true|`` over the operating points at or above the
-    design floor, naive against corrected.
+    design threshold, naive against corrected.
     """
     by_alpha = {a: [c for c in cells if c.alpha_true == a] for a in ALPHA_TRUE}
     lines = [
@@ -304,9 +305,9 @@ def write_report(cells: list[CellSamples], model_name: str, n_frames: int,
                 f"{med:5.2f} [{lo:4.2f},{hi:4.2f}]      | {c.d_corr_traj:7.2f}")
         lines.append("")
 
-    # Figures of merit over the working regime (cnr0 >= design floor). There the
-    # cut drops no frame, so naive + cut equals naive and naive -> corrected is
-    # the subtraction alone. Cells have independent seeds, so their errors
+    # Figures of merit over the working regime (cnr0 >= design threshold). There
+    # the cut drops no frame, so naive + cut equals naive and naive -> corrected
+    # is the subtraction alone. Cells have independent seeds, so their errors
     # combine independently; the SEs are Monte Carlo over realisations and leave
     # out the calibration's own error, which all cells share. A cell whose
     # exponent sits at a fit bound is left out of the pooled value: resampling
@@ -370,7 +371,7 @@ def make_figure(cells: list[CellSamples], model_name: str,
 
     Mean recovered alpha is the bias line; the shaded band is the inter-quartile
     spread (per-measurement precision, which widens as the contrast falls). The
-    truth line and the design-floor marker frame each panel.
+    truth line and the design-threshold marker frame each panel.
 
     matplotlib is imported here, not at module top, so the Monte Carlo's spawned
     worker processes (which re-import this script on Windows) do not pay the
@@ -448,8 +449,9 @@ def main() -> None:
         cal_cnr0, n_runs_cal = np.geomspace(2.0, 100.0, 18), 300
         cnr0_grid, n_runs = (8.0, 21.0, 55.0), 300
         cal_tag = "_quick"
-    # The calibration is floor-independent, so it is shared across floor variants;
-    # only the reports/figures carry a floor tag when the floor is non-default.
+    # The calibration is independent of the cutoff, so it is shared across
+    # cutoff variants; only the reports/figures carry a floor tag when the
+    # cutoff is non-default.
     floor_tag = "" if args.floor == FLOOR_CNR else f"_floor{args.floor:g}"
     cal_path = OUTPUT / f"calibration_subdiffusive{suffix}{cal_tag}.npz"
     txt_path = OUTPUT / f"subdiffusive_alpha{suffix}{floor_tag}.txt"

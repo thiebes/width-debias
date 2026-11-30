@@ -18,17 +18,17 @@ Three design points:
     calibration and in the application fit alike. With the default span^2
     bound, the low-CNR fits wander toward the 3000 nm window and the
     calibration's bias explodes (the README's "The upper bound"). The bound,
-    the bounded fit and the per-frame CNR floor are defined here;
+    the bounded fit and the per-frame cutoff are defined here;
     ``br_halide_highn_perframe.py`` imports them, and the set's other scripts
-    read the fit and the floor through it, so every high-N script fits with
-    one bound and one floor.
+    read the fit and the cutoff through it, so every high-N script fits with
+    one bound and one cutoff.
   * **Fitted frames.** The peak falls about 150-fold over the 3 ns record, so
-    only the frames at or above the per-frame CNR floor of 1.3 enter the
+    only the frames at or above the per-frame cutoff of 1.3 enter the
     slope fit. Each arm's D is divided by the D of the noise-free fit over
     the same frames, the noise correction's target. The gap between that fit
     and the carrier second moment is profile shape, which no noise
     correction addresses.
-  * **Arms.** naive: the raw fits on the frames at or above the floor.
+  * **Arms.** naive: the raw fits on the frames at or above the cutoff.
     naive, CNR >= 3: the raw fits on the frames at or above per-frame CNR 3,
     the stricter cut a careful analyst would use instead of a correction.
     corrected: the raw fits minus the lookup's bias, on the same frames as
@@ -113,7 +113,7 @@ CNR0_SWEEP = (2.0, 3.0, 5.0, 8.0, 15.0, 20.0, 30.0, 50.0)
 N_SEEDS = 200
 N_BOOT = 200
 N_CAL_DRAWS = 200
-# The project's per-frame CNR floor, from the per-frame study: its joint
+# The project's per-frame cutoff, from the per-frame study: its joint
 # (CNR, sigma^2) lookup over-subtracts below about 1.3.
 FLOOR_CNR = 1.3
 STRICT_CNR = 3.0      # the stricter cut of the naive competitor
@@ -221,7 +221,7 @@ class CellResult:
     resid_cor_hi: float
     resid_cor_hi_se: float
     resid_cor_hi_cal: float
-    resid_naive_lo: float      # same, floor <= CNR < 3
+    resid_naive_lo: float      # same, cutoff <= CNR < 3
     resid_naive_lo_se: float
     resid_cor_lo: float
     resid_cor_lo_se: float

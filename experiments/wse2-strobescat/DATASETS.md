@@ -45,6 +45,6 @@ D) under per-sweep re-zeroing and is not used.
 
 ## Notes
 
-stroboSCAT is white / read-floor-dominated, which matches the shipped white
+stroboSCAT is white / read-noise-dominated, which matches the shipped white
 calibration. TPLM/TCSPC data is shot/Poisson and needs a shot-matched
 calibration, not the white one -- match the calibration to the technique.

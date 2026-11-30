@@ -25,7 +25,7 @@ inflate a fitted width at low CNR -- so the question is whether the anomalous
 Dfast is partly a noise-bias artifact. Two facts answer it:
 
 * The per-frame CNR is moderate (9-24) and the noise is white (the camera
-  differential has a constant read floor, gain ~ 0), so ``var_bias(CNR)`` is
+  differential has constant read noise, gain ~ 0), so ``var_bias(CNR)`` is
   below 0.01 of sigma0^2.
 * The CNR *rises* with delay (the TA bleach builds up over the first few hundred
   fs faster than the spot dilutes), so the bias is largest at t=0 -- the
@@ -70,7 +70,7 @@ DELAYS = [0, 60, 120, 260, 400]          # fs; the Fig 1d image delays
 SIGMA0_NM = 172.0                        # t=0 spot width (paper); sigma0^2 ref
 BAND = 2                                 # half-height of summed central band (px)
 FAST_MAX_FS = 260                        # fast-regime fit window upper edge (fs)
-FLOOR = 1.3                              # per-frame CNR over-subtraction floor
+FLOOR = 1.3                              # per-frame cutoff: over-subtracts below
 CAL_CNR0_GRID = np.logspace(np.log10(1.0), np.log10(150.0), 24)
 CAL_N_RUNS = 500
 NM2_PER_FS_TO_CM2_S = 10.0               # 1 nm^2/fs = 10 cm^2/s
@@ -232,7 +232,7 @@ def _figure(t_oa, m_oa, delays, msd5, msd5_corr, cnr, keep, floors,
     a.set_ylabel(r"MSD $=\sigma^2(t)-\sigma^2(0)$ (nm$^2$)", fontsize=fs)
     a.legend(frameon=False, fontsize=fs, loc="lower right")
 
-    # (b) per-frame CNR rises with delay; floor band
+    # (b) per-frame CNR rises with delay; cutoff band
     a = ax[1]
     a.plot(delays, cnr, "o-", color=SPAIN["green"], ms=5, lw=1)
     a.axhspan(0.5, FLOOR, color=SPAIN["red"], alpha=0.12)

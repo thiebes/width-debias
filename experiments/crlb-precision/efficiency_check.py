@@ -36,10 +36,10 @@ divided by sqrt(CRLB), for three arms:
   coincide with the current package.
 
 Each arm is computed with every frame and with frames below per-frame CNR 1
-dropped (the floor that ``validate_d_zero.py`` uses). A ratio of 1 is efficient.
-The bound holds for unbiased estimators, and the corrected D is unbiased within
-its SE across this grid (``docs/DERIVATION.md`` section 8), so the comparison
-is fair.
+dropped (the cutoff that ``validate_d_zero.py`` uses). A ratio of 1 is
+efficient. The bound holds for unbiased estimators, and the corrected D is
+unbiased within its SE across this grid (``docs/DERIVATION.md`` section 8), so
+the comparison is fair.
 
 ``generate`` caches the calibrations and evaluation ensembles under
 ``output/crlb-efficiency/`` (the Gaussian calibration is draw 0 of
@@ -185,7 +185,7 @@ def analyse() -> None:
         with np.load(_eval_path(spec)) as z:
             evar, ecnr = z["variance"], z["cnr"]
         nd, nc = len(D_VALUES), len(CNR0_VALUES)
-        # arms x floor x (D, CNR0) x (value, SE)
+        # arms x cutoff x (D, CNR0) x (value, SE)
         out = np.full((4, 2, nd, nc, 2), np.nan)
         root_crlb = np.full((nd, nc), np.nan)
         mean = np.full((2, nd, nc), np.nan)

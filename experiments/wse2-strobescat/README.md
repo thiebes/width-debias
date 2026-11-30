@@ -32,35 +32,35 @@ establish what the correction does on real measurements.
   estimator, so its corrected values are not a valid correction of those widths.
 - **The bias magnitude is established in simulation only.** The correction
   debiases the *mean* (and hence D, a mean-trend slope), not every individual
-  near-floor frame. The simulated recovery demo shows the true width recovered
-  (the reference is known there). Whether the corrected real-data D is closer to
-  the true D is untested; the planned check is a leave-one-out scan merge (the
-  merge of the other scans of a measurement as a higher-CNR reference for each
-  single scan).
+  frame near the cutoff. The simulated recovery demo shows the true width
+  recovered (the reference is known there). Whether the corrected real-data D is
+  closer to the true D is untested; the planned check is a leave-one-out scan
+  merge (the merge of the other scans of a measurement as a higher-CNR reference
+  for each single scan).
 
 ## The CNR key on real data: estimated, not exact
 
 The calibration (`calibrate_d_free`) is keyed on the exact per-frame CNR, which
 simulation knows. This pipeline keys the correction on the CNR that `fft-cnr`
 estimates from each frame, and that key sets three things at once: the
-subtracted bias, the weight, and the floor cut. An external simulation study
+subtracted bias, the weight, and the cutoff. An external simulation study
 tested the combination on the four validation shapes.
 
 - **Where the per-frame key holds.** With the exact key, which the validations
-  in this repository use, the correction holds down to the floor
+  in this repository use, the correction holds down to the per-profile floor
   (`experiments/dfree-calibration`, `experiments/correction-floor`). With the
   estimated key, it holds only where every fitted frame stays well above the
-  floor; how far above depends on the profile shape and the diffusion length.
+  cutoff; how far above depends on the profile shape and the diffusion length.
 - **Why.** Small random error in the key is tolerated; a biased key is not.
-  Near the floor the estimate is biased (it does not scatter evenly about the
-  exact value), so frames near the floor are corrected by the wrong amount and
+  Near the cutoff the estimate is biased (it does not scatter evenly about the
+  exact value), so frames near the cutoff are corrected by the wrong amount and
   frames below it can be admitted. The key and the width also come from the
   same frame, and their errors are correlated: a frame whose CNR reads high has
   a width that reads low.
-- **What does not fix it.** A stricter floor on the estimate, or dropping frames
-  whose CNR interval includes zero, selects frames by the same estimate, so
-  neither removes the cause. A calibration keyed on the estimate depends on the
-  distribution of true CNR it was built on, so it transfers poorly between
+- **What does not fix it.** A stricter cutoff on the estimate, or dropping
+  frames whose CNR interval includes zero, selects frames by the same estimate,
+  so neither removes the cause. A calibration keyed on the estimate depends on
+  the distribution of true CNR it was built on, so it transfers poorly between
   measurements.
 - **Cross-fitted key.** A key predicted for frame t from the other frames (a
   robust straight-line fit of log CNR against time) does not share that frame's
@@ -130,8 +130,8 @@ CPU contention.
 - Benefit (simulation): `diagnostics/_frame_ladder/0_simulated_benefit.png` and
   `0b_simulated_distribution.png` -- the true width recovered from frames that
   look unusable; the ensemble distribution recentered on truth.
-- Limitation: `diagnostics/_frame_ladder/5_cnr00.5_*` -- below-floor
-  over-subtraction.
+- Limitation: `diagnostics/_frame_ladder/5_cnr00.5_*` -- over-subtraction
+  below the cutoff.
 - **Real-data panel: `realdata_panel_MoSSe-26_32.png`** (caption
   `realdata_panel_MoSSe-26_32_caption.md`) -- the correction on the clean
   **MoSSe alloy** `26_32/250716` (sample `250716_MoSSe_mystery`, **not WSe2**),

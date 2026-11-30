@@ -24,7 +24,7 @@ Two analyses per Br fraction and CNR_0, scored against the noiseless Gaussian fi
 
   * **naive** -- raw fitted variances, all frames, power law MSD = 2 D t^alpha.
   * **corrected** -- the ``subtract`` scheme: subtraction of the calibrated per-frame
-    var_bias(CNR), then the same fit over frames above the per-frame CNR floor.
+    var_bias(CNR), then the same fit over frames above the per-frame cutoff.
 
 The Gaussian D-free calibration is built once at this geometry (narrow window) and
 cached. The Gaussian fit on a mildly flat-topped profile (shape exponent ~ 2.35)
@@ -95,7 +95,7 @@ def fit_msd_powerlaw(t: np.ndarray, var: np.ndarray,
     """Field-standard MSD = 2 D t^alpha fit; returns (D, alpha) with D in nm^2/ns.
 
     MSD uses the fitted t=0 width (``var - var[0]``); the fit runs over t > 0 with
-    NaN frames dropped, and ``mask`` restricts it to frames above the CNR floor.
+    NaN frames dropped, and ``mask`` restricts it to frames above the cutoff.
     """
     msd = var - var[0]
     keep = (t > 0) & np.isfinite(msd)

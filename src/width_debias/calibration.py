@@ -158,7 +158,7 @@ def _cell_fits(model, pixel_x: np.ndarray, cnr: float, variance: float,
         b = float(background)
         rn = float(read_noise)
         g = float(gain)
-        base_noise = np.sqrt(g * b + rn * rn)   # shot(gain*signal) + read floor
+        base_noise = np.sqrt(g * b + rn * rn)   # shot(gain*signal) + read noise
         peak = float(cnr) * base_noise          # CNR = peak / baseline noise
         clean = _single_frame_profile(model, pixel_x, variance, peak)
         edge = max(3, pixel_x.size // 8)
@@ -196,7 +196,7 @@ def _cell_worker(args):
     relation ``var = gain * signal + read_noise^2``: per pixel,
     ``gain * Poisson((clean_counts + background) / gain) + Normal(0, read_noise)``
     -- shot noise that rides on the signal (slope ``gain``) plus a constant
-    Gaussian read/electronic floor. The two are independent, not a fraction:
+    Gaussian read/electronic noise. The two are independent, not a fraction:
     ``gain = 1, read_noise = 0`` is pure photon counting (TCSPC/APD); ``gain > 1``
     is an excess-noise/conversion factor; a large ``read_noise`` is
     read-noise-dominated (camera-like). ``gain`` and ``read_noise`` are detector

@@ -14,7 +14,7 @@ rerun):
   own t0 and then combined into a single MSD curve with one fit -- the
   legitimate multi-dataset merge.
 
-Both views keep the per-frame CNR floor and the sustained-tail truncation. The
+Both views keep the per-frame cutoff and the sustained-tail truncation. The
 original global-baseline ``msd_corrected.png`` is left untouched for comparison.
 
 Usage::
@@ -71,7 +71,7 @@ def _batch_labels(label, t_sorted):
 
 
 def _fitD(t, msd, se, keep):
-    """Re-zero already done by caller; CNR floor + sustained-tail, inv-var fit."""
+    """Re-zero already done by caller; CNR cutoff + sustained-tail, inv-var fit."""
     retained, cut = truncate_degraded_tail(t, msd, se, keep)
     w = (1.0 / np.maximum(se, 1e-9) ** 2) * retained
     return fit_D(t, msd, w), retained, cut

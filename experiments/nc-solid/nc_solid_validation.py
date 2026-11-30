@@ -78,8 +78,8 @@ def fit_msd_powerlaw(t: np.ndarray, var: np.ndarray,
 
     MSD uses the fitted t=0 width: ``msd = var - var[0]`` (per the project
     invariant). Fit over t > 0; NaN frames are dropped. If ``mask`` is given
-    (e.g. frames above the per-profile CNR floor), only those frames are fit --
-    this is the "discard sub-floor frames" design rule.
+    (e.g. frames above the per-frame cutoff), only those frames are fit --
+    this is the "discard frames below the cutoff" design rule.
     """
     msd = var - var[0]
     m = (t > 0) & np.isfinite(msd)

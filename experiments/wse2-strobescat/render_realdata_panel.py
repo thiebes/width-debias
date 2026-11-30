@@ -8,7 +8,7 @@ not the ratio of his sigma(um) to the px fit, which depends on the fit).
 
 Numbers-only (no fit lines): naive sigma^2 (red, open) vs corrected (blue,
 filled), error bars, D and the ratio in the legend. Frames below the per-frame
-CNR floor (``FLOOR``, where the subtraction over-corrects -- the correction's
+CNR cutoff (``FLOOR``, where the subtraction over-corrects -- the correction's
 documented limitation) are flagged and excluded from the fit.
 
 The panel shows what the correction does; it is not a validation. The
@@ -70,7 +70,7 @@ def build():
         base_n[s] = var_naive[s][0]; base_c[s] = var_corr[s][0]
     msd_n = var_naive - base_n; msd_c = var_corr - base_c
     scale = UM_PER_PX ** 2             # um^2 per px^2
-    # fit + display over the early diffusive window (t <= 2 ns), CNR floor.
+    # fit + display over the early diffusive window (t <= 2 ns), CNR cutoff.
     fit_mask = (cnr >= FLOOR) & (t <= T_FIT)
     w = (1.0 / np.maximum(se_naive, 1e-9) ** 2) * fit_mask
     d_n = fit_D(t, msd_n, w); d_c = fit_D(t, msd_c, w)
