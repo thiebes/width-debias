@@ -248,7 +248,7 @@ def per_frame_cnr(profiles: np.ndarray):
 def decide_noise_law(gain: np.ndarray, read: np.ndarray, amp: np.ndarray) -> str:
     """Classify the noise law from fft-cnr's ``var = gain*signal + read^2`` fit.
 
-    stroboSCAT differential frames are read/floor dominated (white): the fitted
+    stroboSCAT differential frames are read-noise dominated (white): the fitted
     ``gain`` sits at the noise level (it flips sign frame to frame) and the shot
     variance at the peak (``gain*amp``) stays below the read variance
     (``read^2``). Call it ``shot`` only when the gain is robustly positive
@@ -432,12 +432,12 @@ def process(name: str):
     se_corr = se_naive.copy()                        # var_bias MC error deferred
     keep = cnr >= FLOOR
 
-    # MSD = sigma^2(t) - sigma^2(t0); D = slope/2. Naive is well-defined over all
-    # frames; the *corrected* fit is only valid above the cutoff (below it
-    # var_bias ~ A/CNR^2 over-subtracts). On top of the cutoff, the late tail is
-    # truncated where the corrected MSD sustainedly departs the trend (a
-    # degraded noisy tail, not an isolated early blip); the headline fit is over
-    # the retained frames.
+    # MSD = sigma^2(t) - sigma^2(t0); D = slope/2. Naive is well-defined over
+    # all frames; the *corrected* fit is only valid above the cutoff (below it
+    # var_bias ~ A/CNR^2 over-subtracts). In addition to the cutoff, the late
+    # tail is truncated where the corrected MSD sustainedly departs the trend
+    # (a degraded noisy tail, not an isolated early blip); the headline fit is
+    # over the retained frames.
     #
     # De-parity: each measurement is a merge of interleaved delay sweeps, each
     # with its own sigma^2(0). A single global baseline injects a spurious slope

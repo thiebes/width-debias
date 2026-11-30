@@ -41,10 +41,11 @@ The bed supports three technical results:
 - The recombination and emission terms are bimolecular in the free population,
   so they carry x², not x (checked against Marc's authoritative code).
 - The 2-D lookup over-subtracts below a per-frame CNR between 1.13 and 1.37 on
-  this bed (`diagnose_overcorrection.txt`: A = 2000, CNR_0 6, 12, 25, 50, 4000
-  fits per frame; walking down in CNR, the first gap resolved at 3 SE is
-  +0.012 um^2 at CNR 1.13, and the 31 frames from CNR 1.37 up have gaps of
-  -0.004 to +0.001 um^2, |z| <= 2.4). This supports the per-frame cutoff of 1.3
+  this bed (labelled per-frame floor implied in the table;
+  `diagnose_overcorrection.txt`: A = 2000, CNR_0 6, 12, 25, 50, 4000 fits per
+  frame; walking down in CNR, the first gap resolved at 3 SE is +0.012 um^2 at
+  CNR 1.13, and the 31 frames from CNR 1.37 up have gaps of -0.004 to +0.001
+  um^2, |z| <= 2.4). This supports the per-frame cutoff of 1.3
   that the real-data scripts apply. Below CNR 1 the gaps are large in both
   directions, but those frames are dropped in every application.
 

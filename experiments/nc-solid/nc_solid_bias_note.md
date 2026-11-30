@@ -266,8 +266,8 @@ same. Produced by
 > exponent across the measured regime, leaving only a small residual that grows
 > toward the lowest contrast (about 0.01 at CNR₀ ≈ 30). The inset extends the sweep
 > to low contrast (naive only): below CNR₀ ≈ 30 the apparent exponent climbs toward
-> the ballistic ceiling (α = 2), saturating there below CNR₀ ≈ 8 (below the
-> per-frame cutoff the correction over-subtracts erratically, so it is shown only
-> in the main panel). Because the bias can only raise the exponent, it masks
+> the ballistic ceiling (α = 2), saturating there below CNR₀ ≈ 8 (at low
+> per-frame CNR the correction over-subtracts erratically, so it is shown only in
+> the main panel). Because the bias can only raise the exponent, it masks
 > subdiffusion but never creates it — the effect is generic to the low-contrast,
 > short-diffusion-length regime, not specific to one material.

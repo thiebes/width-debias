@@ -15,8 +15,8 @@ Error bars are the bootstrap standard error of each exponent over the seeds -- t
 per-seed-exponent s.d. / sqrt(n_seeds) underestimates it, because the exponent of
 the mean trajectory is a nonlinear functional of the seeds. Below CNR_0 ~ 30 the
 naive exponent climbs to the ballistic ceiling (alpha = 2); the inset shows that
-divergence (naive only -- the correction breaks down erratically below the
-per-frame cutoff there).
+divergence (naive only -- the correction breaks down erratically at low
+per-frame CNR there).
 
 Reuses the parallel sweep machinery in `nc_solid_alpha_vs_cnr.py`. Heavy
 (one sample x dense grid x many seeds). Set WIDTH_DEBIAS_WORKERS to the number
@@ -255,8 +255,8 @@ def main() -> None:
     axin.axhline(a_true, color=FLAG_YELLOW, lw=1.6)
     axin.axvspan(30.0, icnr.max(), color="#c9c9c9", alpha=0.35, lw=0)
     # inset shows the naive ballistic divergence only; the corrected series
-    # breaks down erratically below the cutoff here, so its story stays in the
-    # main panel
+    # breaks down erratically at low per-frame CNR here, so its story stays in
+    # the main panel
     axin.plot(icnr, ialpha, "o", color=FLAG_RED, ms=2.6)
     axin.set_xlim(icnr.min() * 0.85, icnr.max() * 1.15)
     axin.set_ylim(a_true - 0.05, 2.10)

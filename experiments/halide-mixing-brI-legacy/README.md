@@ -14,8 +14,9 @@ stress test. The clean high-statistics Br-I bed is
 
 - `br_data.py` -- loader; reads the diffmaps from the data root's `halide_mixing/`
   folder.
-- `br_halide_validation.py` -- Gaussian fit + `subtract` + cutoff; naive vs
-  corrected vs particle truth across three Br fractions and a CNR0 sweep.
+- `br_halide_validation.py` -- Gaussian fit + `subtract` + cutoff (labelled
+  floor cut in the figure legend); naive vs corrected vs particle truth across
+  three Br fractions and a CNR0 sweep.
 - `rerun/` -- instructions and helpers for running, topping up, averaging and
   collapsing multiple simulation instances (`run_instances.sh`,
   `rerun_unique.sh`, `rerun_all_unique.sh`, `average_diffmaps.py`,
