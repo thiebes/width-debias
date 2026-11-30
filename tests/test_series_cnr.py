@@ -15,10 +15,7 @@ The arrays of the fit with a constant (``variance_offset``,
 ``tpl_variance_offset``, ``cnr_constant``) come instead from refitting the
 same profiles with that study's fit with a constant under the amplitude bound
 ``ConstantBaselineModel`` uses, generated with numpy 2.4.2 and scipy 1.17.1;
-the package reproduces them bit for bit on all 192 frames. Fits made with an
-earlier bound, 2 max|y - median(y)|, differ slightly from these even where it
-never binds (scipy's 'trf' solver scales each parameter by its distance to its
-bounds, so the bound moves the fit).
+the package reproduces them bit for bit on all 192 frames.
 """
 from __future__ import annotations
 
@@ -33,7 +30,8 @@ from width_debias import (BiasLookup, ConstantBaselineModel, Experiment,
                           GaussianModel, GeneralizedGaussianModel, MomentModel,
                           VoigtModel, calibrate_cnr_sigma2, calibrate_d_free,
                           model_from_spec, series_cnr, spec_tag)
-from width_debias.cnr import template_centres, template_variances
+from width_debias.cnr import (SERIES_FFT_CNR_MIN, _installed_fft_cnr_version,
+                              _template_centres, _template_variances)
 from width_debias.fisher import var_of_fitted_variance
 from width_debias.smoothing import theil_sen
 
@@ -72,7 +70,7 @@ def test_series_cnr_matches_the_reference_fixture(reference):
         np.testing.assert_allclose(plain.template_centre, ref["tpl_centre"][cell],
                                    rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(plain.cnr, ref["cnr"][cell], rtol=1e-10)
-        assert not plain.baseline
+        assert not plain.fit_constant
 
 
 def test_series_cnr_with_a_constant_matches_the_reference_fixture(reference):
@@ -80,7 +78,7 @@ def test_series_cnr_with_a_constant_matches_the_reference_fixture(reference):
     ref = reference
     for model, cell in _cells(ref):
         common = dict(centres=ref["centres"][cell], noise_level=float(ref["noise"][cell]),
-                      baseline=True)
+                      fit_constant=True)
         both = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
                           variances=ref["variance_offset"][cell], **common)
         np.testing.assert_allclose(both.template_variance, ref["tpl_variance_offset"][cell],
@@ -148,7 +146,7 @@ def test_series_cnr_is_uncorrelated_with_the_width_error_under_white_noise(white
 def test_constant_in_the_amplitude_fit_only_correlates_with_the_width_error(white_noise_cell):
     """With the constant in the amplitude fit only, the correlation is negative and outside the band."""
     exp, model, noisy, variance, sigma, nominal = white_noise_cell
-    key = np.array([_series(exp, model, run, v, sigma, baseline=True)
+    key = np.array([_series(exp, model, run, v, sigma, fit_constant=True)
                     for run, v in zip(noisy, variance)])
     rho = _mean_rank_correlation(key, variance - exp.true_variance, nominal)
     assert rho < -RANK_BAND, rho
@@ -188,32 +186,32 @@ def test_template_variance_ranks_neighbours_by_delay_and_skips_unusable_frames()
     """Uneven delays pick neighbours by delay, not index; a NaN frame is replaced, not fatal."""
     delays = np.array([0.0, 0.1, 0.2, 0.3, 5.0, 10.0, 20.0, 40.0])
     variances = 1.0 + 0.01 * delays
-    out = template_variances(delays, variances, n_neighbours=3)
+    out = _template_variances(delays, variances, n_neighbours=3)
     np.testing.assert_allclose(out, variances, rtol=1e-12)     # an exact line is reproduced
     with_nan = variances.copy()
     with_nan[2] = np.nan
-    out = template_variances(delays, with_nan, n_neighbours=3)
+    out = _template_variances(delays, with_nan, n_neighbours=3)
     assert np.all(np.isfinite(out))                            # frame 2 still gets a template
     np.testing.assert_allclose(out, variances, rtol=1e-12)
     # the clip bounds the line to 0.5 to 2 times the neighbours' median variance
     steep = np.array([0.0, 40.0, 30.0, 20.0, 10.0, 4.0, 2.0])
     slope, icpt = theil_sen(np.arange(1.0, 7.0), steep[1:])
     assert icpt > 2.0 * np.median(steep[1:])                   # the line would overshoot
-    assert template_variances(np.arange(7.0), steep)[0] == pytest.approx(2.0 * np.median(steep[1:]))
+    assert _template_variances(np.arange(7.0), steep)[0] == pytest.approx(2.0 * np.median(steep[1:]))
     lone = np.array([1.0, np.nan, np.nan, np.nan, 1.0, 1.0])
-    out = template_variances(np.arange(6.0), lone)
+    out = _template_variances(np.arange(6.0), lone)
     assert np.isnan(out[0]) and np.isfinite(out[1])            # frame 0 sees two finite others
 
 
 def test_template_centre_falls_back_to_the_median_of_one_or_two_centres():
     delays = np.arange(5.0)
     centres = np.array([0.1, np.nan, np.nan, 0.3, np.nan])
-    out = template_centres(delays, centres, window=(-1.0, 1.0))
+    out = _template_centres(delays, centres, window=(-1.0, 1.0))
     assert out[0] == pytest.approx(0.3) and out[3] == pytest.approx(0.1)
     assert out[1] == pytest.approx(0.2)                        # median of two
-    none = template_centres(delays, np.array([0.1, np.nan, np.nan, np.nan, np.nan]))
+    none = _template_centres(delays, np.array([0.1, np.nan, np.nan, np.nan, np.nan]))
     assert np.isnan(none[0]) and none[1] == pytest.approx(0.1)
-    far = template_centres(delays, np.array([5.0, 5.0, 5.0, 5.0, 5.0]), window=(-1.0, 1.0))
+    far = _template_centres(delays, np.array([5.0, 5.0, 5.0, 5.0, 5.0]), window=(-1.0, 1.0))
     np.testing.assert_allclose(far, 1.0)                      # clipped to the window
 
 
@@ -227,7 +225,7 @@ def test_series_cnr_recovers_the_nominal_cnr_on_noise_free_profiles():
         np.testing.assert_allclose(res.cnr, exp.amplitude / 0.05, rtol=1e-3)
         offset = series_cnr(clean + 0.3, exp.x, exp.times, model, variances=exp.true_variance,
                             centres=np.full(exp.n_frames, exp.mean), noise_level=0.05,
-                            baseline=True)
+                            fit_constant=True)
         np.testing.assert_allclose(offset.cnr, exp.amplitude / 0.05, rtol=1e-3)
 
 
@@ -246,7 +244,7 @@ def test_series_cnr_rejects_malformed_input():
     model = GaussianModel()
     with pytest.raises(ValueError, match="x must be 1-D"):
         series_cnr(clean, x[:-1], t, model, **kw)
-    with pytest.raises(ValueError, match="delays must be 1-D"):
+    with pytest.raises(ValueError, match="times must be 1-D"):
         series_cnr(clean, x, t[:-1], model, **kw)
     with pytest.raises(ValueError, match="2-D"):
         series_cnr(clean[0], x, t, model, **kw)
@@ -258,7 +256,7 @@ def test_series_cnr_rejects_malformed_input():
                    noise_level=0.1)
     with pytest.raises(ValueError, match="strictly increasing"):
         series_cnr(clean, x[::-1], t, model, **kw)
-    with pytest.raises(ValueError, match="delays must be finite"):
+    with pytest.raises(ValueError, match="times must be finite"):
         series_cnr(clean, x, np.where(np.arange(t.size) == 2, np.nan, t), model, **kw)
     with pytest.raises(ValueError, match="noise must be one of"):
         series_cnr(clean, x, t, model, noise="peak", **kw)
@@ -283,12 +281,12 @@ def test_series_cnr_enforces_the_constant_in_both_fits_or_neither():
     clean, x, t, v = _toy_series()
     kw = dict(centres=np.zeros(t.size), noise_level=0.1)
     with pytest.raises(ValueError, match="carries no constant"):
-        series_cnr(clean, x, t, GaussianModel(), baseline=True, **kw)
+        series_cnr(clean, x, t, GaussianModel(), fit_constant=True, **kw)
     with pytest.raises(ValueError, match="must carry it too"):
         series_cnr(clean, x, t, ConstantBaselineModel(GaussianModel()), variances=v,
-                   baseline=False, **kw)
+                   fit_constant=False, **kw)
     # caller-supplied variances from a fit with a constant, three-parameter template
-    assert series_cnr(clean, x, t, GaussianModel(), variances=v, baseline=True, **kw).baseline
+    assert series_cnr(clean, x, t, GaussianModel(), variances=v, fit_constant=True, **kw).fit_constant
 
 
 def test_series_cnr_zero_noise_level_reads_above_every_calibration_point():
@@ -301,17 +299,14 @@ def test_series_cnr_zero_noise_level_reads_above_every_calibration_point():
 # --------------------------------------------------------------------------
 # the fft-cnr path
 # --------------------------------------------------------------------------
-def _fft_cnr_version() -> tuple[int, ...] | None:
-    try:
-        version = importlib.metadata.version("fft-cnr")
-    except importlib.metadata.PackageNotFoundError:
-        return None
-    return tuple(int(p) for p in version.split(".")[:3] if p.isdigit())
+def _has_series_fft_cnr() -> bool:
+    """Whether the installed fft-cnr is one series_cnr can call (version from cnr's own parser)."""
+    version = _installed_fft_cnr_version()
+    return version is not None and version >= SERIES_FFT_CNR_MIN
 
 
 def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres():
-    version = _fft_cnr_version()
-    if version is not None and version >= (0, 4, 2):
+    if _has_series_fft_cnr():
         pytest.skip("fft-cnr 0.4.2 or later is installed")
     clean, x, t, v = _toy_series()
     with pytest.raises(ImportError, match="0.4.2"):
@@ -321,12 +316,11 @@ def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres():
 def test_series_cnr_fft_cnr_path_reproduces_the_reference_inputs(reference):
     """The function's own noise level and centres are the reference fixture's.
 
-    The external study saved them as float32 from fft-cnr 0.4.2, hence the
-    tolerances; 0.4.2's second start to the generalized-Gaussian fit moved
-    the fitted centres, so earlier versions give other template centres.
+    The reference values were saved as float32, hence the tolerances. The
+    fitted centres need fft-cnr 0.4.2 or later, whose second start to the
+    generalized-Gaussian fit sets them.
     """
-    version = _fft_cnr_version()
-    if version is None or version < (0, 4, 2):
+    if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.2 or later")
     ref = reference
     for model, cell in _cells(ref):
@@ -347,9 +341,8 @@ def _floor_reference():
     profiles at initial CNR 21, D = 0.02 sigma_0^2/tau, two realizations each
     of white noise and shot noise with read noise of 1 and 16 counts. Profiles
     regenerated from the cells' seeds; expected per-frame noise_rms from that
-    study's saved run (fft-cnr 0.4.0, saved as float32; 0.4.1 and 0.4.2 leave
-    noise_rms unchanged). The floor levels are
-    in ``series_cnr_floor041_reference.npz``.
+    study's saved run, saved as float32. The floor levels are in
+    ``series_cnr_floor041_reference.npz``.
     """
     with np.load(FLOOR_FIXTURE) as f:
         return {k: f[k] for k in f.files}
@@ -357,8 +350,7 @@ def _floor_reference():
 
 def test_noise_rms_level_reproduces_the_reference_fixture():
     """With noise="noise_rms" the per-frame levels are the reference values, under shot noise too."""
-    version = _fft_cnr_version()
-    if version is None or version < (0, 4, 2):
+    if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.2 or later")
     ref = _floor_reference()
     for li in range(ref["laws"].size):
@@ -371,20 +363,18 @@ def test_noise_rms_level_reproduces_the_reference_fixture():
 FLOOR041_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor041_reference.npz"
 
 
-def test_floor_level_reproduces_the_reference_fixture_on_fft_cnr_041():
-    """From fft-cnr 0.4.1 the level is sqrt(baseline_variance), 0 where it is not positive.
+def test_floor_level_reproduces_the_reference_fixture():
+    """The level is sqrt(baseline_variance), 0 where it is not positive.
 
     Expected values: ``series_cnr_floor041_reference.npz``, the external
-    study's per-frame sqrt(max(baseline_variance, 0)) on fft-cnr 0.4.1 for the
-    same cells as ``series_cnr_floor_reference.npz``. All three
+    study's per-frame sqrt(max(baseline_variance, 0)) for the same cells as
+    ``series_cnr_floor_reference.npz``. All three
     branches of the rule occur: 7 frames at a read noise of 1 count have a
     non-positive baseline variance (level 0), and 6 frames under white noise
     and at 16 counts have a skipped noise-model fit (NaN in the file), whose
     level is the frame's own noise_rms, checked against fft-cnr directly.
-    fft-cnr 0.4.2 gives the same levels; series_cnr needs 0.4.2.
     """
-    version = _fft_cnr_version()
-    if version is None or version < (0, 4, 2):
+    if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.2 or later")
     from fft_cnr import fft_cnr
     ref = _floor_reference()
@@ -409,31 +399,31 @@ def test_floor_level_reproduces_the_reference_fixture_on_fft_cnr_041():
 
 
 def test_floor_level_rule_for_a_non_positive_or_missing_baseline_variance():
-    """0.4.1 form: positive -> sqrt; finite and not positive -> 0; not finite -> noise_rms."""
+    """Positive -> sqrt; finite and not positive -> 0; not finite -> noise_rms."""
     from types import SimpleNamespace
     from width_debias.cnr import _noise_level
-    row = np.zeros(64)
+
     def est(bv, gain=1.0):
         return SimpleNamespace(noise_rms=0.5, noise_model=SimpleNamespace(
             baseline_variance=bv, gain=gain, read=0.1))
-    assert _noise_level(est(0.04), row, "floor") == pytest.approx(0.2)
-    assert _noise_level(est(-0.01), row, "floor") == 0.0
-    assert _noise_level(est(0.0), row, "floor") == 0.0
-    assert _noise_level(est(np.nan), row, "floor") == 0.5
-    assert _noise_level(est(0.04, gain=np.nan), row, "floor") == 0.5
-    assert _noise_level(est(-0.01), row, "noise_rms") == 0.5
+    assert _noise_level(est(0.04), "floor") == pytest.approx(0.2)
+    assert _noise_level(est(-0.01), "floor") == 0.0
+    assert _noise_level(est(0.0), "floor") == 0.0
+    assert _noise_level(est(np.nan), "floor") == 0.5
+    assert _noise_level(est(0.04, gain=np.nan), "floor") == 0.5
+    assert _noise_level(est(-0.01), "noise_rms") == 0.5
     no_model = SimpleNamespace(noise_rms=0.5, noise_model=None)
-    assert _noise_level(no_model, row, "floor") == 0.5
+    assert _noise_level(no_model, "floor") == 0.5
 
 
 class _StubEstimate:
     """A stand-in for an fft-cnr result, with the fields series_cnr reads."""
 
-    def __init__(self, diagnostics, cnr=5.0, noise_rms=0.1):
+    def __init__(self, diagnostics, cnr=5.0, noise_rms=0.1, noise_model=None):
         self.diagnostics = diagnostics
         self.cnr = cnr
         self.noise_rms = noise_rms
-        self.noise_model = None
+        self.noise_model = noise_model
 
 
 @pytest.fixture
@@ -443,14 +433,15 @@ def stub_fft_cnr(monkeypatch):
     calls = []
     state = {"diagnostics": lambda i: {"gaussian_fit_params": {"center": 120.0},
                                        "amplitude_method": "generalized_gaussian_fit"},
-             "raise_on": lambda i: False}
+             "raise_on": lambda i: False,
+             "noise_model": lambda i: None}
 
     def fake(row, **kwargs):
         i = len(calls)
         calls.append(kwargs)
         if state["raise_on"](i):
             raise ValueError("rows too short for the spectral estimate")
-        return _StubEstimate(state["diagnostics"](i))
+        return _StubEstimate(state["diagnostics"](i), noise_model=state["noise_model"](i))
 
     monkeypatch.setattr(cnr_module, "_fft_cnr", fake)
     monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", True)
@@ -469,9 +460,9 @@ def test_series_cnr_reports_a_failed_fit_apart_from_a_kept_one(stub_fft_cnr):
          "amplitude_method": "generalized_gaussian_fit"})
     clean, x, t, v = _toy_series()
     res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="noise_rms")
-    assert res.refusal[2] == "fit_failed"
-    assert res.refusal[3] == "sigma_at_upper_bound"
-    assert res.refusal[0] == "not_refused"
+    assert res.status[2] == "fit_failed"
+    assert res.status[3] == "sigma_at_upper_bound"
+    assert res.status[0] == "not_refused"
 
 
 def test_series_cnr_raises_when_fft_cnr_fails_on_every_frame(stub_fft_cnr):
@@ -487,7 +478,7 @@ def test_series_cnr_tolerates_an_isolated_fft_cnr_failure(stub_fft_cnr):
     clean, x, t, v = _toy_series()
     state["raise_on"] = lambda i: i == 1
     res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="noise_rms")
-    assert res.refusal[1] == "estimator_failed" and np.isnan(res.frame_noise[1])
+    assert res.status[1] == "estimator_failed" and np.isnan(res.frame_noise[1])
     assert res.noise_level == pytest.approx(0.1)
 
 
@@ -500,6 +491,57 @@ def test_series_cnr_skips_the_noise_model_when_the_level_is_given(stub_fft_cnr):
     assert np.isnan(res.frame_noise).all() and res.noise_level == 0.05
 
 
+def test_series_cnr_converts_the_fitted_centre_from_pixels_to_x(stub_fft_cnr):
+    """fft-cnr reports the centre as a fractional pixel index; series_cnr reads it on x.
+
+    Every frame but one reports index 120, so each template centre is that index
+    on the x axis (a line through equal centres is flat), clipped to the window.
+    The one frame whose index lies outside [0, n - 1] gets no centre and does not
+    move the others' templates.
+    """
+    from width_debias.cnr import _fft_cnr_reading
+    _, state = stub_fft_cnr
+    clean, x, t, v = _toy_series()
+    x = 1.5 * x + 0.7                    # an axis on which pixel 120 is not at 0
+    outside = {2: -3.0, 4: x.size - 0.5}
+    state["diagnostics"] = lambda i: {"gaussian_fit_params": {"center": outside.get(i, 120.0)},
+                                      "amplitude_method": "generalized_gaussian_fit"}
+    res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="noise_rms")
+    expected = np.clip(np.interp(120.0, np.arange(x.size), x), x[0], x[-1])
+    np.testing.assert_array_equal(res.template_centre, np.full(t.size, expected))
+    for index in outside.values():
+        state["diagnostics"] = lambda i, index=index: {
+            "gaussian_fit_params": {"center": index},
+            "amplitude_method": "generalized_gaussian_fit"}
+        assert np.isnan(_fft_cnr_reading(clean[0], x, None, {}).centre)
+
+
+def test_series_cnr_refuses_a_floor_level_that_is_not_resolved(stub_fft_cnr):
+    """More than half the frames with a non-positive baseline variance: the pooled floor is 0.
+
+    That would make every series CNR infinite, so series_cnr raises and names
+    the remedies. With fewer such frames the pooled level stays positive.
+    """
+    from types import SimpleNamespace
+    calls, state = stub_fft_cnr
+    clean, x, t, v = _toy_series()
+
+    def noise_model(bv):
+        return SimpleNamespace(baseline_variance=bv, gain=1.0, read=0.0)
+
+    state["noise_model"] = lambda i: noise_model(-0.01 if i < 4 else 0.04)   # 4 of 6
+    with pytest.raises(ValueError, match="floor noise level is not resolved.*noise_rms"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
+    calls.clear()                        # the stub numbers frames by call
+    state["noise_model"] = lambda i: noise_model(-0.01 if i == 0 else 0.04)
+    res = series_cnr(clean, x, t, GaussianModel(), variances=v, noise="floor")
+    assert res.frame_noise[0] == 0.0 and res.noise_level == pytest.approx(0.2)
+    assert np.all(np.isfinite(res.cnr))
+    # a known level of 0 stays the caller's choice
+    assert np.all(np.isinf(series_cnr(clean, x, t, GaussianModel(), variances=v,
+                                      centres=np.zeros(t.size), noise_level=0.0).cnr))
+
+
 def test_series_cnr_rejects_the_fft_cnr_03_diagnostics_layout(stub_fft_cnr):
     _, state = stub_fft_cnr
     state["diagnostics"] = lambda i: {"gaussian_fit_rejected": False}
@@ -509,13 +551,13 @@ def test_series_cnr_rejects_the_fft_cnr_03_diagnostics_layout(stub_fft_cnr):
 
 
 def test_floor_level_needs_the_stored_baseline_variance():
-    """A noise model without baseline_variance (fft-cnr 0.4.0) cannot give the floor level."""
+    """A noise model without baseline_variance (an older fft-cnr) cannot give the floor level."""
     from types import SimpleNamespace
     from width_debias.cnr import _noise_level
     est = SimpleNamespace(noise_rms=0.5, noise_model=SimpleNamespace(gain=1.0, read=0.1))
     with pytest.raises(ImportError, match="0.4.2"):
-        _noise_level(est, np.zeros(64), "floor")
-    assert _noise_level(est, np.zeros(64), "noise_rms") == 0.5
+        _noise_level(est, "floor")
+    assert _noise_level(est, "noise_rms") == 0.5
 
 
 @pytest.mark.parametrize("text, expected", [("0.4.0+local", (0, 4, 0)), ("0.4", (0, 4, 0)),
@@ -538,8 +580,7 @@ def test_fft_cnr_version_is_none_without_distribution_metadata(monkeypatch):
 @pytest.mark.parametrize("noise", ["floor", "noise_rms"])
 def test_series_cnr_fft_cnr_path_on_white_noise(noise):
     """With fft-cnr's noise level and centres the series CNR lands near the nominal CNR."""
-    version = _fft_cnr_version()
-    if version is None or version < (0, 4, 2):
+    if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.2 or later")
     exp = Experiment(D=0.02)
     model = GaussianModel()
@@ -551,7 +592,7 @@ def test_series_cnr_fft_cnr_path_on_white_noise(noise):
     assert res.noise_level == pytest.approx(sigma, rel=0.15)
     assert np.all(np.isfinite(res.template_centre))
     np.testing.assert_allclose(res.cnr, nominal, rtol=0.25, atol=0.5)
-    assert res.single_frame_cnr.shape == (exp.n_frames,) and len(res.refusal) == exp.n_frames
+    assert res.single_frame_cnr.shape == (exp.n_frames,) and len(res.status) == exp.n_frames
 
 
 # --------------------------------------------------------------------------
@@ -566,7 +607,7 @@ def test_constant_baseline_fit_recovers_the_width_under_a_known_constant(base):
     for frame in (0, 6, 11):
         truth = exp.true_variance[frame]
         for constant in (0.0, 0.3, -0.2):
-            fit, fitted_constant = model._fit_with_constant(exp.x, clean[frame] + constant)
+            fit, fitted_constant = model.fit_with_constant(exp.x, clean[frame] + constant)
             assert fit.ok
             assert fit.variance == pytest.approx(truth, rel=1e-4)
             assert fit.amplitude == pytest.approx(exp.amplitude[frame], rel=1e-4)
@@ -583,14 +624,13 @@ def test_constant_baseline_fit_recovers_the_width_under_a_known_constant(base):
 def test_constant_baseline_fit_recovers_the_width_on_a_narrow_window(base, half_window, constant):
     """The amplitude bound must not cut off the peak when the window is narrow.
 
-    A bound of twice max|y - median| fell below the peak here (Gaussian 0.892 of
-    the variance at +/-2 sigma with a constant of 0.3; Voigt 0.78 to 0.82 up to
-    +/-2.5 sigma); twice the range does not.
+    A bound of twice max|y - median| falls below the peak on the narrowest of
+    these windows; twice the range does not.
     """
     from width_debias.fisher import _profile_stack
     x = np.linspace(-half_window, half_window, 121)
     clean = _profile_stack(base, x, np.array([1.0]), np.array([1.0]))[0]
-    fit, fitted_constant = ConstantBaselineModel(base)._fit_with_constant(x, clean + constant)
+    fit, fitted_constant = ConstantBaselineModel(base).fit_with_constant(x, clean + constant)
     assert fit.ok
     assert fit.variance == pytest.approx(1.0, rel=1e-4)
     assert fit.amplitude == pytest.approx(1.0, rel=1e-4)
@@ -621,6 +661,42 @@ def test_constant_baseline_fit_is_equivariant_on_noisy_profiles():
     for row in noisy[:6]:
         np.testing.assert_allclose(model.fit_variance(exp.x, row + 0.1).variance,
                                    model.fit_variance(exp.x, row).variance, rtol=1e-6)
+
+
+@pytest.mark.parametrize("base", list(SHAPES.values()), ids=list(SHAPES))
+def test_constant_baseline_fit_starts_and_bounds_match_the_base_fit(monkeypatch, base):
+    """The fit with a constant starts where the base fit starts, within the same bounds.
+
+    Both fits are recorded at the curve_fit call. The base fit is run on the
+    median-subtracted profile, which is what the fit with a constant fits. The
+    width, centre and amplitude starts and the width and centre bounds must
+    agree; the amplitude's upper bound is the documented difference (twice the
+    range against twice max|y|), and the constant starts at 0, unbounded.
+    """
+    import width_debias.fit as fit_module
+    import width_debias.models as models_module
+    from scipy.optimize import curve_fit as real_curve_fit
+    calls = []
+
+    def recording_curve_fit(f, x, y, p0, bounds, **kwargs):
+        calls.append((list(p0), list(bounds[0]), list(bounds[1])))
+        return real_curve_fit(f, x, y, p0=p0, bounds=bounds, **kwargs)
+
+    monkeypatch.setattr(fit_module, "curve_fit", recording_curve_fit)
+    monkeypatch.setattr(models_module, "curve_fit", recording_curve_fit)
+    exp = Experiment(D=0.02)
+    clean = base.noise_free_series(exp)[5]
+    row = clean + 0.2 + np.random.default_rng(11).normal(0.0, exp.amplitude0 / 8.0, clean.shape)
+    base.fit_variance(exp.x, row - np.median(row))
+    ConstantBaselineModel(base).fit_variance(exp.x, row)
+    (p_base, lo_base, hi_base), (p_const, lo_const, hi_const) = calls
+    amp = 2 if isinstance(base, GaussianModel) else 0     # amplitude's place in p0
+    assert p_const[:3] == p_base and p_const[3] == 0.0
+    assert lo_const[:3] == lo_base and lo_const[3] == -np.inf
+    assert [h for k, h in enumerate(hi_const[:3]) if k != amp] == [
+        h for k, h in enumerate(hi_base) if k != amp]
+    assert hi_const[3] == np.inf
+    assert hi_const[amp] == 2.0 * np.ptp(row)
 
 
 def test_constant_baseline_model_rejects_bases_without_a_fixed_shape():
@@ -669,12 +745,28 @@ def test_constant_baseline_raises_the_fisher_variance_of_the_width():
     assert constant > plain
 
 
-def test_constant_baseline_model_kwargs_rebuild_the_base():
-    """calibrate_cnr_sigma2's model_kwargs rebuild the base and keep the constant."""
+def test_constant_baseline_model_kwargs_rebuild_the_base(monkeypatch):
+    """calibrate_cnr_sigma2's model_kwargs rebuild the base and keep the constant.
+
+    The model the cells are fitted with is read where it reaches the cell
+    worker, so the test sees the rebuilt base's own setting, not only the name.
+    """
+    import width_debias.calibration as calibration_module
+    worker = calibration_module._cell_worker
+    seen = []
+
+    def recording_worker(args):
+        seen.append(args[8])
+        return worker(args)
+
+    monkeypatch.setattr(calibration_module, "_cell_worker", recording_worker)
     grid = calibrate_cnr_sigma2(ConstantBaselineModel(GaussianModel()),
                                 variance_grid=np.array([1.0]), cnr_grid=np.array([20.0]),
                                 n_runs=5, seed=1, n_workers=1, model_kwargs={"max_var": 9.0})
     assert grid.model_name == "gaussian_constant"
+    assert len(seen) == 1
+    assert isinstance(seen[0], ConstantBaselineModel)
+    assert isinstance(seen[0].base, GaussianModel) and seen[0].base.max_var == 9.0
 
 
 def test_constant_baseline_provenance_names_the_base_settings():

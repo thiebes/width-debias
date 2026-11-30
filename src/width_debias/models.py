@@ -378,6 +378,12 @@ class UnboundedGaussianModel:
 # --------------------------------------------------------------------------
 # Constant baseline -- a model's width fit plus a free constant
 # --------------------------------------------------------------------------
+# The models with a fixed profile shape: the bases ConstantBaselineModel takes
+# and the models whose noise-free profile can serve as the series CNR's
+# template (a VoigtModel only with a fixed gamma, checked separately).
+_FIXED_SHAPE_BASES = (GaussianModel, VoigtModel, GeneralizedGaussianModel)
+
+
 @dataclass(frozen=True)
 class ConstantBaselineModel:
     """A profile model whose width fit also fits a free, unbounded constant baseline.
@@ -415,17 +421,17 @@ class ConstantBaselineModel:
 
     The fitted constant is a nuisance parameter: ``fit_variance`` returns a
     :class:`~width_debias.fit.FrameFit` like every other model and discards
-    it. A caller who needs it can call the private
-    ``_fit_with_constant(x, y)``, which returns ``(FrameFit, constant)`` from
-    the same fit; it is private because the constant is not part of the
-    width interface the rest of the package relies on.
+    it. A caller who needs it calls :meth:`fit_with_constant`, which returns
+    ``(FrameFit, constant)`` from the same fit; the rest of the package uses
+    only ``fit_variance``.
 
     When to use it: only where the data carry a background that cannot be
     removed beforehand, on wide records (see below), and then with a higher
     per-frame cutoff than the three-parameter fit needs in any unweighted fit.
     The free constant multiplies the variance of the fitted variance by 1.13
     to 1.34, by shape, and near the cutoff it lets more fits run away. In an
-    external simulation study (records of +/-6 sigma_0, anomalous transport),
+    external simulation study (records of +/-6 sigma_0, the default
+    :class:`~width_debias.simulate.Experiment` window, anomalous transport),
     fits with the constant ran away to several times the nominal variance more
     often than the three-parameter fits on the last, lowest-CNR frames, and
     their calibrated bias there was far larger. In an unweighted fit of the
@@ -442,23 +448,26 @@ class ConstantBaselineModel:
     single-exponential decay, with either amplitude bound. The Voigt and
     generalized-Gaussian profiles were scored only with the median bound.
 
-    On narrow records the free constant is not usable. On records of +/-4
-    sigma_0 with small spots (a few samples standard deviation) and variance
-    growing several-fold over the series, the same study found the
-    root-mean-square error of one measurement's D clearly larger with the
-    constant than without it in every cell tested; with the constant, the
+    On narrow records the free constant is not usable. On records about as
+    narrow as the window recommended for the single-frame CNR
+    (:func:`width_debias.cnr.per_frame_cnr`), with small spots (a few samples
+    standard deviation) and variance growing several-fold over the series,
+    the same study found the root-mean-square error of one measurement's D
+    clearly larger with the constant than without it in every cell tested;
+    with the constant, the
     correction at the series CNR read well above the one at the nominal
     per-frame CNR in a sizeable share of cells at large D when the peak fell
     as in a cut through the centre of a spreading spot (but not when it fell by
     the decay alone), and an unweighted fit read several times the nominal D.
-    The series CNR with the constant still did not follow the width error.
+    The series CNR with the constant was still uncorrelated with the width
+    error to first order under white noise.
     With the three-parameter fit, weights and the subtraction at the series
     CNR held every cell mean of D close to the nominal D from a low initial
     CNR. So on such records, remove the background beforehand and use the
     three-parameter fit. That result covers centred Gaussian spots on a flat
     baseline, its three-parameter results carry evaluation standard errors
-    only, and no record width between +/-4 and +/-6 sigma_0 was tested, so it
-    sets no threshold between them.
+    only, and no record width between these narrow records and +/-6 sigma_0
+    was tested, so it sets no threshold between them.
 
     When the series CNR (:func:`width_debias.cnr.series_cnr`) is used with
     this model, its amplitude fit carries the constant too; the width fit and
@@ -466,13 +475,11 @@ class ConstantBaselineModel:
     """
 
     base: GaussianModel | VoigtModel | GeneralizedGaussianModel
-    fits_constant = True
 
     def __post_init__(self):
         if isinstance(self.base, VoigtModel) and self.base.fit_gamma:
             raise TypeError("ConstantBaselineModel takes a VoigtModel with a fixed gamma")
-        if not isinstance(self.base, (GaussianModel, VoigtModel,
-                                      GeneralizedGaussianModel)):
+        if not isinstance(self.base, _FIXED_SHAPE_BASES):
             raise TypeError("ConstantBaselineModel takes a GaussianModel, VoigtModel "
                             f"or GeneralizedGaussianModel, not {type(self.base).__name__}")
 
@@ -484,9 +491,9 @@ class ConstantBaselineModel:
         return self.base.noise_free_series(exp)
 
     def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
-        return self._fit_with_constant(x, y)[0]
+        return self.fit_with_constant(x, y)[0]
 
-    def _fit_with_constant(self, x: np.ndarray, y: np.ndarray) -> tuple[FrameFit, float]:
+    def fit_with_constant(self, x: np.ndarray, y: np.ndarray) -> tuple[FrameFit, float]:
         """The width fit and the fitted constant, in the profile's units.
 
         The constant is the fitted constant plus the median subtracted before
@@ -525,9 +532,9 @@ def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     bounds the peak above its baseline wherever the window reaches the
     profile's tails. The base fits' bound, twice max|y|, would not serve: taken
     on the median-subtracted profile it falls below the true peak on a narrow
-    window, where the median sits well above the baseline (a noise-free
-    Gaussian on a window of +/-2 sigma with a constant of 0.3 pinned the
-    amplitude and returned 0.892 of the true variance), and taken on the raw
+    window, where the median sits well above the baseline (on a noise-free
+    Gaussian on a window of +/-2 sigma with a constant of 0.3 it pinned the
+    amplitude and returned too small a variance), and taken on the raw
     profile it moves with an added constant. The range bound binds only when
     the window edges sit above about half the peak (narrower than about
     +/-1.2 sigma for a Gaussian), where a width fit has no meaning.
@@ -602,16 +609,15 @@ def lorentzian_hwhm(model) -> float:
 
     The class decides, not an attribute name: another model may use ``gamma``
     for something else, so a model that draws a Voigt profile is checked as one
-    only if it subclasses :class:`VoigtModel`. A wrapper that holds its profile
-    model in ``base``, such as :class:`ConstantBaselineModel`, draws the base
-    model's profile, so its half-width is the base model's. Provisional:
-    expected to change when each model supplies its own peak (issue #27).
+    only if it subclasses :class:`VoigtModel`. A :class:`ConstantBaselineModel`
+    draws its base model's profile, so its half-width is the base model's; a
+    ``base`` attribute on any other class is not read. Provisional: expected
+    to change when each model supplies its own peak (issue #27).
     """
     if isinstance(model, VoigtModel):
         return float(model.gamma)
-    base = getattr(model, "base", None)
-    if base is not None:
-        return lorentzian_hwhm(base)
+    if isinstance(model, ConstantBaselineModel):
+        return lorentzian_hwhm(model.base)
     return 0.0
 
 

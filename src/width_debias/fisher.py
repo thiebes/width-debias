@@ -31,7 +31,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .models import check_spreading_peak
+from .models import ConstantBaselineModel, check_spreading_peak
 from .simulate import Experiment, noise_sigma_for_cnr0
 
 
@@ -52,7 +52,7 @@ def profile_jacobian(model, x: np.ndarray, variance: float, *,
     Central differences in v and the centre c; the amplitude derivative is the
     profile over its amplitude, exact because every model is linear in its peak.
     A model whose width fit carries a free constant baseline
-    (``fits_constant``, :class:`~width_debias.models.ConstantBaselineModel`)
+    (:class:`~width_debias.models.ConstantBaselineModel`)
     adds a fourth row of ones, d/d(constant), so the Fisher information
     describes the four-parameter fit actually run.
     """
@@ -66,7 +66,7 @@ def profile_jacobian(model, x: np.ndarray, variance: float, *,
           - _profile_stack(model, x, v, amp, mean - hc))[0] / (2 * hc)
     profile = _profile_stack(model, x, v, amp, mean)[0]
     rows = [dv, profile / amplitude, dc]
-    if getattr(model, "fits_constant", False):
+    if isinstance(model, ConstantBaselineModel):
         rows.append(np.ones_like(profile))
     return np.stack(rows)
 
@@ -148,7 +148,8 @@ def sequence_fisher_information(model, exp: Experiment,
     v_i = sigma_0^2 + 2 D t_i, so d mu_i / d sigma_0^2 = d mu_i / d v_i and
     d mu_i / d D = 2 t_i d mu_i / d v_i. Every model is peak-normalised, so
     d mu_i / d A_i = mu_i / A_i. A model that fits a constant baseline
-    (``fits_constant``) adds one constant per frame, {b_i}, after the centres.
+    (:class:`~width_debias.models.ConstantBaselineModel`) adds one constant per
+    frame, {b_i}, after the centres.
     """
     check_spreading_peak(exp, model)
     v, t, amp, c = exp.true_variance, exp.times, exp.amplitude, exp.mean
@@ -160,7 +161,7 @@ def sequence_fisher_information(model, exp: Experiment,
     dc = (_profile_stack(model, exp.x, v, amp, c + hc)
           - _profile_stack(model, exp.x, v, amp, c - hc)) / (2 * hc)
     mu = _profile_stack(model, exp.x, v, amp, c)
-    size = 2 + (3 if getattr(model, "fits_constant", False) else 2) * n
+    size = 2 + (3 if isinstance(model, ConstantBaselineModel) else 2) * n
     fim = np.zeros((size, size))
     for i in range(n):
         cols = np.zeros((size, exp.x.size))

@@ -446,13 +446,13 @@ class _Described(str):
 def _describe_model(model) -> str:
     """Model class and settings, recorded because the deep-CNR bias depends on them.
 
-    A setting that is itself a model (the base of a
-    :class:`~width_debias.models.ConstantBaselineModel`) is described the same
-    way, so the string names its settings and carries no memory address. A
-    model with no nested model gives the same string as before.
+    The base model of a :class:`~width_debias.models.ConstantBaselineModel`
+    is described the same way, so the string names its settings and carries
+    no memory address.
     """
-    settings = {key: _Described(_describe_model(value)) if hasattr(value, "fit_variance")
-                else value for key, value in vars(model).items()}
+    settings = dict(vars(model))
+    if isinstance(model, ConstantBaselineModel):
+        settings["base"] = _Described(_describe_model(model.base))
     return f"{type(model).__name__}({settings})"
 
 
