@@ -2,9 +2,9 @@
 
 Reads the per-measurement ``manifest.csv`` produced by
 ``realdata_diagnostics.py`` (so no Monte Carlo is rerun -- the corrected
-variances are already in the manifest), keeps the CNR-floor frames at or below a
-manual cutoff time, re-baselines the MSD so the first retained point sits at
-zero, and fits the naive and corrected MSD with an inverse-variance line over
+variances are already in the manifest), keeps the frames above the CNR cutoff up
+to a manual cutoff time, re-baselines the MSD so the first retained point sits
+at zero, and fits the naive and corrected MSD with an inverse-variance line over
 that early window.
 
 At these short cutoffs the per-frame CNR is high, so ``var_bias`` is small and
@@ -32,7 +32,8 @@ from realdata_diagnostics import MEASUREMENTS, _find_canonical  # noqa: E402
 
 WIP = os.path.join(os.path.dirname(__file__), "diagnostics")
 
-# measurement label -> manual cutoff time (ns): keep CNR-floor frames at t <= cut
+# measurement label -> manual cutoff time (ns): keep the frames above the CNR
+# cutoff at t <= cut
 CUTOFFS = {
     "mixed_tmdc_26_32_250716": 2.0,
     "mixed_tmdc_50_50_250702": 1.0,
@@ -114,7 +115,7 @@ def plot_one(label, cutoff):
     else:
         # single baseline at the first frame
         msd_n_all, msd_c_all = vn - vn[0], vc - vc[0]
-    m = keep & (t <= cutoff + 1e-9)            # CNR-floor frames up to the cutoff
+    m = keep & (t <= cutoff + 1e-9)            # CNR-kept frames up to the cutoff
     t_m = t[m]
     msd_n, msd_c = msd_n_all[m], msd_c_all[m]
     if not deparity:                            # re-zero to the first kept point

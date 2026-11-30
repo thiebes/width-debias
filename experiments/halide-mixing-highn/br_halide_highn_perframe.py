@@ -4,7 +4,7 @@ The full-3-ns D collapse is brittle here: the peak drops ~147x over the window,
 so most late frames fall below CNR ~1 and the slope fit has a thin lever arm.
 The honest test is the project's actual metric -- the per-frame mean residual
 ``E[corrected] - var_true`` over many seeds -- restricted to the *usable window*
-(frames whose per-frame CNR stays above the floor). Over that band we ask: does
+(frames whose per-frame CNR stays above the cutoff). Over that band we ask: does
 the correction reduce the upward bias the naive fit carries, and does the
 short-window D move toward the reference?
 
@@ -12,7 +12,7 @@ The correction is keyed on (CNR, sigma^2) through a joint D-free calibration on
 the data's pixel grid (``cnr_sigma2``, the default). ``daware`` is a 1-D
 D-aware calibration keyed on CNR alone, kept to reproduce its table; because
 the spot's variance grows 13- to 24-fold over the usable band at CNR0 20, that
-lookup mis-subtracted in the late frames above the floor and raised the
+lookup mis-subtracted in the late frames above the cutoff and raised the
 per-frame mean |residual| after correction (see ``cnr_sigma2_calibration``).
 ``fisher`` uses the Fisher-anchored 1-D calibration with a width table instead
 (``fisher_calibration``), which rescales one sigma_0 calibration to each
@@ -50,8 +50,8 @@ from width_debias.weights import corrected_variance  # noqa: E402
 
 from br_halide_validation import fit_msd_powerlaw  # noqa: E402
 # The width-fit bound (max_var = (G * sigma0)^2, G = 12), the bounded fit and
-# the per-frame CNR floor live with the 1-D validation, so every high-N script
-# fits with one bound and one floor.
+# the per-frame cutoff live with the 1-D validation, so every high-N script
+# fits with one bound and one cutoff.
 from br_halide_highn_validation import (  # noqa: E402
     FLOOR_CNR, G_MAX, MAX_VAR, STRIDE, fit_each_row, subsample)
 from br_highn_data import MAP_DIR, SIGMA0_HINT_NM, load_all  # noqa: E402
@@ -76,17 +76,17 @@ KEY = os.environ.get("HIGHN_KEY", "perseed")
 CAL_CNR0 = np.geomspace(1.2, 60.0, 30)
 N_RUNS_CAL = 600
 # Joint (CNR, sigma^2) calibration: sigma spans the true widths of the usable
-# band (25 nm at t = 0 to ~125 nm where the CNR reaches the floor) with margin.
+# band (25 nm at t = 0 to ~125 nm where the CNR reaches the cutoff) with margin.
 SIGMA_GRID_NM = np.linspace(20.0, 220.0, 26)
 # Dense below CNR 3, where the bias and its Monte Carlo noise are largest: a
-# 600-run, 30-point grid left a few-hundred-nm^2 gap between the floor (1.3) and
-# CNR 2 even with an exact sigma^2 key.
+# 600-run, 30-point grid left a few-hundred-nm^2 gap between the cutoff (1.3)
+# and CNR 2 even with an exact sigma^2 key.
 CAL2_CNR = np.concatenate([np.geomspace(1.0, 3.0, 20, endpoint=False),
                            np.geomspace(3.0, 60.0, 20)])
 N_RUNS_CAL2 = int(os.environ.get("HIGHN_CAL2_RUNS", 4000))
 # Fisher-anchored calibration: the library's default cell grid at sigma_0, with
 # more runs per cell than its default 300 because this bed reads the lookup
-# down to the floor; the width table spans the joint grid's sigma range (20 to
+# down to the cutoff; the width table spans the joint grid's sigma range (20 to
 # 220 nm) with margin, below the fit's cap at 144 sigma_0^2.
 FISHER_CNR = np.geomspace(0.25, 90.0, 84)
 N_RUNS_FISHER = int(os.environ.get("HIGHN_FISHER_RUNS", 2000))
@@ -98,7 +98,7 @@ FISHER_WIDTH_Q = np.geomspace(0.25, 81.0, 49)   # table widths, in units of sigm
 # carries that window term up to the wide frames, where the residual is only 1
 # to 2x Fisher. Calibrating at the width of the frames the correction acts on
 # keeps the residual those frames read close to their own. Rule: the median
-# noise-free width of the frames with per-frame CNR in [floor, 3), pooled over
+# noise-free width of the frames with per-frame CNR in [cutoff, 3), pooled over
 # the three maps and the CNR0 of the table (per-map medians 60 to 123 nm).
 FISHER_LATE_SIGMA_NM = 75.0
 
@@ -133,7 +133,7 @@ def cnr_sigma2_calibration(pixel_x: np.ndarray) -> BiasLookup:
     as sigma_0/sigma(t) as the spot spreads, so one CNR value pools calibration
     frames from sigma^2 = 625 to ~38,000 nm^2. np.interp through those
     unsmoothed points returns erratic var_bias in the late frames above the
-    floor (e.g. 2031, 7773, 529 nm^2 at CNR 1.71, 1.56, 1.48 for x = 0.25) and
+    cutoff (e.g. 2031, 7773, 529 nm^2 at CNR 1.71, 1.56, 1.48 for x = 0.25) and
     over-subtracts on average. Keying on (CNR, sigma^2), with the fixed-point
     inversion in BiasLookup.var_bias, removes the path dependence. The
     grid is independent of D, so one calibration serves every fraction.
@@ -261,12 +261,12 @@ def iterated_key_correction(t, vh, cnrf, trunc, n_iter=8, return_key=False):
 
 def smoothed_key(t, vh, cnrf):
     """Per-measurement sigma^2 key for the joint lookup: a robust line through
-    this measurement's own fitted variances above the floor.
+    this measurement's own fitted variances above the cutoff.
 
     Keying the joint lookup on each frame's own sigma_hat^2 fails at low CNR:
     the fit scatters far toward the grid edge, the fixed-point inversion reads a
     large bias there, and the mean over measurements is over-subtracted (x = 0.5,
-    CNR0 = 10: -1274 nm^2 between the floor and CNR 2, against +815 naive). A
+    CNR0 = 10: -1274 nm^2 between the cutoff and CNR 2, against +815 naive). A
     straight-line (Theil-Sen) fit of sigma_hat^2 against t uses the whole
     measurement and brings that band to +264 nm^2. It assumes sigma^2(t) is
     linear, true for this bed's normal diffusion; it is a trend model, so it is
@@ -281,7 +281,7 @@ def smoothed_key(t, vh, cnrf):
 
 
 def short_window_D(case, trunc, cnr0, n_seeds):
-    """Naive vs corrected D over the usable window (CNR >= floor)."""
+    """Naive vs corrected D over the usable window (CNR >= cutoff)."""
     mraw, mcor, cnrf = per_frame_means(case, trunc, cnr0, n_seeds)
     use = cnrf >= FLOOR_CNR
     d_naive, a_naive = fit_msd_powerlaw(case.t, mraw, mask=use)
@@ -395,7 +395,7 @@ def make_figure(panels, path):
     """Per-frame fitted variance vs time, naive vs corrected (report figure).
 
     Spanish-flag set: blue = corrected, red = naive, indigo = carrier
-    reference. The shaded band marks frames below the CNR floor, which the
+    reference. The shaded band marks frames below the CNR cutoff, which the
     slope fit excludes. The committed figure in this folder is the residual
     figure from ``render_perframe_figure.py``.
     """

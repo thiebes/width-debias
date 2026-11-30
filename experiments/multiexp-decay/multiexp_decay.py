@@ -20,7 +20,7 @@ bi-exponential with different fast/slow splits):
   per-frame CNR -- a second-order effect, the 2-D-calibration territory.)
 * **Corrected D vs CNR_0 (shift).** Plotted against the *initial* CNR_0, the
   corrected ``<D>/D_true`` curve shifts between decay laws: at a fixed CNR_0 a
-  faster early decay drives the late frames below the floor sooner. So any
+  faster early decay drives the late frames below the cutoff sooner. So any
   threshold quoted in CNR_0 -- including the design rule ``CNR_0 >~ 20`` -- is
   single-exponential-specific; the decay-agnostic statement is per-frame
   ``CNR >~ 1``.
@@ -259,10 +259,10 @@ def main() -> None:
     dcurves = {name: d_recovery(exp, trunc, seed0=70000 + 5000 * i)
                for i, (name, exp) in enumerate(DECAY_LAWS)}
 
-    # The deterministic CNR_0 -> deepest-per-frame-CNR map at the design floor:
-    # the same CNR_0 = 20 leaves the deepest frame at very different per-frame
-    # CNR depending on the decay law, which is why that threshold is decay-
-    # specific.
+    # The deterministic CNR_0 -> deepest-per-frame-CNR map at the design
+    # threshold: the same CNR_0 = 20 leaves the deepest frame at very different
+    # per-frame CNR depending on the decay law, which is why that threshold is
+    # decay-specific.
     deepest_at20 = {name: float(design_floor * exp.amplitude[-1] / exp.amplitude[0])
                     for name, exp in DECAY_LAWS}
 

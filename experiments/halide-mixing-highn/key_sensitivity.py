@@ -9,7 +9,7 @@ over the usable band at CNR0 15 and 20, so the key matters:
                     (the library default);
 * ``exact``      -- the true sigma^2 (the reference a measurement cannot have);
 * ``smoothed``   -- a robust (Theil-Sen) line through the measurement's raw
-                    sigma_hat^2 above the floor, fixed-point inversion on the
+                    sigma_hat^2 above the cutoff, fixed-point inversion on the
                     line's value;
 * ``iterated``   -- the same line refitted to the corrected sigma_hat^2 until
                     it stops changing, then a direct lookup at the line;
@@ -20,7 +20,7 @@ The fits are computed once per (map, CNR0) and shared by every key, so the
 keys differ only in the lookup. Residuals are against the noise-free fit of
 the same profile (the noise correction's own target; the shape gap against the
 carrier reference is reported separately in the bed's README). D is the
-short-window power-law fit of the mean trajectory over frames above the floor,
+short-window power-law fit of the mean trajectory over frames above the cutoff,
 as in ``br_halide_highn_perframe.py``, with an SE from resampling the seeds.
 
 The key-error term: the sensitivity dD/de from the perturbed exact keys,

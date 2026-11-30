@@ -14,7 +14,7 @@ the cost of lever arm. Every cell is therefore scored under five arms, on the
 same realizations:
 
 * ``corrected, all frames``  -- subtract, every frame (the library default);
-* ``corrected, CNR >= 1``    -- subtract, frames below the floor dropped;
+* ``corrected, CNR >= 1``    -- subtract, frames below the cutoff dropped;
 * ``naive, CNR >= 3``        -- inverse_variance (the same weights, no
   subtraction), frames below per-frame CNR 3 dropped;
 * ``naive, CNR >= 2``        -- the same with the cut at 2: more lever arm,
@@ -128,7 +128,7 @@ class Geometry:
 
 
 # The standard bed: a 3 tau window, so the per-frame CNR falls about 20-fold.
-# Its calibration reaches per-frame CNR 0.25, far below the floor, so a falling
+# Its calibration reaches per-frame CNR 0.25, far below the cutoff, so a falling
 # peak needs no extra calibration point.
 STANDARD = Geometry("", 3.0, np.array([5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 90.0]),
                     (0.005, 0.01, 0.02, 0.05, 0.1), 0, 300)
@@ -190,7 +190,7 @@ def _below_range(cnr: float, lowest_calibrated: float) -> bool:
 
 def _cnr_coverage(geometry: Geometry, cal_grid: np.ndarray, spread_dims: int | None,
                   model) -> tuple[float, float, float]:
-    """(lowest calibrated CNR, lowest frame CNR kept at the floor, lowest frame CNR).
+    """(lowest calibrated CNR, lowest frame CNR kept at the cutoff, lowest frame CNR).
 
     Per-frame CNRs of the noise-free beds: run_ensemble reads the CNR from the
     noise-free peak, so these are the CNRs the lookup is evaluated at.

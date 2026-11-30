@@ -4,7 +4,7 @@ The default pipeline adds white, signal-independent Gaussian noise at the
 profile level (constant standard deviation set by the requested CNR). That is
 the noise law the default calibration is built on. Real transient-
 microscopy detectors are dominated by *shot* (photon-counting) noise, whose
-variance scales with the local signal, plus a read-noise floor. A correction
+variance scales with the local signal, plus read noise. A correction
 calibrated and validated only on white noise has not been tested against the
 noise it will actually meet -- so this module makes the noise law pluggable, the
 same way :mod:`width_debias.models` makes the profile shape pluggable.
@@ -70,8 +70,8 @@ class ShotNoise:
     the noise is now concentrated where the signal is, the property the
     white-noise calibration does not know about.
 
-    The ``read`` floor spans the transport-microscopy regimes on one axis. A
-    large floor reproduces the differential / pump-probe case (stroboSCAT,
+    The ``read`` noise spans the transport-microscopy regimes on one axis.
+    Large read noise reproduces the differential / pump-probe case (stroboSCAT,
     transient absorption), where the noise is set by a bright constant probe
     pedestal and is effectively white. ``read = 0`` is the pedestal-free,
     photon-limited case of direct emission imaging.

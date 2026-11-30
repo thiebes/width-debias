@@ -16,7 +16,7 @@ per-seed-exponent s.d. / sqrt(n_seeds) underestimates it, because the exponent o
 the mean trajectory is a nonlinear functional of the seeds. Below CNR_0 ~ 30 the
 naive exponent climbs to the ballistic ceiling (alpha = 2); the inset shows that
 divergence (naive only -- the correction breaks down erratically below the
-per-frame floor there).
+per-frame cutoff there).
 
 Reuses the parallel sweep machinery in `nc_solid_alpha_vs_cnr.py`. Heavy
 (one sample x dense grid x many seeds). Set WIDTH_DEBIAS_WORKERS to the number
@@ -103,7 +103,7 @@ def _bias_task(packed):
 
     The corrected exponent applies the folded-normal scheme (subtract the
     calibrated per-frame variance bias ``var_bias(CNR)`` from the D=0 white-noise
-    calibration, then refit) and drops frames below the per-frame CNR floor, the
+    calibration, then refit) and drops frames below the per-frame cutoff, the
     same path as ``nc_solid_alpha_vs_cnr.compute_row``. Returns
     ``(cnr0, a_naive, se_naive, a_corr, se_corr)``.
     """
@@ -112,7 +112,7 @@ def _bias_task(packed):
     trunc = base.BiasLookup.from_calibration(
         base.CalibrationGrid.load(base.CAL_PATH))
     cnr_frame = white.cnr_frame(profiles, cnr0)
-    work = cnr_frame >= base.FLOOR_CNR              # frames above the floor
+    work = cnr_frame >= base.FLOOR_CNR              # frames above the cutoff
     base_seed = int(round(cnr0)) * 1_000_003        # independent across CNR_0
     rows = np.empty((n_seeds, t.size))
     for s in range(n_seeds):
@@ -254,8 +254,9 @@ def main() -> None:
     axin.axhline(2.0, ls=(0, (4, 3)), color="#555555", lw=1.0)
     axin.axhline(a_true, color=FLAG_YELLOW, lw=1.6)
     axin.axvspan(30.0, icnr.max(), color="#c9c9c9", alpha=0.35, lw=0)
-    # inset shows the naive ballistic divergence only; the corrected series breaks
-    # down erratically below the floor here, so its story stays in the main panel
+    # inset shows the naive ballistic divergence only; the corrected series
+    # breaks down erratically below the cutoff here, so its story stays in the
+    # main panel
     axin.plot(icnr, ialpha, "o", color=FLAG_RED, ms=2.6)
     axin.set_xlim(icnr.min() * 0.85, icnr.max() * 1.15)
     axin.set_ylim(a_true - 0.05, 2.10)

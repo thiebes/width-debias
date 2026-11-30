@@ -22,7 +22,7 @@ flagged only where the gap is resolved (|z| > 2); a fixed threshold would flag
 Monte Carlo noise at low CNR and miss small resolved gaps at high CNR. The SE
 leaves out the calibration's own Monte Carlo error.
 
-The per-frame floor that the real-data scripts apply (FLOOR = 1.3) is read from
+The per-frame cutoff that the real-data scripts apply (FLOOR = 1.3) is read from
 the summary: walking down from the highest per-frame CNR, the first frame whose
 gap is resolved at 3 SE, and the lowest clean frame above it.
 

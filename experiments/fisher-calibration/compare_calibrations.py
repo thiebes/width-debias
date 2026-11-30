@@ -170,7 +170,7 @@ def _cell_scores(model: BiasLookup, var: np.ndarray, cnr: np.ndarray,
 
 
 def _score_draw(task):
-    """All arms, cells, and floor settings for one (shape, draw); picklable."""
+    """All arms, cells, and cutoff settings for one (shape, draw); picklable."""
     spec, draw = task
     models = _models(spec, draw)
     with np.load(_eval_path(spec)) as z:
@@ -188,7 +188,7 @@ def _score_draw(task):
 
 
 def _score_all(specs) -> dict[str, np.ndarray]:
-    """scores[spec] has shape (draw, arm, floor, D, CNR_0, statistic).
+    """scores[spec] has shape (draw, arm, cutoff, D, CNR_0, statistic).
 
     Draws run over the Fisher cells; the raw arm is NaN where a draw has no raw
     calibration.

@@ -106,7 +106,7 @@ CALIBRATION_PATH = os.path.join("output", "calibration_saha.npz")
 GAUSS = GaussianModel()
 MOMENT = MomentModel()
 
-# Correction-reliability floor for the Gaussian + subtract diagnostic. The
+# Correction-reliability cutoff for the Gaussian + subtract diagnostic. The
 # diagnostic (diagnose_overcorrection.py) shows the 2-D var_bias matches the
 # actual per-frame fit bias for per-frame CNR >~ 1.3 but over-subtracts in the
 # band CNR ~ 0.6-1.3; frames below 1.3 are flagged and dropped. The moment

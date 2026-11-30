@@ -134,12 +134,12 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     key_variance : optional array, shape (n_frames,)
         A measurement-level width key on the scale of the fitted variances, for
         a width-aware lookup; see Notes.
-    min_cnr : optional per-frame CNR floor. Frames below it get weight 0, so
+    min_cnr : optional per-frame cutoff. Frames below it get weight 0, so
         :func:`~width_debias.fit.fit_D` and :func:`calibration_D_se` leave
         them out. Off by default; the validations use 1 (1.3 on measured data),
         below which the correction no longer holds (README, "On real data").
         This is not the lookup's ``lowest_calibrated_cnr``, the edge of its
-        grid, which usually lies well below the floor. A scheme that consults
+        grid, which usually lies well below the cutoff. A scheme that consults
         the lookup warns (:class:`CalibrationRangeWarning`) when a frame it
         keeps lies outside the calibrated CNR range.
 

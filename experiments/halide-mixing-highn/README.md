@@ -75,13 +75,13 @@ the correction acts on.
 A second arm, added after the first failed and therefore post hoc, calibrates
 at 75 nm (`FISHER_LATE_SIGMA_NM`). The width was fixed by a rule before the
 run: the median noise-free width of the frames with per-frame CNR between the
-floor and 3, pooled over the three maps and CNR₀ 8, 15, and 30 (medians per map
-and CNR₀ 60 to 123 nm). It matches the joint grid to within 0.003 in D on every
-map, with a calibration SE of 0.003 to 0.004 from 1/25 of the joint grid's
-fits. On this bed, one calibration rescaled by the Fisher table works when it
-is made at the width of the frames that need the correction, and fails when it
-is made at a width where the window dominates the low-CNR fits. The rule is
-tested on this bed at CNR₀ 15 only.
+cutoff of 1.3 (labelled floor in the tables) and 3, pooled over the three maps
+and CNR₀ 8, 15, and 30 (medians per map and CNR₀ 60 to 123 nm). It matches the
+joint grid to within 0.003 in D on every map, with a calibration SE of 0.003 to
+0.004 from 1/25 of the joint grid's fits. On this bed, one calibration rescaled
+by the Fisher table works when it is made at the width of the frames that need
+the correction, and fails when it is made at a width where the window dominates
+the low-CNR fits. The rule is tested on this bed at CNR₀ 15 only.
 
 ## The 1-D D-free lookup at σ₀
 
@@ -94,18 +94,18 @@ error (`br_halide_highn_validation.txt`). An arm whose power-law exponent ends
 within 0.01 of the fit's bounds (0.2, 2.0) is printed "at bound", because the
 bound then sets its D.
 
-Read down to the floor of 1.3, the lookup over-subtracts, for the same reason as
-the Fisher table calibrated at σ₀. A frame's residual is its fitted variance,
+Read down to the cutoff of 1.3, the lookup over-subtracts, for the same reason
+as the Fisher table calibrated at σ₀. A frame's residual is its fitted variance,
 averaged over the seeds, minus the variance fitted to the same frame's
 noise-free profile. Averaged over the frames between per-frame CNR 1.3 and 3,
 the corrected residual is -4066 to -3548 nm^2 at CNR0 15 and 20, against naive
 +206 to +418 nm^2. The seed SE is 57 to 84 nm^2 on both arms, and the corrected
-arm's calibration SE is 102 to 117 nm^2. The corrected exponent falls to 0.20
-to 0.48 against 0.99 to 1.02 for the noise-free fit, and on 4 of the 6 cells it
-sits at the 0.2 bound, so the full-floor corrected fit gives no usable D. At σ₀
-the lookup is 11017, 3901 and 218 nm^2 at per-frame CNR 1.3, 2 and 3 (SE 471,
-370 and 78 nm^2), against a leading term (the width's Fisher variance on the
-calibration grid, 5.008 nm pitch) of 83.6, 35.3 and 15.7 nm^2.
+arm's calibration SE is 102 to 117 nm^2. The corrected exponent falls to 0.20 to
+0.48 against 0.99 to 1.02 for the noise-free fit, and on 4 of the 6 cells it
+sits at the 0.2 bound, so the corrected fit down to the cutoff gives no usable
+D. At σ₀ the lookup is 11017, 3901 and 218 nm^2 at per-frame CNR 1.3, 2 and 3
+(SE 471, 370 and 78 nm^2), against a leading term (the width's Fisher variance
+on the calibration grid, 5.008 nm pitch) of 83.6, 35.3 and 15.7 nm^2.
 
 Kept to frames with per-frame CNR >= 3, the lookup recovers D: 0.96 to 1.02 of
 the noise-free fit's at CNR0 15 and 20, each within 2 combined SE of 1, where
@@ -113,7 +113,7 @@ the naive fit on the same frames gives 0.99 to 1.04, with 4 of the 6 cells
 beyond 2 SE. The lookup is still 14 times its leading term at CNR 3, and about
 twice it from CNR 4. At CNR0 5 and 8, with 4 to 8 such frames, the corrected D
 is 0.40 to 1.02 (calibration SE up to 0.16), so D is not determined there. To
-use the frames down to the 1.3 floor, the joint (CNR, sigma^2) D-free
+use the frames down to the 1.3 cutoff, the joint (CNR, sigma^2) D-free
 calibration in `br_halide_highn_perframe.py` is the deployable path on this bed.
 
 ## Per-frame residual: the CNR-only lookup and the reference offset
@@ -149,12 +149,12 @@ usable band goes 144 -> 70, 94 -> 61, 170 -> 58 nm^2 with the joint calibration
 The joint calibration is sensitive to its key as well as to its Monte Carlo
 budget. Applied per measurement at each frame's own noisy sigma_hat^2 (with the
 fixed-point inversion), the lookup reads near the grid edge at low CNR and
-over-subtracts: at x = 0.5, CNR0 = 10, frames between the floor and CNR 2 go
+over-subtracts: at x = 0.5, CNR0 = 10, frames between the cutoff and CNR 2 go
 from +815 nm^2 (naive) to -1274 nm^2 (600-run grid), while keying the same grid
 on the true sigma^2 gives +550 and a per-measurement smoothed key gives +264
 (residuals against the noise-free fit). The smoothed key (`HIGHN_KEY=smoothed`,
 `smoothed_key`) is a robust straight line through the measurement's own
-sigma_hat^2 above the floor; it assumes sigma^2(t) is linear, which holds for
+sigma_hat^2 above the cutoff; it assumes sigma^2(t) is linear, which holds for
 this bed's normal diffusion, so it is a bed option, not the library default.
 
 With a denser joint grid (40 CNR points, 20 of them below CNR 3, x 26 sigma x
@@ -174,7 +174,7 @@ per-frame key 0.85 / 0.99 / 0.99 (x = 0.25), 0.32 / 0.90 / 0.96 (0.5),
 0.63 / 0.98 / 0.97 (naive 1.08 to 1.21 at CNR0 8). So the dense grid with the
 smoothed key removes the noise bias per frame and recovers D within 0.96 to
 0.99 from CNR0 15; at CNR0 8 the two slower-spreading maps still read low,
-because frames near the floor dominate that short window.
+because frames near the cutoff dominate that short window.
 
 The figure uses the dense joint calibration with the iterated key
 (`iterated_key_correction`: the straight line refitted to the corrected values
@@ -256,7 +256,7 @@ cannot tell whether the difference comes from the transport or from the finite
 set of realisations.
 
 Over the 3 ns window the peak drops ~147x, so most late frames fall below CNR 1
-and are excluded by the floor; the correction is tested on the usable band (a
+and are excluded by the cutoff; the correction is tested on the usable band (a
 shorter effective window, which is the fair test).
 
 ## Contents
@@ -268,9 +268,9 @@ shorter effective window, which is the fair test).
   calibration SE on the corrected arms); writes `br_halide_highn_validation.txt`
   here. Result in "The 1-D D-free lookup at σ₀" above. It also defines the
   bounded width fit (`fit_each_row`), the cap (`G_MAX`, `MAX_VAR`) and the
-  per-frame CNR floor (`FLOOR_CNR`): `br_halide_highn_perframe.py` and
+  per-frame cutoff (`FLOOR_CNR`): `br_halide_highn_perframe.py` and
   `axis_check.py` import them, and `key_sensitivity.py` and
-  `render_perframe_figure.py` read the fit and the floor through it.
+  `render_perframe_figure.py` read the fit and the cutoff through it.
 - `br_halide_highn_perframe.py [cnr_sigma2|daware|fisher|fisher_late] [CNR0]` --
   the per-frame residual (with a signed per-frame table), short-window D, and
   the figure. Default calibration is the joint (CNR, sigma^2) one; `daware` is

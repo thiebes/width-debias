@@ -84,7 +84,7 @@ lookup = calibrate_d_free(cnr0, half_window=(n_pixels / 2) / sigma0_px,
                           n_pixels=n_pixels)     # the data's grid, in units of sigma_0
 cnr = per_frame_cnr(profiles)
 msd, w = msd_and_weights("subtract", variance / sigma0_px**2, cnr, lookup,
-                         min_cnr=1.3)            # drop frames below the floor
+                         min_cnr=1.3)            # drop frames below the cutoff
 fit = fit_D(times, msd, w)
 D = fit.D * sigma0_px**2                         # px^2 per unit time
 se = np.hypot(fit.D_se, calibration_D_se(times, msd, w, cnr, lookup)) * sigma0_px**2
@@ -93,7 +93,7 @@ se = np.hypot(fit.D_se, calibration_D_se(times, msd, w, cnr, lookup)) * sigma0_p
 ## On real data
 
 The validation keys the lookup on the exact per-frame CNR, uses a calibration
-built for the same geometry as the data, and drops frames below the floor. On a
+built for the same geometry as the data, and drops frames below the cutoff. On a
 measurement each of these is a step for the user. The library records the
 calibration's geometry but does not check it against the data.
 
@@ -129,19 +129,19 @@ calibration's geometry but does not check it against the data.
   well above the number of measurements to be averaged: at 4N the combined SE
   of the mean is at most about 1.12 times its statistical error, so the
   default suits means of up to about 100 measurements.
-- **Drop frames below the floor.** The correction holds above a per-frame CNR
+- **Drop frames below the cutoff.** The correction holds above a per-frame CNR
   of about 1 (the per-profile floor is 0.89 to 1.51 depending on shape). The
   validations set the weight of
   frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
-  `msd_and_weights(..., min_cnr=...)` does the same, and applies no floor
+  `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
   unless asked. A CNR outside the calibrated grid takes the value at the
   nearest grid edge, and `msd_and_weights` then issues a
   `CalibrationRangeWarning`.
 - **The estimated CNR holds over a narrower range.** With the CNR estimated
   from each frame by `fft-cnr` instead of known, the estimate is biased near
-  the floor (it does not scatter evenly about the exact value) and its error is
+  the cutoff (it does not scatter evenly about the exact value) and its error is
   correlated with the width error, so the corrected mean D holds in simulation
-  only where every fitted frame stays well above the floor. How far above
+  only where every fitted frame stays well above the cutoff. How far above
   depends on the profile shape and the diffusion length.
   See
   [`experiments/wse2-strobescat`](https://github.com/thiebes/width-debias/tree/v0.5.0/experiments/wse2-strobescat).
@@ -178,7 +178,7 @@ calibration's geometry but does not check it against the data.
   cell satisfies |residual| + 2 combined SE <= 0.3 x 2 D t_max, which is
   0.036 sigma_0^2 at D = 0.02 sigma_0^2/tau), where the leading-order bias model
   `var_bias = A / CNR^2` itself breaks (`experiments/correction-floor`). With
-  single-exponential decay to 3 tau, every frame stays above the floor from an
+  single-exponential decay to 3 tau, every frame stays above the cutoff from an
   initial CNR of about 20 when the peak falls with the decay alone; a peak that
   also falls as the profile spreads needs a higher initial CNR, the more so at
   larger D.
@@ -222,7 +222,7 @@ is updated.
 | Path | Role |
 | ------- | ------- |
 | `src/width_debias/simulate.py` | profile geometry: diffusion, decay, noise |
-| `src/width_debias/noise.py` | noise laws: white, shot, Poisson, read floor |
+| `src/width_debias/noise.py` | noise laws: white, shot, Poisson, read noise |
 | `src/width_debias/models.py` | profile models and `model_from_spec` |
 | `src/width_debias/fit.py` | per-frame width fit; MSD to D linear fit |
 | `src/width_debias/montecarlo.py` | Monte Carlo ensembles |

@@ -18,8 +18,8 @@ roughly 50. The bias direction is fixed: it always
 raises the apparent exponent. It can therefore hide subdiffusion but cannot
 manufacture it, so a measured subdiffusive exponent is robust to this effect.
 The size of the bias is set by the constant, signal-independent part of the
-noise: under pure photon-limited (shot) noise it nearly vanishes, and a read
-floor of a few counts restores it. The simulation fixes the threshold only for
+noise: under pure photon-limited (shot) noise it nearly vanishes, and read
+noise of a few counts restores it. The simulation fixes the threshold only for
 an assumed noise law; the real measurement's regime is set by its detector and
 is measurable from the raw frames.
 
@@ -116,14 +116,15 @@ profile, where the bounded width fit takes its leverage. Photon-limited (shot)
 noise instead follows the signal and fades in the wings. The two laws therefore
 differ in how strongly they drive the bias. We compare them on the `small` map
 by replacing white noise with shot noise (Poisson counts scaled so the frame-0
-peak holds CNR₀² counts, with an optional constant read-noise floor), holding
+peak holds CNR₀² counts, with optional constant read noise), holding
 CNR₀ fixed.
 
 Figure 2 (`output/nc_solid_noise_law.png`) shows the result. Under pure shot
-noise (no read floor) the apparent exponent stays near the true value across
+noise (no read noise) the apparent exponent stays near the true value across
 the whole range; at the lowest CNR₀ it falls slightly below the truth rather
-than above it. A read floor of 3 counts restores the upward bias but mildly,
-recovering by CNR₀ ≈ 12; a floor of 10 counts approaches the white worst case.
+than above it. Read noise of 3 counts restores the upward bias but mildly,
+recovering by CNR₀ ≈ 12; read noise of 10 counts approaches the white worst
+case.
 
 | noise law | exponent recovered by | behaviour at low CNR₀ |
 | ------- | ------- | ------- |
@@ -145,7 +146,7 @@ on the nanocrystal-solid maps with true Poisson sampling: the bias is set by the
 contrast against the constant noise floor, not by the total noise. Differential
 or pump-probe techniques, which ride on a bright constant pedestal, are
 effectively white and fully in the bias regime; direct photon-counting imaging
-is closer to the shot end, with its read floor and background setting how much
+is closer to the shot end, with its read noise and background setting how much
 bias appears.
 
 ## Direction, and the reading for the measured exponent
@@ -195,7 +196,7 @@ design rule into a statement about a real measurement:
 
 - The per-frame CNR of the actual data, read from the raw frames, which places
   the measurement on the CNR₀ axis of Figure 1.
-- The detector's noise law — its read floor and gain — fitted from the raw
+- The detector's noise law — its read noise and gain — fitted from the raw
   frames via the photon-transfer relation (variance versus mean). This places
   the measurement between the curves of Figure 2 and determines whether the
   bias regime applies at all.
@@ -226,7 +227,7 @@ is the exponent of the mean MSD over 1000 noise realisations; the single-shot
 standard deviation is taken across per-realisation exponents. Noise laws are the
 pluggable models in [`width_debias.noise`](../../src/width_debias/noise.py):
 white noise with standard deviation peak₀/CNR₀, and shot noise with Poisson
-counts and an optional read floor, whose per-frame CNR is
+counts and optional read noise, whose per-frame CNR is
 peak / √(peak + read²). CNR₀ is the frame-0 peak CNR and means the same starting
 contrast across noise laws.
 
@@ -266,7 +267,7 @@ same. Produced by
 > toward the lowest contrast (about 0.01 at CNR₀ ≈ 30). The inset extends the sweep
 > to low contrast (naive only): below CNR₀ ≈ 30 the apparent exponent climbs toward
 > the ballistic ceiling (α = 2), saturating there below CNR₀ ≈ 8 (below the
-> per-frame floor the correction over-subtracts erratically, so it is shown only in
-> the main panel). Because the bias can only raise the exponent, it masks
+> per-frame cutoff the correction over-subtracts erratically, so it is shown only
+> in the main panel). Because the bias can only raise the exponent, it masks
 > subdiffusion but never creates it — the effect is generic to the low-contrast,
 > short-diffusion-length regime, not specific to one material.
