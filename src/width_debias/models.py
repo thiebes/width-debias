@@ -14,6 +14,8 @@ run for each of:
   p (p = 2 Gaussian, p < 2 heavy-tailed, p > 2 flat-topped), matching the
   generalized-Gaussian family fitted by the ``fft-cnr`` package. This is the
   handle for non-Gaussian transport (e.g. subdiffusive nanocrystal solids).
+* :class:`ConstantBaselineModel` -- any of the three above with a free
+  constant baseline in the width fit, for data whose baseline is unknown.
 
 Every model exposes the same two-method interface used by ``montecarlo``:
 
@@ -374,6 +376,225 @@ class UnboundedGaussianModel:
 
 
 # --------------------------------------------------------------------------
+# Constant baseline -- a model's width fit plus a free constant
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ConstantBaselineModel:
+    """A profile model whose width fit also fits a free, unbounded constant baseline.
+
+    A measurement rarely knows its baseline, so the width fit may carry a
+    constant: ``y = profile(x; amplitude, centre, variance) + c``. The constant
+    raises the variance of the fitted width, so the noise bias differs from the
+    three-parameter fit's: a calibration for this model must be built with this
+    model (``calibrate_d_free(..., model=ConstantBaselineModel(base))``), and
+    the lookup of the three-parameter fit does not apply. The package ships no
+    calibration tables for it.
+
+    The fit is the base model's fit with its starting values, fallback and
+    width and centre bounds, plus the constant, fitted to the profile minus its
+    median with the constant started at 0. The amplitude's upper bound differs:
+    it is twice the profile's range (max - min), not the base fits' twice
+    max|y|, so that it does not move with the baseline and does not cut off the
+    peak on a narrow window (see ``_constant_fit_amplitude_bound``). The bound
+    form matters even where neither bound binds, because scipy's bounded
+    least-squares solver ('trf') scales each parameter by its distance to its
+    bounds, so the bound changes the optimiser's path and where it stops within
+    its tolerance: fits made with the base fits' bound form differ slightly
+    from these, little at moderate per-frame CNR and more far below it.
+    The optimiser then sees the same residuals from the same start whatever
+    constant the data carry, so the fitted variance is unchanged, to rounding,
+    by a constant added to the profile, and a calibration made at zero baseline
+    serves any constant baseline. (Carrying the median in the constant instead
+    would move where the optimiser's step-size test stops it on the flat
+    objectives of low-CNR frames.)
+
+    Supported bases: :class:`GaussianModel` (with or without ``max_var``),
+    :class:`VoigtModel` with a fixed ``gamma``, and
+    :class:`GeneralizedGaussianModel`. The noise-free series is the base
+    model's, at zero baseline.
+
+    The fitted constant is a nuisance parameter: ``fit_variance`` returns a
+    :class:`~width_debias.fit.FrameFit` like every other model and discards
+    it. A caller who needs it can call the private
+    ``_fit_with_constant(x, y)``, which returns ``(FrameFit, constant)`` from
+    the same fit; it is private because the constant is not part of the
+    width interface the rest of the package relies on.
+
+    When to use it: only where the data carry a background that cannot be
+    removed beforehand, on wide records (see below), and then with a higher
+    per-frame cutoff than the three-parameter fit needs in any unweighted fit.
+    The free constant multiplies the variance of the fitted variance by 1.13
+    to 1.34, by shape, and near the cutoff it lets more fits run away. In an
+    external simulation study (records of +/-6 sigma_0, anomalous transport),
+    fits with the constant ran away to several times the nominal variance more
+    often than the three-parameter fits on the last, lowest-CNR frames, and
+    their calibrated bias there was far larger. In an unweighted fit of the
+    anomalous exponent to the averaged trajectory, a sizeable share of the fits
+    with the constant stopped at their start value or a bound when the
+    per-frame cutoff was at the bottom of the correctable range, none when it
+    was moderately higher, and none of the three-parameter fits at any cutoff
+    tested (a post hoc result, scored with the nominal per-frame CNR). The
+    amplitude bound is not the cause: the median bound form behaved the same.
+    Calibrated weights (``msd_and_weights``) make frames near the cutoff nearly
+    weightless, so a weighted fit of D does not show the effect: with the
+    constant in both fits the correction at the series CNR agreed with the one
+    at the nominal CNR within the combined standard error for
+    single-exponential decay, with either amplitude bound. The Voigt and
+    generalized-Gaussian profiles were scored only with the median bound.
+
+    On narrow records the free constant is not usable. On records of +/-4
+    sigma_0 with small spots (a few samples standard deviation) and variance
+    growing several-fold over the series, the same study found the
+    root-mean-square error of one measurement's D clearly larger with the
+    constant than without it in every cell tested; with the constant, the
+    correction at the series CNR read well above the one at the nominal
+    per-frame CNR in a sizeable share of cells at large D when the peak fell
+    as in a cut through the centre of a spreading spot (but not when it fell by
+    the decay alone), and an unweighted fit read several times the nominal D.
+    The series CNR with the constant still did not follow the width error.
+    With the three-parameter fit, weights and the subtraction at the series
+    CNR held every cell mean of D close to the nominal D from a low initial
+    CNR. So on such records, remove the background beforehand and use the
+    three-parameter fit. That result covers centred Gaussian spots on a flat
+    baseline, its three-parameter results carry evaluation standard errors
+    only, and no record width between +/-4 and +/-6 sigma_0 was tested, so it
+    sets no threshold between them.
+
+    When the series CNR (:func:`width_debias.cnr.series_cnr`) is used with
+    this model, its amplitude fit carries the constant too; the width fit and
+    the amplitude fit must both carry the constant, or neither.
+    """
+
+    base: GaussianModel | VoigtModel | GeneralizedGaussianModel
+    fits_constant = True
+
+    def __post_init__(self):
+        if isinstance(self.base, VoigtModel) and self.base.fit_gamma:
+            raise TypeError("ConstantBaselineModel takes a VoigtModel with a fixed gamma")
+        if not isinstance(self.base, (GaussianModel, VoigtModel,
+                                      GeneralizedGaussianModel)):
+            raise TypeError("ConstantBaselineModel takes a GaussianModel, VoigtModel "
+                            f"or GeneralizedGaussianModel, not {type(self.base).__name__}")
+
+    @property
+    def name(self) -> str:
+        return f"{self.base.name}_constant"
+
+    def noise_free_series(self, exp: Experiment) -> np.ndarray:
+        return self.base.noise_free_series(exp)
+
+    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+        return self._fit_with_constant(x, y)[0]
+
+    def _fit_with_constant(self, x: np.ndarray, y: np.ndarray) -> tuple[FrameFit, float]:
+        """The width fit and the fitted constant, in the profile's units.
+
+        The constant is the fitted constant plus the median subtracted before
+        the fit; NaN for an unusable profile, and the median for a failed fit
+        (whose fallback width is the base model's broad guess).
+        """
+        x = np.asarray(x, float)
+        y = np.asarray(y, float)
+        if (unusable := _unusable_frame(x, y)) is not None:
+            return unusable, float("nan")
+        median = float(np.median(y))
+        residual = y - median
+        amp_hi = _constant_fit_amplitude_bound(y)
+        if isinstance(self.base, GaussianModel):
+            fit, constant = _fit_gaussian_constant(x, residual, self.base.max_var, amp_hi)
+        elif isinstance(self.base, VoigtModel):
+            fit, constant = _fit_shape_constant(
+                x, residual, lambda xx, amp, mean, s: _voigt_peaknorm(
+                    xx, amp, mean, s, self.base.gamma), 1.0, amp_hi)
+        else:
+            fit, constant = _fit_shape_constant(
+                x, residual, lambda xx, amp, mean, s: _gen_gaussian(
+                    xx, amp, mean, s, self.base.shape), self.base.var_factor, amp_hi)
+        return fit, constant + median
+
+
+def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
+    """Upper bound on the amplitude of a fit with a free constant: twice the profile's range.
+
+    Taken on the raw profile ``y``, so that the fit reproduces bit for bit the
+    reference fits regenerated from an external simulation study, which take
+    it there too.
+
+    The range, max - min, does not change when a constant is added to the
+    profile, so neither does the bound, and the fit stays equivariant. It
+    bounds the peak above its baseline wherever the window reaches the
+    profile's tails. The base fits' bound, twice max|y|, would not serve: taken
+    on the median-subtracted profile it falls below the true peak on a narrow
+    window, where the median sits well above the baseline (a noise-free
+    Gaussian on a window of +/-2 sigma with a constant of 0.3 pinned the
+    amplitude and returned 0.892 of the true variance), and taken on the raw
+    profile it moves with an added constant. The range bound binds only when
+    the window edges sit above about half the peak (narrower than about
+    +/-1.2 sigma for a Gaussian), where a width fit has no meaning.
+    """
+    return 2.0 * (float(np.ptp(y)) or 1.0)
+
+
+def _fit_gaussian_constant(x: np.ndarray, r: np.ndarray, max_var: float | None,
+                           amp_hi: float) -> tuple[FrameFit, float]:
+    """:func:`~width_debias.fit.fit_variance` plus a constant, on a median-subtracted profile."""
+    n = x.size
+    span = float(x[-1] - x[0])
+    var_min = (span / n) ** 2
+    var_max = span ** 2 if max_var is None else float(max_var)
+    var0 = min(max((span / 4.0) ** 2, 4.0 * var_min), 0.9 * var_max)
+    margin = 0.3 * span
+    idx = np.where((x >= x[0] + margin) & (x <= x[-1] - margin))[0]
+    mu0 = (float(x[idx][int(np.argmax(np.abs(r[idx])))]) if idx.size
+           else float(x[int(np.argmax(np.abs(r)))]))
+    amp_max = float(np.max(np.abs(r))) or 1.0
+
+    def model(xx, mu, var, amp, base):
+        return amp * np.exp(-0.5 * (xx - mu) ** 2 / var) + base
+
+    try:
+        popt, _ = curve_fit(model, x, r, p0=[mu0, var0, amp_max, 0.0],
+                            bounds=([x[0] + margin, var_min, 0.0, -np.inf],
+                                    [x[-1] - margin, var_max, amp_hi, np.inf]),
+                            maxfev=5000)
+        var, amp, constant, ok = float(popt[1]), float(popt[2]), float(popt[3]), True
+    except (RuntimeError, ValueError):
+        var, amp, constant, ok = var0, amp_max, 0.0, False
+    return (FrameFit(variance=var, amplitude=amp, at_wall=bool(var <= 2.0 * var_min), ok=ok),
+            constant)
+
+
+def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, var_factor: float,
+                        amp_hi: float) -> tuple[FrameFit, float]:
+    """The Voigt or generalized-Gaussian fit (fixed shape) plus a constant.
+
+    ``profile(x, amp, mean, s)`` is the peak-normalised shape at width
+    parameter ``s`` (sigma_G for Voigt, the scale for the generalized
+    Gaussian); the variance is ``s**2 * var_factor``.
+    """
+    span = float(x[-1] - x[0])
+    s_min = span / x.size
+    s_max = 0.45 * span
+    s0 = max(min(span / 8.0, s_max), 2 * s_min)
+    amp0 = float(np.max(np.abs(r))) or 1.0
+    mean0 = float(x[int(np.argmax(r))])
+
+    def model(xx, amp, mean, s, base):
+        return profile(xx, amp, mean, s) + base
+
+    try:
+        popt, _ = curve_fit(model, x, r, p0=[amp0, mean0, s0, 0.0],
+                            bounds=([0.0, x[0], s_min, -np.inf],
+                                    [amp_hi, x[-1], s_max, np.inf]),
+                            maxfev=10000)
+        s, amp, constant, ok = float(popt[2]), float(popt[0]), float(popt[3]), True
+    except (RuntimeError, ValueError):
+        s, amp, constant, ok = s0, amp0, 0.0, False
+    return (FrameFit(variance=s ** 2 * var_factor, amplitude=amp,
+                     at_wall=bool(s <= 2 * s_min), ok=ok), constant)
+
+
+# --------------------------------------------------------------------------
 # The spreading peak's Lorentzian half-width
 # --------------------------------------------------------------------------
 def lorentzian_hwhm(model) -> float:
@@ -381,10 +602,17 @@ def lorentzian_hwhm(model) -> float:
 
     The class decides, not an attribute name: another model may use ``gamma``
     for something else, so a model that draws a Voigt profile is checked as one
-    only if it subclasses :class:`VoigtModel`. Provisional: expected to change
-    when each model supplies its own peak (issue #27).
+    only if it subclasses :class:`VoigtModel`. A wrapper that holds its profile
+    model in ``base``, such as :class:`ConstantBaselineModel`, draws the base
+    model's profile, so its half-width is the base model's. Provisional:
+    expected to change when each model supplies its own peak (issue #27).
     """
-    return float(model.gamma) if isinstance(model, VoigtModel) else 0.0
+    if isinstance(model, VoigtModel):
+        return float(model.gamma)
+    base = getattr(model, "base", None)
+    if base is not None:
+        return lorentzian_hwhm(base)
+    return 0.0
 
 
 def check_spreading_peak(exp, model) -> None:
@@ -410,6 +638,7 @@ MODELS = {
     "moment": MomentModel,
     "unbounded_gaussian": UnboundedGaussianModel,
 }
+_CONSTANT_SUFFIX = "+constant"
 
 
 def model_from_spec(spec: str):
@@ -421,7 +650,13 @@ def model_from_spec(spec: str):
     e.g. ``"generalized_gaussian:1.5"`` (heavy-tailed) or
     ``"generalized_gaussian:4"`` (flat-topped). Scripts pass the spec string
     (not the model) to worker processes, so it must rebuild the same model.
+
+    A ``+constant`` suffix wraps the model in :class:`ConstantBaselineModel`,
+    whose width fit carries a free constant baseline, e.g.
+    ``"voigt+constant"`` or ``"generalized_gaussian:1.5+constant"``.
     """
+    if spec.endswith(_CONSTANT_SUFFIX):
+        return ConstantBaselineModel(model_from_spec(spec[:-len(_CONSTANT_SUFFIX)]))
     name, _, shape = spec.partition(":")
     if name not in MODELS:
         raise ValueError(f"unknown model {name!r}; choose from {sorted(MODELS)}")
@@ -433,6 +668,11 @@ def model_from_spec(spec: str):
 
 
 def spec_tag(spec: str) -> str:
-    """File-name tag for a model spec: ``generalized_gaussian:1.5`` -> ``..._p1.5``."""
+    """File-name tag for a model spec: ``generalized_gaussian:1.5`` -> ``..._p1.5``.
+
+    A ``+constant`` suffix adds ``_constant``.
+    """
+    if spec.endswith(_CONSTANT_SUFFIX):
+        return spec_tag(spec[:-len(_CONSTANT_SUFFIX)]) + "_constant"
     name, _, shape = spec.partition(":")
     return f"{name}_p{float(shape):g}" if shape else name

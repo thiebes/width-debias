@@ -14,6 +14,9 @@ spline below it, with the spline's value and slope forced to zero at the knee
 known asymptote. The calibration uses this for the ratio of the Monte Carlo bias
 to its leading-order Fisher value: the ratio tends to a known constant at high
 CNR, and the spline carries only the higher-order departure at low CNR.
+
+The module also holds :func:`theil_sen`, the robust line through a few
+frames that the series CNR (:func:`width_debias.cnr.series_cnr`) uses.
 """
 from __future__ import annotations
 
@@ -137,3 +140,22 @@ def pspline_fit(u: np.ndarray, y: np.ndarray, se: np.ndarray, *,
                       coef=coef,
                       coef_cov=phi * system_inv @ gram @ system_inv, lam=float(lam),
                       edf=edf, phi=phi)
+
+
+def theil_sen(t: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """Robust straight line through (t, y): (slope, intercept).
+
+    The slope is the median of the pairwise slopes over pairs with distinct t;
+    the intercept is the median of ``y - slope * t`` (the joint form, as in
+    ``scipy.stats.theilslopes(method="joint")``). One wild point moves neither.
+    Returns NaN for both when no pair has distinct t.
+    """
+    t = np.asarray(t, float)
+    y = np.asarray(y, float)
+    i, j = np.triu_indices(t.size, 1)
+    distinct = t[j] != t[i]
+    if not distinct.any():
+        return float("nan"), float("nan")
+    i, j = i[distinct], j[distinct]
+    slope = float(np.median((y[j] - y[i]) / (t[j] - t[i])))
+    return slope, float(np.median(y - slope * t))

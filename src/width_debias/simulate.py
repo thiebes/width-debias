@@ -252,7 +252,7 @@ class MultiExpExperiment(Experiment):
     diffusion law is the inherited Fickian one; only the decay (hence the
     per-frame CNR trajectory) changes.
 
-    The point of this bed is that the correction keys on the
+    The point of this bed is that the correction is set by the
     *per-frame CNR*, not on the decay law: the per-frame residual bias is the
     same function of per-frame CNR whichever decay produced it, so multi-
     exponential decay does not invalidate the correction. It does change *which*
@@ -296,8 +296,8 @@ def cnr_per_frame(exp: Experiment, noise_sigma: float) -> np.ndarray:
     With ``exp.spread_dims`` set, this is the peak of the simulated frames,
     ``exp.amplitude``, over the noise RMS; for white noise and a profile
     centred on a pixel it equals ``Ensemble.cnr_frame`` from
-    :func:`~width_debias.montecarlo.run_ensemble`, which the calibration is
-    keyed on. With the default peak (the decay alone), the simulated profiles
+    :func:`~width_debias.montecarlo.run_ensemble`, by which the calibration
+    is indexed. With the default peak (the decay alone), the simulated profiles
     hold the peak as they spread (see :func:`noise_free_series`), and this
     returns instead the CNR of a Gaussian profile summed over the other axis,
     whose peak falls also as ``sigma0 / sigma(t)``: the CNR of the frames that
