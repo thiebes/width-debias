@@ -137,6 +137,10 @@ calibration's geometry but does not check it against the data.
   unless asked. A CNR outside the calibrated grid takes the value at the
   nearest grid edge, and `msd_and_weights` then issues a
   `CalibrationRangeWarning`.
+- **A stalled fit warns.** A width fit that stops within one step of its
+  start issues a `FitStalledWarning` and returns that width with `ok` True.
+  It usually means the frame has no peak above its noise; treat such a frame
+  as unusable.
 - **The estimated CNR holds over a narrower range.** With the CNR estimated
   from each frame by `fft-cnr` instead of known, the estimate is biased near
   the floor (it does not scatter evenly about the exact value) and its error is

@@ -58,45 +58,81 @@ def _unusable_frame(x: np.ndarray, y: np.ndarray) -> FrameFit | None:
 
 
 class FitStalledWarning(UserWarning):
-    """A width fit stopped after at most one step from its start.
+    """A width fit stopped within one step of its start.
 
-    The solver took its start, or a single step from it, as converged. On a
-    profile scaled to a unit peak this does not happen in ordinary fits, not
-    even at per-frame CNR 0.3 where some fits end at the lower bound, so a fit
-    that stalls is unlikely to have found the best width. It is how unscaled
-    profiles with small values failed: a noise-free Gaussian of variance 1 at
-    peak 3e-5 stopped after two evaluations at variance 5.5.
+    The solver took its start, or a single step from it, as converged. The fit
+    still returns the width where the solver stopped, with ``ok`` True, but that
+    width is unlikely to be the least-squares width. Fits of scaled profiles
+    (:func:`_curve_fit_scaled`) do not stall in ordinary use, not even at
+    per-frame CNR 0.3 where some end at the lower bound, so a stall points at
+    the profile: check that it has a peak above its noise, and treat the frame
+    as unusable if it has none. The warning catches only such gross stalls. A
+    fit that stops early after several steps near the answer does not trigger
+    it: fitted unscaled, a noise-free Gaussian of variance 1 at peak 1e-4 stops
+    after six evaluations at 1.0043, and at peak 3e-5 after two at 5.5.
     """
 
 
-def _curve_fit_unit_peak(f, x: np.ndarray, y: np.ndarray, p0: list[float],
-                         lower: list[float], upper: list[float], amp_index: int,
-                         maxfev: int) -> np.ndarray:
-    """``curve_fit`` of ``f`` to the profile scaled to a unit peak; returns the
-    parameters with the amplitude scaled back to the profile's units.
+# How each fitted parameter scales with the data: the solver works on the
+# parameter divided by this unit (a position also has the window mid-point
+# subtracted), so every parameter is of order one whatever the units.
+_PARAMETER_UNITS = {
+    "amplitude": lambda peak, span: peak,
+    "position": lambda peak, span: span,
+    "length": lambda peak, span: span,
+    "length^2": lambda peak, span: span ** 2,
+    "length^-2": lambda peak, span: span ** -2.0,
+}
 
-    ``curve_fit`` stops on absolute tolerances, so a profile whose values are
-    small in its own units (a differential signal of 1e-4, say) ends near its
-    start. Dividing the profile, the starting amplitude and the amplitude bounds
-    by the largest absolute value makes the fit the same whatever the units;
-    the centre and width parameters do not depend on the scale. A fit that
-    stops after at most one step warns with :class:`FitStalledWarning`. Errors
-    from ``curve_fit`` propagate to the caller, which falls back to its start.
+
+def _curve_fit_scaled(f, x: np.ndarray, y: np.ndarray, *, p0: list[float],
+                      bounds: tuple[list[float], list[float]], roles: tuple[str, ...],
+                      maxfev: int) -> np.ndarray:
+    """``curve_fit`` of ``f`` with the profile and every parameter scaled to
+    order one; returns the fitted parameters in the data's units.
+
+    ``curve_fit``'s gradient tolerance is absolute, and its step tolerance
+    compares a step with the size of the whole parameter vector. On a profile
+    whose values are small in their own units (a differential signal of 1e-4,
+    say) the gradient is small and the fit stops before it converges; with
+    lengths in metres a width of 1e-12 m^2 is lost next to an amplitude of
+    order one. Dividing the profile by its largest absolute value, and each
+    parameter by its unit in ``roles`` (one of ``amplitude``, ``position``,
+    ``length``, ``length^2`` or ``length^-2`` per parameter, from the profile's
+    peak and the window's span; a position also has the window mid-point
+    subtracted), gives the solver the same problem whatever the units. ``f`` is
+    still evaluated in the data's units, so a model with a fixed length (the
+    Lorentzian half-width of a Voigt profile, say) needs no change. The scaling
+    assumes ``f`` is proportional to its amplitude parameter and carries no
+    offset in the profile's units.
+
+    A fit that stops within one step of its start warns with
+    :class:`FitStalledWarning`. Errors from ``curve_fit`` propagate to the
+    caller, which falls back to its start.
     """
-    scale = float(np.max(np.abs(y))) or 1.0
-    p0, lower, upper = list(p0), list(lower), list(upper)
-    for bounds_or_start in (p0, lower, upper):
-        bounds_or_start[amp_index] /= scale
-    popt, _, info, _, _ = curve_fit(f, x, y / scale, p0=p0, bounds=(lower, upper),
-                                    maxfev=maxfev, full_output=True)
-    if info["nfev"] <= 2:
+    peak = float(np.max(np.abs(y))) or 1.0
+    span = float(x[-1] - x[0]) or 1.0
+    mid = 0.5 * float(x[0] + x[-1])
+    unit = np.array([_PARAMETER_UNITS[role](peak, span) for role in roles])
+    offset = np.array([mid if role == "position" else 0.0 for role in roles])
+    lower, upper = bounds
+
+    def to_solver(params):
+        return (np.asarray(params, float) - offset) / unit
+
+    def scaled_model(_, *solver_params):
+        return f(x, *(np.asarray(solver_params) * unit + offset)) / peak
+
+    solver_popt, _, info, _, _ = curve_fit(
+        scaled_model, x, y / peak, p0=to_solver(p0),
+        bounds=(to_solver(lower), to_solver(upper)), maxfev=maxfev, full_output=True)
+    nfev = int(info["nfev"])
+    if nfev <= 2:
         warnings.warn(FitStalledWarning(
-            f"the width fit stopped after {info['nfev']} evaluations, at most one "
-            "step from its start; its width is unlikely to be the best fit"),
-            stacklevel=3)
-    popt = np.array(popt, float)
-    popt[amp_index] *= scale
-    return popt
+            f"the width fit stopped within one step of its start ({nfev} "
+            f"evaluation{'' if nfev == 1 else 's'}); the width it returns is "
+            "unlikely to be the least-squares width"), stacklevel=2)
+    return np.asarray(solver_popt) * unit + offset
 
 
 def fit_variance(x: np.ndarray, y: np.ndarray,
@@ -119,9 +155,9 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     calibration and the application fit, or the ``var_bias`` subtraction is
     mismatched.
 
-    The profile is scaled to a unit peak for the fit
-    (:func:`_curve_fit_unit_peak`), so the width does not depend on the units
-    of the data.
+    The profile, its axis and the parameters are scaled to order one for the
+    fit (:func:`_curve_fit_scaled`), so the width does not depend on the units
+    of the signal or of the length axis.
 
     A profile with a non-finite pixel returns NaN (see :func:`_unusable_frame`).
     """
@@ -153,8 +189,9 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     lower = [x[0] + margin, var_min, 0.0]
     upper = [x[-1] - margin, var_max, 2.0 * amp_max]
     try:
-        popt = _curve_fit_unit_peak(_gaussian_var, x, y, p0, lower, upper,
-                                    amp_index=2, maxfev=5000)
+        popt = _curve_fit_scaled(_gaussian_var, x, y, p0=p0, bounds=(lower, upper),
+                                 roles=("position", "length^2", "amplitude"),
+                                 maxfev=5000)
         var, amp = float(popt[1]), float(popt[2])
         ok = True
     except (RuntimeError, ValueError):

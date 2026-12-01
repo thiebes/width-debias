@@ -9,39 +9,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `FitStalledWarning`: a width fit warns when the solver stops after at most
-  one step from its start. Ordinary fits of a profile scaled to a unit peak
-  do not, even at per-frame CNR 0.3 where some end at the lower bound.
+- `FitStalledWarning`: a width fit warns when the solver stops within one step
+  of its start, after one or two evaluations. The fit still returns that width,
+  with `ok` True. The warning catches only such gross stalls; a fit that stops
+  early after several steps near the answer does not trigger it. No ordinary
+  fit stalls in the tests, from per-frame CNR 0.3 up, including fits that end
+  at the lower bound.
 
 ### Changed
 
 - At the package's own simulation scales, the width-fit fix under Fixed (#35)
-  moves results only through single low-CNR fits that now stop at slightly
-  different points. The
-  recommended path, whose frames all lie above per-frame CNR 1.8, still
-  matches the 0.4.0 values to the pinned 1e-6 relative. Over the 877 outputs
-  of the release probe against 0.5.0, the lookups' values from per-frame CNR
-  1 up move by at most 0.006 relative, and fitted D by at most 0.0043
-  relative. Below CNR 1, the Gaussian fit with its default upper bound, the
-  whole window, now runs further toward broad widths: at per-frame CNR 0.33
-  its variance bias rises from 1.12 to 3.03 sigma_0^2. The Voigt and
-  generalized-Gaussian lookups, whose upper bound is tighter, move by at most
-  0.003 there. Tables committed before this release were made with the
-  former fit.
+  changes results only where single fits at low per-frame CNR stop at a
+  different point. With 1000 fits per cell on four shapes, the mean fitted
+  variance agrees with 0.5.0 within Monte Carlo noise from per-frame CNR 0.25
+  to 1.5: the largest difference is 0.10 sigma_0^2, at CNR 0.25, where the SD
+  is 20 sigma_0^2, and from CNR 1 up it is 0.004 sigma_0^2. The recommended
+  path, whose frames all lie above per-frame CNR 1.8, matches the 0.4.0
+  values within 4.4e-6 relative.
+- Over the 877 outputs of the release probe against 0.5.0, the lookups' bias
+  from per-frame CNR 1 up moves by at most 0.00026 sigma_0^2 and their frame
+  variances by at most 0.0013 relative; fitted D moves by at most 0.0045
+  relative. The exceptions are two p = 4 values of D, which apply a 20-run
+  lookup without a CNR floor; single fits changed that lookup's cells below
+  per-frame CNR 1, and the two values move by 0.23 and 0.36 relative. The
+  committed table cell at per-frame CNR 0.52 reproduces: the bounded fit's
+  mean is 2.6406 against 2.6418 sigma_0^2, and the unbounded fit's 1.7576
+  against 1.7612. The synthetic beds' committed tables therefore stand within
+  Monte Carlo noise.
+- The WSe2 and alloy stroboSCAT results in `experiments/wse2-strobescat` change:
+  their profiles' largest absolute values are 7e-5 to 8e-3, and the naive
+  widths move by a median of 0.0009 to 0.031 relative per measurement. The
+  README's corrected over naive D ratios, the alloy panel and the repository
+  map's row were made with the former fit and are regenerated under #40. The
+  fitted frames of the high-N halide bed peak at 0.002 or more, and their
+  noise-free widths move by at most 0.00015 relative; the legacy halide,
+  quantum-dot and CsPbBr3 profiles also lie above the affected range.
 
 ### Fixed
 
 - The width fits (`fit_variance`, and the Gaussian, unbounded Gaussian, Voigt
-  and generalized-Gaussian models) fit the profile scaled to a unit peak and
-  scale the amplitude back, so the width no longer depends on the units of
-  the data (#35). The solver stops on absolute tolerances, so on a profile
-  with small values it stopped near its start, and reported success. A
-  noise-free Gaussian of variance 1 gave 1.0043 at peaks of 2e-4 and 1e-4,
-  5.50 at 3e-5, and its starting width, 9.0, at 1e-5. The Voigt and p = 1.5
-  fits were off by 0.04 and 0.03 at 1e-4, and those two and p = 4 sat at
-  their starting width from 1e-5. Fitted widths now match the true width to
-  within about 2e-10 relative at peaks from 1e-6 to 1e3, with lengths in
-  micrometres, nanometres or pixels.
+  and generalized-Gaussian models) work on the profile, its length axis and
+  their parameters scaled to order one, and return the parameters in the
+  data's units (#35). The solver's gradient tolerance is absolute, and its
+  step tolerance compares a step with the whole parameter vector, so fits
+  stopped before they converged and reported success:
+  - On small signals, a noise-free Gaussian of nominal variance 1 gave 1.0043
+    at peaks of 2e-4 and 1e-4, 5.50 at 3e-5, and its starting width, 9.0, at
+    1e-5. The Voigt fit was off by 0.038 at 1e-4, p = 4 by 0.0034 and p = 1.5
+    by 0.0006, and all three sat at their starting width from 1e-5.
+  - On small or large lengths, the Gaussian gave 0.926 of the nominal variance
+    with lengths in metres, and the unbounded Gaussian gave 0.018 with a spot
+    width of 1e5 length units.
+
+  Fitted widths now match the nominal width within 1.1e-9 relative at peaks
+  from 1e-6 to 1e3 and spot widths from 1e-9 to 1e6 length units, with the
+  same result in every unit.
+
 ### Documentation
 
 - `CITATION.cff` and the README give the concept DOI, 10.5281/zenodo.24617596, which
