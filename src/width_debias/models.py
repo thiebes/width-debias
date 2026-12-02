@@ -463,7 +463,9 @@ class ConstantBaselineModel:
     per-frame cutoff was at the bottom of the correctable range, none when it
     was moderately higher, and none of the three-parameter fits at any cutoff
     tested (a post hoc result, scored with the nominal per-frame CNR). The
-    amplitude bound is not the cause: the median bound form behaved the same.
+    amplitude bound is not the cause: the base fits' form on the
+    median-subtracted profile, twice max|y - median(y)| (the median bound),
+    behaved the same.
     Calibrated weights (``msd_and_weights``) make frames near the cutoff nearly
     weightless, so a weighted fit of D does not show the effect: with the
     constant in both fits the correction at the series CNR agreed with the one
@@ -542,9 +544,9 @@ class ConstantBaselineModel:
 def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     """Upper bound on the amplitude of a fit with a free constant: twice the profile's range.
 
-    Taken on the raw profile ``y``, so that the fit reproduces bit for bit the
-    reference fits regenerated from an external simulation study, which take
-    it there too.
+    Taken on the raw profile ``y``, as the reference fits regenerated from an
+    external simulation study take it; the package's scaled fit reproduces
+    those unscaled fits within 5e-5 of the variance from nominal CNR 2 up.
 
     The range, max - min, does not change when a constant is added to the
     profile, so neither does the bound, and the fit stays equivariant. It

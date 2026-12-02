@@ -109,7 +109,8 @@ def _curve_fit_scaled(f, x: np.ndarray, y: np.ndarray, *, p0: list[float],
     still evaluated in the data's units, so a model with a fixed length (the
     Lorentzian half-width of a Voigt profile, say) needs no change. The scaling
     assumes ``f`` is proportional to its amplitude parameter and carries no
-    offset in the profile's units.
+    fixed offset in the profile's units; a free constant baseline is allowed
+    when it takes the role ``amplitude``, since it scales with the profile.
 
     A fit that stops within one step of its start warns with
     :class:`FitStalledWarning`. Errors from ``curve_fit`` propagate to the

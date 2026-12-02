@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame where that variance is not positive; when half the frames or more
   have level 0, so that the pooled level is 0 or biased low, `series_cnr`
   raises ValueError and asks for `noise="noise_rms"` or a known positive
-  `noise_level`.
+  `noise_level`; it also raises when no frame has a finite noise level.
 - `ConstantBaselineModel`: the Gaussian, Voigt (fixed gamma) or
   generalized-Gaussian width fit with a free constant baseline, equivariant
   under a constant added to the profile. It needs its own calibration

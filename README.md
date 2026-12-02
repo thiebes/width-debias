@@ -181,7 +181,8 @@ CNR (`series_cnr`), the series estimate of the per-frame CNR, fits each
 frame's amplitude on a template whose width and centre come from the other
 frames, over one noise level pooled over the series (from fft-cnr; DOI
 10.5281/zenodo.20691435), so its error is uncorrelated with the width error to
-first order under white noise. The tests check that its rank correlation with
+first order under white noise. The tests check, with the template centre and
+the noise level given, that the mean over frames of its rank correlation with
 the width error stays within 0.06 of zero from a nominal per-frame CNR of 2 in
 one white-noise cell (Gaussian, initial CNR 21, D = 0.02 sigma_0^2/tau;
 `tests/test_series_cnr.py`).
@@ -272,10 +273,16 @@ fit = fit_D(times, msd, w)
 D = fit.D * sigma0_px**2                         # back to px^2 per unit time
 ```
 
-The defaults of `series_cnr` are the method as the external study tested it
-under white noise: the pooled noise level is the median over the frames of
-fft-cnr's `noise_rms`, and each frame's template centre is the median of the
-other frames' fitted centres, one centre for a spot that does not move. Under
+The pooled noise level of `series_cnr` is by default the median over the
+frames of fft-cnr's `noise_rms`, the level the external study used under white
+noise. Each frame's template centre is by default the median of the other
+frames' fitted centres, one centre for a spot that does not move. The study's
+reference implementation took the centre from a line through the other
+frames' centres instead; in its simulations, where the spot never moved, the
+line's results matched those with the nominal centre when pooled over
+moderate and high initial CNRs, and moved further from the nominal D than the
+nominal centre did at low initial CNRs, which is why the median is the
+default. Under
 signal-dependent (shot) noise pass `noise="floor"`, the level at the
 profile's baseline from fft-cnr's noise model. For a spot that drifts over
 the acquisition pass `centre_model="line"`, which follows a linear drift but

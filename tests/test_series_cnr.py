@@ -216,15 +216,16 @@ def test_template_variance_ranks_neighbours_by_delay_and_skips_unusable_frames()
 def test_template_centre_falls_back_to_the_median_of_one_or_two_centres(centre_model):
     delays = np.arange(5.0)
     centres = np.array([0.1, np.nan, np.nan, 0.3, np.nan])
-    out, count = _template_centres(delays, centres, model=centre_model, window=(-1.0, 1.0))
+    out, count = _template_centres(delays, centres, centre_model=centre_model,
+                                   window=(-1.0, 1.0))
     assert out[0] == pytest.approx(0.3) and out[3] == pytest.approx(0.1)
     assert out[1] == pytest.approx(0.2)                        # median of two
     np.testing.assert_array_equal(count, [1, 2, 2, 1, 2])
     none, count = _template_centres(delays, np.array([0.1, np.nan, np.nan, np.nan, np.nan]),
-                                    model=centre_model)
+                                    centre_model=centre_model)
     assert np.isnan(none[0]) and none[1] == pytest.approx(0.1) and count[0] == 0
     far, _ = _template_centres(delays, np.array([5.0, 5.0, 5.0, 5.0, 5.0]),
-                               model=centre_model, window=(-1.0, 1.0))
+                               centre_model=centre_model, window=(-1.0, 1.0))
     np.testing.assert_allclose(far, 1.0)                      # clipped to the window
 
 
@@ -232,13 +233,13 @@ def test_median_template_centre_ignores_one_wayward_late_centre_and_the_line_fol
     """The median holds a fixed spot against one bad late centre; the line tracks a drift."""
     delays = np.arange(8.0)
     fixed = np.array([0.0, 0.01, -0.01, 0.0, 0.01, -0.01, 0.0, 1.5])   # last frame wayward
-    median, count = _template_centres(delays, fixed, model="median")
+    median, count = _template_centres(delays, fixed, centre_model="median")
     np.testing.assert_array_equal(count, np.full(8, 7))
     assert np.all(np.abs(median[:-1]) <= 0.01)
     drift = 0.05 * delays
-    line, _ = _template_centres(delays, drift, model="line")
+    line, _ = _template_centres(delays, drift, centre_model="line")
     np.testing.assert_allclose(line, drift, atol=1e-12)
-    median, _ = _template_centres(delays, drift, model="median")
+    median, _ = _template_centres(delays, drift, centre_model="median")
     assert median[0] == pytest.approx(0.2) and median[-1] == pytest.approx(0.15)
 
 
@@ -305,6 +306,40 @@ def test_series_cnr_rejects_malformed_input():
         series_cnr(clean, x, t, model, roi=(0, 10), **kw)
     with pytest.raises(TypeError, match="no fixed template"):
         series_cnr(clean, x, t, MomentModel(), **kw)
+    with pytest.raises(ValueError, match="clip must be a pair"):
+        series_cnr(clean, x, t, model, clip=(0.5, 1.0, 2.0), **kw)
+    with pytest.raises(ValueError, match="clip must satisfy"):
+        series_cnr(clean, x, t, model, clip=(2.0, 0.5), **kw)
+    with pytest.raises(ValueError, match="min_neighbours <= n_neighbours"):
+        series_cnr(clean, x, t, model, min_neighbours=4, n_neighbours=3, **kw)
+    with pytest.raises(ValueError, match="min_neighbours <= n_neighbours"):
+        series_cnr(clean, x, t, model, min_neighbours=1, **kw)
+
+
+
+def test_caller_centres_outside_the_window_count_as_unknown():
+    """An out-of-window centre enters no template, as on the fft-cnr path, which reads it as NaN."""
+    clean, x, t, v = _toy_series()
+    kw = dict(variances=v, noise_level=0.1)
+    centres = np.full(t.size, 0.05)
+    centres[3] = x[-1] + 10.0
+    raw = series_cnr(clean, x, t, GaussianModel(), centres=centres, **kw)
+    masked = centres.copy()
+    masked[3] = np.nan
+    same = series_cnr(clean, x, t, GaussianModel(), centres=masked, **kw)
+    np.testing.assert_array_equal(raw.template_centre, same.template_centre)
+    np.testing.assert_array_equal(raw.centre_frames, same.centre_frames)
+    np.testing.assert_allclose(raw.template_centre, 0.05)
+
+def test_series_cnr_reports_how_many_centres_entered_each_template_centre():
+    clean, x, t, v = _toy_series()
+    centres = np.zeros(t.size)
+    centres[2] = np.nan
+    res = series_cnr(clean, x, t, GaussianModel(), variances=v, centres=centres,
+                     noise_level=0.1)
+    expected = np.full(t.size, t.size - 2)
+    expected[2] = t.size - 1
+    np.testing.assert_array_equal(res.centre_frames, expected)
 
 
 def test_series_cnr_rejects_all_nan_neighbours():
@@ -532,14 +567,16 @@ def stub_fft_cnr(monkeypatch):
     state = {"diagnostics": lambda i: {"gaussian_fit_params": {"center": 120.0},
                                        "amplitude_method": "generalized_gaussian_fit"},
              "raise_on": lambda i: False,
-             "noise_model": lambda i: None}
+             "noise_model": lambda i: None,
+             "noise_rms": lambda i: 0.1}
 
     def fake(row, **kwargs):
         i = len(calls)
         calls.append(kwargs)
         if state["raise_on"](i):
             raise ValueError("rows too short for the spectral estimate")
-        return _StubEstimate(state["diagnostics"](i), noise_model=state["noise_model"](i))
+        return _StubEstimate(state["diagnostics"](i), noise_model=state["noise_model"](i),
+                             noise_rms=state["noise_rms"](i))
 
     monkeypatch.setattr(cnr_module, "_fft_cnr", fake)
     monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", True)
@@ -641,6 +678,15 @@ def test_series_cnr_refuses_a_floor_level_that_is_not_resolved(stub_fft_cnr):
     assert res.frame_noise[0] == 0.0 and res.noise_level == pytest.approx(0.2)
     assert np.all(np.isfinite(res.cnr))
 
+
+
+def test_series_cnr_refuses_a_series_with_no_finite_noise_level(stub_fft_cnr):
+    """No finite fft-cnr level on any frame leaves no noise level: refused, not all NaN."""
+    _, state = stub_fft_cnr
+    state["noise_rms"] = lambda i: float("nan")
+    clean, x, t, v = _toy_series()
+    with pytest.raises(ValueError, match="no finite noise_rms level on any frame"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v)
 
 def test_series_cnr_rejects_the_fft_cnr_03_diagnostics_layout(stub_fft_cnr):
     _, state = stub_fft_cnr

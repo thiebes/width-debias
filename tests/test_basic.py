@@ -128,6 +128,8 @@ SCALE_MODELS = {
     "voigt_constant": lambda unit: ConstantBaselineModel(VoigtModel(gamma=0.3 * unit)),
     "gengauss_1.5_constant": lambda unit: ConstantBaselineModel(
         GeneralizedGaussianModel(shape=1.5)),
+    "gengauss_4_constant": lambda unit: ConstantBaselineModel(
+        GeneralizedGaussianModel(shape=4.0)),
 }
 
 
