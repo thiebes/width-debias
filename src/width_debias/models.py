@@ -32,11 +32,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.optimize import curve_fit
 from scipy.special import gamma as _gamma
 from scipy.special import voigt_profile as _voigt
 
-from .fit import FrameFit, _unusable_frame, fit_variance as _fit_gaussian_variance
+from .fit import (FrameFit, _curve_fit_scaled, _unusable_frame,
+                  fit_variance as _fit_gaussian_variance)
 from .simulate import Experiment, _require_psf_hwhm, gaussian, noise_free_series as _gaussian_series
 
 
@@ -117,15 +117,18 @@ class VoigtModel:
             p0 = [amp0, mean0, sg0, self.gamma]
             lo = [0.0, x[0], sg_min, sg_min]
             hi = [2 * amp0, x[-1], sg_max, sg_max]
+            roles = ("amplitude", "position", "length", "length")
         else:
             def model(xx, amp, mean, sg):
                 return _voigt_peaknorm(xx, amp, mean, sg, self.gamma)
             p0 = [amp0, mean0, sg0]
             lo = [0.0, x[0], sg_min]
             hi = [2 * amp0, x[-1], sg_max]
+            roles = ("amplitude", "position", "length")
 
         try:
-            popt, _ = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), maxfev=10000)
+            popt = _curve_fit_scaled(model, x, y, p0=p0, bounds=(lo, hi), roles=roles,
+                                     maxfev=10000)
             sigma_g = float(popt[2])
             amp = float(popt[0])
             ok = True
@@ -202,11 +205,12 @@ class GeneralizedGaussianModel:
             return _gen_gaussian(xx, amp, mean, scale, self.shape)
 
         try:
-            popt, _ = curve_fit(
-                model, x, y, p0=[amp0, mean0, s0],
-                bounds=([0.0, x[0], s_min], [2 * amp0, x[-1], s_max]),
-                maxfev=10000,
-            )
+            p0 = [amp0, mean0, s0]
+            lower = [0.0, x[0], s_min]
+            upper = [2 * amp0, x[-1], s_max]
+            popt = _curve_fit_scaled(model, x, y, p0=p0, bounds=(lower, upper),
+                                     roles=("amplitude", "position", "length"),
+                                     maxfev=10000)
             scale = float(popt[2])
             amp = float(popt[0])
             ok = True
@@ -361,8 +365,10 @@ class UnboundedGaussianModel:
         lower = [x[0] + margin, -b_max, 0.0]
         upper = [x[-1] - margin, b_max, 2.0 * amp_max]
         try:
-            popt, _ = curve_fit(_gaussian_precision, x, y, p0=p0,
-                                bounds=(lower, upper), maxfev=5000)
+            popt = _curve_fit_scaled(_gaussian_precision, x, y, p0=p0,
+                                     bounds=(lower, upper),
+                                     roles=("position", "length^-2", "amplitude"),
+                                     maxfev=5000)
             b, amp = float(popt[1]), float(popt[2])
             ok = True
             var = float(np.clip(1.0 / b, -var_max, var_max)) if b != 0.0 \

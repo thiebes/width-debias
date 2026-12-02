@@ -25,6 +25,7 @@ carries the bias.
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -56,6 +57,94 @@ def _unusable_frame(x: np.ndarray, y: np.ndarray) -> FrameFit | None:
     return FrameFit(variance=np.nan, amplitude=np.nan, at_wall=False, ok=False)
 
 
+class FitStalledWarning(UserWarning):
+    """A width fit stopped within one step of its start.
+
+    The solver took its start, or a single step from it, as converged. The fit
+    still returns the width where the solver stopped, with ``ok`` True, but that
+    width is unlikely to be the least-squares width. None of the profiles
+    tried stalls once scaled (:func:`_curve_fit_scaled`): noisy profiles from
+    per-frame CNR 0.1 up, pure noise, spikes, steps, and constant, negative or
+    edge peaks. A stall therefore means the solver did not move, and its width
+    should not be used. To find the frame, fit inside
+    ``warnings.catch_warnings(record=True)``, or turn the warning into an error
+    with ``warnings.simplefilter("error", FitStalledWarning)``; neither reaches
+    the worker processes of :func:`~width_debias.montecarlo.run_ensemble`.
+
+    The warning catches only such gross stalls. Fitted unscaled, a noise-free
+    Gaussian of variance 1 at peak 3e-5 stops after two evaluations at 5.5,
+    which would warn; at peak 1e-4 it stops after six at 1.0043, which would
+    not.
+    """
+
+
+# How each fitted parameter scales with the data: the solver works on the
+# parameter divided by this unit (a position also has the window mid-point
+# subtracted), so every parameter is of order one whatever the units.
+_PARAMETER_UNITS = {
+    "amplitude": lambda peak, span: peak,
+    "position": lambda peak, span: span,
+    "length": lambda peak, span: span,
+    "length^2": lambda peak, span: span ** 2,
+    "length^-2": lambda peak, span: span ** -2.0,
+}
+
+
+def _curve_fit_scaled(f, x: np.ndarray, y: np.ndarray, *, p0: list[float],
+                      bounds: tuple[list[float], list[float]], roles: tuple[str, ...],
+                      maxfev: int) -> np.ndarray:
+    """``curve_fit`` of ``f`` with the profile and every parameter scaled to
+    order one; returns the fitted parameters in the data's units.
+
+    ``curve_fit``'s gradient tolerance is absolute, and its step tolerance
+    compares a step with the size of the whole parameter vector. On a profile
+    whose values are small in their own units (a differential signal of 1e-4,
+    say) the gradient is small and the fit stops before it converges; with
+    lengths in metres a width of 1e-12 m^2 is lost next to an amplitude of
+    order one. Dividing the profile by its largest absolute value, and each
+    parameter by its unit in ``roles`` (one of ``amplitude``, ``position``,
+    ``length``, ``length^2`` or ``length^-2`` per parameter, from the profile's
+    peak and the window's span; a position also has the window mid-point
+    subtracted), gives the solver the same problem whatever the units. ``f`` is
+    still evaluated in the data's units, so a model with a fixed length (the
+    Lorentzian half-width of a Voigt profile, say) needs no change. The scaling
+    assumes ``f`` is proportional to its amplitude parameter and carries no
+    offset in the profile's units.
+
+    A fit that stops within one step of its start warns with
+    :class:`FitStalledWarning`. Errors from ``curve_fit`` propagate to the
+    caller, which falls back to its start.
+    """
+    if len(roles) != len(p0):
+        # A ValueError here would be taken by the callers for a failed fit.
+        raise TypeError(f"{len(roles)} roles for {len(p0)} parameters")
+    peak = float(np.max(np.abs(y))) or 1.0
+    # The span's size only: a descending axis keeps the bounds' order, so its
+    # fits fall back as they do unscaled.
+    span = abs(float(x[-1] - x[0])) or 1.0
+    mid = 0.5 * float(x[0] + x[-1])
+    unit = np.array([_PARAMETER_UNITS[role](peak, span) for role in roles])
+    offset = np.array([mid if role == "position" else 0.0 for role in roles])
+    lower, upper = bounds
+
+    def to_solver(params):
+        return (np.asarray(params, float) - offset) / unit
+
+    def scaled_model(_, *solver_params):
+        return f(x, *(np.asarray(solver_params) * unit + offset)) / peak
+
+    solver_popt, _, info, _, _ = curve_fit(
+        scaled_model, x, y / peak, p0=to_solver(p0),
+        bounds=(to_solver(lower), to_solver(upper)), maxfev=maxfev, full_output=True)
+    nfev = int(info["nfev"])
+    if nfev <= 2:
+        warnings.warn(FitStalledWarning(
+            f"the width fit stopped within one step of its start ({nfev} "
+            f"evaluation{'' if nfev == 1 else 's'}); the width it returns is "
+            "unlikely to be the least-squares width"), stacklevel=2)
+    return np.asarray(solver_popt) * unit + offset
+
+
 def fit_variance(x: np.ndarray, y: np.ndarray,
                  max_var: float | None = None) -> FrameFit:
     """Fit a single noisy profile with a Gaussian; return its variance.
@@ -75,6 +164,10 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     wandering near the real width. The bound must be **identical** in the
     calibration and the application fit, or the ``var_bias`` subtraction is
     mismatched.
+
+    The profile, its axis and the parameters are scaled to order one for the
+    fit (:func:`_curve_fit_scaled`), so the width does not depend on the units
+    of the signal or of the length axis.
 
     A profile with a non-finite pixel returns NaN (see :func:`_unusable_frame`).
     """
@@ -106,8 +199,9 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     lower = [x[0] + margin, var_min, 0.0]
     upper = [x[-1] - margin, var_max, 2.0 * amp_max]
     try:
-        popt, _ = curve_fit(_gaussian_var, x, y, p0=p0,
-                            bounds=(lower, upper), maxfev=5000)
+        popt = _curve_fit_scaled(_gaussian_var, x, y, p0=p0, bounds=(lower, upper),
+                                 roles=("position", "length^2", "amplitude"),
+                                 maxfev=5000)
         var, amp = float(popt[1]), float(popt[2])
         ok = True
     except (RuntimeError, ValueError):

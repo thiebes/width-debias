@@ -55,23 +55,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths an external simulation study used, of the Fisher-information
   functions, and of the calibration-to-D pipeline under each noise law between
   two git refs.
+- `FitStalledWarning`: a width fit warns when the solver stops within one step
+  of its start, after one or two evaluations. The fit still returns that width,
+  with `ok` True. The warning catches only such gross stalls; a fit that stops
+  early after several steps near the answer does not trigger it. None of the
+  profiles tried stalls: noisy profiles from per-frame CNR 0.1 up, including
+  fits that end at the lower bound, pure noise, spikes, steps, and constant,
+  negative or edge peaks. A stall therefore means the solver did not move.
 
 ### Changed
 
 - The `cnr` and `dev` extras require `fft-cnr>=0.4.3,<0.5`, the release
   whose generalized-Gaussian fit does not depend on the profile's units;
   `per_frame_cnr` alone still runs on 0.3.3.
+- At the package's own simulation scales, the width-fit fix under Fixed (#35)
+  changes results materially only where single fits at low per-frame CNR stop
+  at a different point; every other converged fit moves within the solver's
+  tolerance. With 1000 fits per cell on four shapes, the mean fitted
+  variance agrees with 0.5.0 within Monte Carlo noise from per-frame CNR 0.25
+  to 1.5: the largest difference is 0.10 sigma_0^2, at CNR 0.25, where the SD
+  is 20 sigma_0^2, and from CNR 1 up it is 0.004 sigma_0^2. The recommended
+  path, whose frames all lie above per-frame CNR 1.8, matches the 0.4.0
+  values within 4.4e-6 relative.
+- Over the 877 outputs of the release probe against 0.5.0, the lookups' bias
+  from per-frame CNR 1 up moves by at most 0.00026 sigma_0^2 and their frame
+  variances by at most 0.0013 relative; fitted D moves by at most 0.0045
+  relative. The exceptions are two p = 4 values of D, which apply a 20-run
+  lookup without a CNR floor; single fits changed that lookup's cells below
+  per-frame CNR 1, and the two values move by 0.23 and 0.36 relative. The
+  cell of `experiments/estimator-comparison/unbounded_fit_comparison.txt` at
+  per-frame CNR 0.52 reproduces: the bounded fit's mean is 2.6406 against
+  2.6418 sigma_0^2, and the unbounded fit's 1.7576 against 1.7612. From
+  per-frame CNR 1 up, the synthetic beds' committed tables therefore stand
+  within Monte Carlo noise; rows below CNR 1 change by about their own
+  standard error, because single fits there land at different points.
+- The WSe2 and alloy stroboSCAT results in `experiments/wse2-strobescat` change:
+  their profiles' largest absolute values are 7e-5 to 8e-3, and the naive
+  widths move by a median of 0.0009 to 0.031 relative per measurement. The
+  README's corrected over naive D ratios, the alloy panel and the repository
+  map's row were made with the former fit and are regenerated under #40. The
+  fitted frames of the high-N halide bed peak at 0.002 or more, and their
+  noise-free widths move by at most 0.00015 relative. The Mn trapping bed's
+  fitted frames peak at 0.0023 or more, and their noise-free widths move by
+  at most 0.0008 relative; the Saha bed's profiles stay in physical units,
+  with peaks of 0.13 or more. The legacy halide, quantum-dot and CsPbBr3
+  profiles also lie above the affected range, and so do the nanocrystal-solid
+  profiles, which peak at 0.0017 or more and whose noise-free widths move by
+  at most 6.2e-6 relative.
+- Adding `series_cnr` and `ConstantBaselineModel` changes none of the
+  outputs of the release probe (`scripts/release_identity_check.py`); the
+  Fisher-information functions count a fitted constant only for a model that
+  fits one.
 
-### Unchanged
+### Fixed
 
-- The paths `scripts/release_identity_check.py` probes give the same results
-  as 0.4.0: `scripts/release_identity_check.py v0.4.0 HEAD` finds 877 of 877
-  outputs byte-identical: 105 of 105 path outputs, 28 of 28
-  Fisher-information outputs, and 744 of 744 pipeline outputs (calibration and
-  application under the white and shot-noise laws, a Fickian and an anomalous
-  bed, a NaN frame, D under the library's weights, its calibration SE, and a
-  save and load round trip). The Fisher change counts a fitted constant only
-  for a model that fits one.
+- The width fits (`fit_variance`, and the Gaussian, unbounded Gaussian, Voigt
+  and generalized-Gaussian models) work on the profile, its length axis and
+  their parameters scaled to order one, and return the parameters in the
+  data's units (#35). The solver's gradient tolerance is absolute, and its
+  step tolerance compares a step with the whole parameter vector, so fits
+  stopped before they converged and reported success:
+  - On small signals, a noise-free Gaussian of nominal variance 1 gave 1.0043
+    at peaks of 2e-4 and 1e-4, 5.50 at 3e-5, and its starting width, 9.0, at
+    1e-5. The Voigt fit was off by 0.038 at 1e-4, p = 4 by 0.0034 and p = 1.5
+    by 0.0006, and all three sat at their starting width from 1e-5.
+  - On small or large lengths, the Gaussian gave 0.926 of the nominal variance
+    with lengths in metres, and the unbounded Gaussian gave 0.018 with a spot
+    width of 1e5 length units.
+
+  Fitted widths now match the nominal width within 1.1e-9 relative at peaks
+  from 1e-6 to 1e3 and spot widths from 1e-9 to 1e6 length units, with the
+  same result in every unit and on axes that start at zero or far from it. A
+  length axis that runs downward is not fitted: the fit falls back with `ok`
+  False, as it did before.
 
 ### Documentation
 

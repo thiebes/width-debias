@@ -146,6 +146,12 @@ calibration's geometry but does not check it against the data.
   unless asked. A CNR outside the calibrated grid takes the value at the
   nearest grid edge, and `msd_and_weights` then issues a
   `CalibrationRangeWarning`.
+- **A stalled fit warns.** A width fit that stops within one step of its
+  start issues a `FitStalledWarning` and returns that width with `ok` True.
+  None of the profiles tried stalls, pure noise included, so a stall means the
+  solver did not move and the frame's width should not be used. To find the
+  frame, fit inside `warnings.catch_warnings(record=True)` or turn the warning
+  into an error; neither reaches the worker processes of `run_ensemble`.
 - **Do not subtract at the single-frame CNR.** In an external simulation
   study, subtracting the bias at the CNR estimated from each frame alone did
   not improve on calibrated weighting at that CNR: the root-mean-square error

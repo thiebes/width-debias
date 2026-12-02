@@ -107,6 +107,117 @@ def test_models_recover_noise_free_variance(model):
         assert ff.variance == pytest.approx(exp.true_variance[f], rel=5e-3)
 
 
+# Peak heights from 1e-6 to 1e3, and lengths written in metres, micrometres,
+# nanometres and pixels (sigma0 = 1e-6, 1, 1000 and 20 in the axis's own
+# units), bracketed by spot widths of 1e-9 and 1e6 axis units.
+SCALE_PEAKS = 10.0 ** np.arange(-6, 4)
+SCALE_UNITS = [1e-9, 1e-6, 1.0, 1e3, 20.0, 1e6]
+SCALE_UNIT_IDS = ["sigma0_1e-9", "metres", "micrometres", "nanometres", "pixels",
+                  "sigma0_1e6"]
+# Each entry builds the model for a length unit. The Lorentzian half-width is a
+# length, so a Voigt model's gamma scales with the unit; the other models have
+# no length of their own.
+SCALE_MODELS = {
+    "gaussian": lambda unit: GaussianModel(),
+    "unbounded": lambda unit: UnboundedGaussianModel(),
+    "voigt": lambda unit: VoigtModel(gamma=0.3 * unit),
+    "voigt_fit_gamma": lambda unit: VoigtModel(gamma=0.3 * unit, fit_gamma=True),
+    "gengauss_1.5": lambda unit: GeneralizedGaussianModel(shape=1.5),
+    "gengauss_4": lambda unit: GeneralizedGaussianModel(shape=4.0),
+}
+
+
+@pytest.mark.filterwarnings("error::width_debias.FitStalledWarning")
+@pytest.mark.parametrize("unit", SCALE_UNITS, ids=SCALE_UNIT_IDS)
+@pytest.mark.parametrize("make_model", SCALE_MODELS.values(), ids=SCALE_MODELS.keys())
+def test_fitted_width_does_not_depend_on_the_data_scale(make_model, unit):
+    """A noise-free profile gives its nominal width at any peak height, in any
+    length unit, and on an axis that starts at zero (pixel indices) or sits far
+    from it (a stage position), as well as on one centred at zero. Fitted
+    unscaled, the solver stops before it converges on small values (variance
+    1.0043 for a nominal 1 at peak 1e-4, 5.5 at 3e-5) and on small lengths
+    (0.926 with lengths in metres)."""
+    model = make_model(unit)
+    exp = Experiment(D=0.0, n_frames=1, sigma0=unit)
+    clean = model.noise_free_series(exp)[0]
+    for shift in (0.0, -exp.x[0], 1e4 * unit):
+        for peak in SCALE_PEAKS:
+            ff = model.fit_variance(exp.x + shift, peak * clean / np.max(clean))
+            assert ff.ok
+            assert ff.variance == pytest.approx(exp.true_variance[0], rel=1e-6), (shift, peak)
+            assert ff.amplitude == pytest.approx(peak, rel=1e-6), (shift, peak)
+
+
+@pytest.mark.parametrize("make_model", SCALE_MODELS.values(), ids=SCALE_MODELS.keys())
+def test_a_descending_axis_falls_back(make_model):
+    """An axis that runs downward is not fitted: the fit returns its fallback
+    with ``ok`` False, as it did before the scaling, rather than a width from
+    reversed bounds."""
+    model = make_model(1.0)
+    exp = Experiment(D=0.0, n_frames=1)
+    clean = model.noise_free_series(exp)[0]
+    assert not model.fit_variance(exp.x[::-1], clean[::-1]).ok
+
+
+def test_scaled_fit_refuses_roles_that_do_not_match_the_parameters():
+    """A roles tuple of the wrong length raises TypeError, which the fits do not
+    catch, rather than a ValueError they would take for a failed fit."""
+    from width_debias.fit import _curve_fit_scaled, _gaussian_var
+    x = np.linspace(-6.0, 6.0, 241)
+    with pytest.raises(TypeError, match="2 roles for 3 parameters"):
+        _curve_fit_scaled(_gaussian_var, x, np.exp(-0.5 * x ** 2), p0=[0.0, 1.0, 1.0],
+                          bounds=([-2.0, 0.01, 0.0], [2.0, 100.0, 2.0]),
+                          roles=("position", "amplitude"), maxfev=100)
+
+
+@pytest.mark.filterwarnings("error::width_debias.FitStalledWarning")
+@pytest.mark.parametrize("make_model", SCALE_MODELS.values(), ids=SCALE_MODELS.keys())
+def test_ordinary_noisy_fits_do_not_stall(make_model):
+    """Noisy fits from per-frame CNR 0.3 to 20, some of which end at the lower
+    bound, never stop within one step of their start."""
+    model = make_model(1.0)
+    exp = Experiment(D=0.0, n_frames=1)
+    clean = model.noise_free_series(exp)[0]
+    clean = clean / np.max(clean)
+    rng = np.random.default_rng(35)
+    for cnr in (0.3, 1.0, 5.0, 20.0):
+        for _ in range(25):
+            model.fit_variance(exp.x, clean + rng.normal(0.0, 1.0 / cnr, clean.size))
+
+
+def test_a_fit_that_stops_at_its_start_warns():
+    """Started on the least-squares answer of a noise-free profile, the solver
+    stops after one evaluation, and the fit warns."""
+    from width_debias import FitStalledWarning
+    from width_debias.fit import _curve_fit_scaled, _gaussian_var
+    x = np.linspace(-6.0, 6.0, 241)
+    y = 1e-4 * np.exp(-0.5 * x ** 2)
+    with pytest.warns(FitStalledWarning, match=r"within one step of its start \(1 evaluation\)"):
+        popt = _curve_fit_scaled(_gaussian_var, x, y, p0=[0.0, 1.0, 1e-4],
+                                 bounds=([-2.0, 0.01, 0.0], [2.0, 100.0, 2e-4]),
+                                 roles=("position", "length^2", "amplitude"), maxfev=100)
+    assert popt == pytest.approx([0.0, 1.0, 1e-4])
+
+
+@pytest.mark.parametrize("nfev, warns", [(1, True), (2, True), (3, False)])
+def test_stall_warning_fires_up_to_two_evaluations(monkeypatch, nfev, warns):
+    """The warning's threshold: a solver that stops after one or two
+    evaluations has taken at most one step; three evaluations do not warn."""
+    import warnings
+    import width_debias.fit as fit_module
+
+    def stop_at_start(f, x, y, p0, **kwargs):
+        return np.asarray(p0, float), None, {"nfev": nfev}, "stopped", 1
+
+    monkeypatch.setattr(fit_module, "curve_fit", stop_at_start)
+    x = Experiment().x
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fit_module.fit_variance(x, np.exp(-0.5 * x ** 2))
+    stalls = [w for w in caught if issubclass(w.category, fit_module.FitStalledWarning)]
+    assert len(stalls) == (1 if warns else 0)
+
+
 @pytest.mark.parametrize("model", [
     VoigtModel(gamma=0.3),
     GeneralizedGaussianModel(shape=1.5),
@@ -957,6 +1068,10 @@ def _finite_column_means(values):
 # CNR above 1.8. Results computed with 0.4.0 rest on this path. Below the
 # correction floor single fits wander, and a last-place rounding difference
 # between platforms can move the calibrated bias there by a few parts in 10^6.
+# The fit works on the profile and its axis scaled to order one, where 0.4.0
+# fitted them unscaled; converged fits then stop at slightly different points
+# within the solver's tolerance, and these values differ from 0.4.0 by at most
+# 4.4e-6 relative.
 GOLDEN_040 = {
     "probe_cnr": [2.0, 4.0, 8.0, 15.0],
     "var_bias": [0.0857953662143389, 0.012031243718120956,
@@ -971,9 +1086,10 @@ GOLDEN_040 = {
 
 def test_recommended_path_matches_release_0_4_0():
     """calibrate_d_free, msd_and_weights("subtract"), fit_D, and
-    calibration_D_se give the 0.4.0 values. The tolerance absorbs
-    floating-point differences between platforms; a change of logic moves
-    these values by far more."""
+    calibration_D_se give the 0.4.0 values. The tolerance absorbs where the
+    scaled and unscaled solvers stop within their tolerance, and floating-point
+    differences between platforms; a change of logic moves these values by far
+    more."""
     from width_debias import calibration_D_se, msd_and_weights
     golden = GOLDEN_040
     lookup = calibrate_d_free(np.array([5.0, 20.0]), t_max=1.0, n_runs=60, seed=3)
@@ -987,7 +1103,7 @@ def test_recommended_path_matches_release_0_4_0():
         d = fit_D(exp.times, msd, w)
         actual += [d.D, d.D_se, calibration_D_se(exp.times, msd, w, ens.cnr_frame, lookup)]
         desired += [golden["D"][r], golden["D_se"], golden["calibration_D_se"]]
-    np.testing.assert_allclose(actual, desired, rtol=1e-6)
+    np.testing.assert_allclose(actual, desired, rtol=1e-5)
 
 
 def test_dfree_calibration_is_the_d_zero_sweep(dfree_lookup):
@@ -1342,6 +1458,6 @@ def test_public_api_exports_the_recommended_path():
     import width_debias
     for name in ("calibrate_d_free", "msd_and_weights", "fit_D", "DFit",
                  "calibration_D_se", "per_frame_cnr", "WhiteNoise", "ShotNoise",
-                 "CalibrationRangeWarning", "BiasLookup"):
+                 "CalibrationRangeWarning", "FitStalledWarning", "BiasLookup"):
         assert name in width_debias.__all__
     assert all(hasattr(width_debias, name) for name in width_debias.__all__)
