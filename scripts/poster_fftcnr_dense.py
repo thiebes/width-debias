@@ -1,6 +1,6 @@
 """Dense CNR-recovery sweep for the poster's fft-cnr panel (Panel 4).
 
-An external simulation study of fft-cnr ran this sweep on a coarse six-point
+A forthcoming study of fft-cnr ran this sweep on a coarse six-point
 CNR grid ([2, 5, 10, 20, 50, 100]); the poster's ratio plot
 (recovered / true CNR) reads as six connected dots. This reproduces the same
 experiment on a dense log-spaced CNR grid so the median curve and its

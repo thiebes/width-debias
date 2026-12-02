@@ -152,7 +152,7 @@ calibration's geometry but does not check it against the data.
   solver did not move and the frame's width should not be used. To find the
   frame, fit inside `warnings.catch_warnings(record=True)` or turn the warning
   into an error; neither reaches the worker processes of `run_ensemble`.
-- **Do not subtract at the single-frame CNR.** In an external simulation
+- **Do not subtract at the single-frame CNR.** In a forthcoming
   study, subtracting the bias at the CNR estimated from each frame alone did
   not improve on calibrated weighting at that CNR: the root-mean-square error
   of one measurement was essentially unchanged, and from moderate initial CNRs
@@ -190,18 +190,18 @@ one white-noise cell (Gaussian, initial CNR 21, D = 0.02 sigma_0^2/tau;
 Choose by the lowest per-frame CNR in the fit: the nominal per-frame CNR of the
 last fitted frame, which the experimenter computes from the initial CNR and the
 decay at that delay (and the spreading, where the peak falls as the profile
-spreads). The external study placed its cells by this value. The single-frame
+spreads). The forthcoming study placed its cells by this value. The single-frame
 CNR of the last fitted frame is the practical substitute, but it was not the
 quantity tested.
 
 - **About 8 or more:** calibrated weights at the single-frame CNR are enough
-  (a lowest per-frame CNR of about 8 was the boundary in an external simulation
+  (a lowest per-frame CNR of about 8 was the boundary in a forthcoming
   study, described below).
 - **Lower:** use calibrated weights and the subtraction at the series CNR.
 - **Either way:** do not weight by the inverse of each frame's own fit
   variance (1 / SE^2).
 
-This guidance comes from the external simulation study (the four profile
+This guidance comes from the forthcoming study (the four profile
 shapes, a range of D and initial CNR, each cell fitted over the full series
 and over series truncated at earlier delays). Calibrated weighting at the
 single-frame CNR read below the correction at the series CNR, by a margin that
@@ -274,10 +274,10 @@ D = fit.D * sigma0_px**2                         # back to px^2 per unit time
 ```
 
 The pooled noise level of `series_cnr` is by default the median over the
-frames of fft-cnr's `noise_rms`, the level the external study used under white
+frames of fft-cnr's `noise_rms`, the level the forthcoming study used under white
 noise. Each frame's template centre is by default the median of the other
 frames' fitted centres, one centre for a spot that does not move. The median
-is the default because, in the external study's simulations of a spot that
+is the default because, in the forthcoming study's simulations of a spot that
 never moved, a line through the other frames' centres moved D further from
 the nominal value than the nominal centre did at low initial CNR, and matched
 it when pooled over moderate and high initial CNRs. Under

@@ -43,7 +43,7 @@ establish what the correction does on real measurements.
 The calibration (`calibrate_d_free`) is keyed on the exact per-frame CNR, which
 simulation knows. This pipeline keys the correction on the CNR that `fft-cnr`
 estimates from each frame, and that key sets three things at once: the
-subtracted bias, the weight, and the cutoff. An external simulation study
+subtracted bias, the weight, and the cutoff. A forthcoming study
 tested the combination on the four validation shapes.
 
 - **Where the per-frame key holds.** With the exact key, which the validations

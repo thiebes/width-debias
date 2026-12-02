@@ -2,7 +2,7 @@
 
 **Purpose** -- show that the per-frame CNR the correction consumes is itself
 measurable, by recovering the true CNR from noisy profiles with the open-source
-fft-cnr estimator. The estimates come from an external simulation study of the
+fft-cnr estimator. The estimates come from a forthcoming study of the
 estimator; this set replots them in the repository's figure palette.
 
 **Contents**
@@ -14,7 +14,7 @@ estimator; this set replots them in the repository's figure palette.
   median and 25/75, 5/95 percentiles over the 1000 trials (~120 floats).
 - `fft_cnr_recovery.png` + `fft_cnr_recovery_caption.md` -- the figure and caption.
 
-**Data** -- reduced from the external simulation study's full-trial array, which is not
+**Data** -- reduced from the forthcoming study's full-trial array, which is not
 committed. See [`DATASETS.md`](DATASETS.md).
 
 **Run**

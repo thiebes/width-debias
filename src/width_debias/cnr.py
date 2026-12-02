@@ -24,7 +24,7 @@ Single-frame CNR (:func:`per_frame_cnr`)
     Estimate it on a window of about +/-4 sigma_0 around the spot: background
     and fringe structure in a full line cut corrupt the spectral estimate at
     low signal. The window must still hold the widest frame whose single-frame
-    CNR is used: in an external simulation study the generalized-Gaussian path
+    CNR is used: in a forthcoming study the generalized-Gaussian path
     read close to the nominal CNR only when the record held several standard
     deviations of that frame's own width on each side, and on narrower records
     it read low or fell back to the peak path more often; fft-cnr's default
@@ -49,11 +49,11 @@ per-frame CNR of the last fitted frame, which the experimenter computes from
 the initial CNR and the decay at that delay (and the spreading, where the peak
 falls as the profile spreads). The single-frame CNR of that frame is the
 practical substitute, but it was not the quantity tested. When it is about 8
-or more (the boundary in an external simulation study), calibrated weights at
+or more (the boundary in a forthcoming study), calibrated weights at
 the single-frame CNR are enough. When the series reaches lower per-frame CNRs,
 use calibrated weights and the subtraction at the series CNR. Do not subtract
 at the single-frame CNR, and do not weight by the inverse of each frame's own
-fit variance (1 / SE^2) with either estimate. This guidance comes from an external simulation study,
+fit variance (1 / SE^2) with either estimate. This guidance comes from a forthcoming study,
 in its geometry, at its sampling, and under white noise.
 
 The evidence, from that study (Gaussian, Voigt and generalized-Gaussian
@@ -268,7 +268,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
        the single-frame CNR wherever the correction takes a per-frame CNR: the
        subtracted bias, the weight, and the per-frame cutoff (``msd_and_weights(...,
        cnr_frame=result.cnr, min_cnr=...)``). A frame whose series CNR is NaN cannot
-       set the bias: treat it as below the cutoff (an external simulation study read it
+       set the bias: treat it as below the cutoff (a forthcoming study read it
        as 0), never fill it.
 
     Why it differs from the single-frame CNR. A joint fit's amplitude error is
@@ -278,7 +278,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     error. An amplitude on a template fixed by the other frames is
     uncorrelated with the width error to first order under white noise,
     because the width direction of the fit is orthogonal to the profile. In
-    an external simulation study (white noise, the four shapes, a range of D
+    a forthcoming study (white noise, the four shapes, a range of D
     and initial CNR) the series CNR with the subtraction agreed closely with
     the nominal CNR with the subtraction in every combination of shape and D.
 
@@ -329,22 +329,22 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         amplitude by about d^2 / (4 sigma^2), so a drift of 0.2 sigma left in
         the median lowers it by about 0.01 of its value. The line pays for the
         drift with a slope fitted through every other frame's centre, so a
-        wayward centre of a late, low-CNR frame tilts it. In an external
-        simulation study of a spot that never moved, the corrected D with the
+        wayward centre of a late, low-CNR frame tilts it. In a forthcoming
+        study of a spot that never moved, the corrected D with the
         line read further above the nominal D than with the nominal centre at
         low initial CNR, and matched it when pooled over moderate and high
         initial CNRs.
     noise : which per-frame ``fft-cnr`` noise level is pooled.
         ``"noise_rms"`` (the default) is ``fft-cnr``'s spatially averaged
-        noise, the level of the method under white noise in an external
-        simulation study. ``"floor"`` is the noise at the profile's baseline from
+        noise, the level of the method under white noise in a forthcoming
+        study. ``"floor"`` is the noise at the profile's baseline from
         ``fft-cnr``'s noise model: ``sqrt(baseline_variance)`` as the noise
         model stores it (the photon-transfer variance at the mean of the outer
         ``n_pixels // 4`` samples at each end). A frame whose baseline
         variance is finite but not positive gets level 0: the photon-transfer
         intercept is a noisy estimate of read^2, so with little read noise it falls
         below zero on many profiles (more often the lower the read noise, in
-        an external simulation study), and the floor is not resolved there.
+        a forthcoming study), and the floor is not resolved there.
         Falling back to ``noise_rms`` instead would put the mean-rate level,
         several times the floor level at low read noise, into the median. When
         half the frames or more get level 0 the pooled level is 0 or biased
@@ -364,7 +364,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         lookup, the same reason a pooled level of 0 is refused.
     n_neighbours, clip : the number of other frames in the variance line (6)
         and the range of the template variance as multiples of their median
-        variance ((0.5, 2.0)). Both were fixed once in an external simulation
+        variance ((0.5, 2.0)). Both were fixed once in a forthcoming
         study and not tuned.
     min_neighbours : the fewest other frames with a finite variance a template
         needs (3).

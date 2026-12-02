@@ -452,8 +452,8 @@ class ConstantBaselineModel:
     removed beforehand, on wide records (see below), and then with a higher
     per-frame cutoff than the three-parameter fit needs in any unweighted fit.
     The free constant multiplies the variance of the fitted variance by 1.13
-    to 1.34, by shape, and near the cutoff it lets more fits run away. In an
-    external simulation study (records as wide as the default
+    to 1.34, by shape, and near the cutoff it lets more fits run away. In a
+    forthcoming study (records as wide as the default
     :class:`~width_debias.simulate.Experiment` window, anomalous transport),
     fits with the constant ran away to several times the nominal variance more
     often than the three-parameter fits on the last, lowest-CNR frames, and
@@ -544,8 +544,8 @@ class ConstantBaselineModel:
 def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     """Upper bound on the amplitude of a fit with a free constant: twice the profile's range.
 
-    Taken on the raw profile ``y``, as the reference fits regenerated from an
-    external simulation study take it; the package's scaled fit reproduces
+    Taken on the raw profile ``y``, as the reference fits regenerated from a
+    forthcoming study take it; the package's scaled fit reproduces
     those unscaled fits within 5e-5 of the variance from nominal CNR 2 up.
 
     The range, max - min, does not change when a constant is added to the

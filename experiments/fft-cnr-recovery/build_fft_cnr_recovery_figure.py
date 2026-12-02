@@ -9,7 +9,7 @@ values, the fft-cnr estimate (median plus interquartile / 5-95 spread) sits on t
 size recovers the true CNR -- so the four N series share one hue and separate by
 alpha (plot_style "related series"), reading as a single diagonal-hugging story.
 
-Data provenance: the estimates come from an external simulation study of fft-cnr
+Data provenance: the estimates come from a forthcoming study of fft-cnr
 (Gaussian 1-D profiles, fft-cnr 0.4.0). The full 1000-trial array is 2.3 MB and is
 not committed here; this script reduces it to a tiny per-(N, CNR) summary
 (`fft_cnr_recovery_summary.npz`, committed) and plots from that. The summary
