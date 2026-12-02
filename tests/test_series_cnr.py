@@ -375,6 +375,13 @@ def test_series_cnr_fft_cnr_path_reads_its_own_noise_level_and_centres(reference
     ref = reference
     with np.load(CENTRES_043_FIXTURE) as f:
         centres = f["centres"]
+    from width_debias.cnr import _fft_cnr_reading       # TEMPORARY diagnostic
+    for model, cell in _cells(ref):
+        got = [_fft_cnr_reading(row, ref["x"], None, {}) for row in ref["profiles"][cell]]
+        for k, r in enumerate(got):
+            if not abs(r.centre - centres[cell][k]) <= 1e-4:
+                print("DIAG", cell, k, repr(r.centre), repr(float(centres[cell][k])), r.status,
+                      repr(r.cnr))
     for model, cell in _cells(ref):
         args = (ref["profiles"][cell], ref["x"], ref["times"], model)
         res = series_cnr(*args, variances=ref["variance"][cell], noise="noise_rms")
