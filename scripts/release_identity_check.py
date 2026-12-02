@@ -1,6 +1,6 @@
 """Byte-compare the outputs of the package's established paths between two git refs.
 
-A release must leave the paths that an external simulation study used
+A release must leave the paths that a forthcoming study used
 numerically unchanged, so that its results still describe this package. This
 script extracts ``src/`` at two refs, evaluates the same probe under each tree
 in a fresh interpreter, and reports how many outputs are byte-identical, in

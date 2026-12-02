@@ -16,7 +16,7 @@ Windows. Outputs go to `output/` with matching base names.
   `halide_mixing/`, `halide_mixing_highn/`, `cspbbr_sample_1/`). The loaders of
   `nc-solid`, the two halide-mixing sets and `wse2-strobescat`, and the
   `cspbbr-strobescat` driver, import it; each set's `DATASETS.md` lists the
-  files its folder holds. Result files of an external simulation study are read
+  files its folder holds. Result files of a forthcoming study are read
   from `WIDTH_DEBIAS_EXTERNAL_RESULTS` instead (below).
 
 ## Calibration tooling
@@ -54,6 +54,6 @@ Windows. Outputs go to `output/` with matching base names.
 - **`poster_figures.py`** -- renders the summary figures by importing each
   figure's builder from its home (schematics in `illustrations/`, data figures in
   their experiments). It defines only the two fft-cnr recovery figures, whose
-  sweeps come from `poster_fftcnr_dense.py`; Panel 4 falls back to an external
-  simulation study's sweep (`WIDTH_DEBIAS_EXTERNAL_RESULTS`).
+  sweeps come from `poster_fftcnr_dense.py`; Panel 4 falls back to a
+  forthcoming study's sweep (`WIDTH_DEBIAS_EXTERNAL_RESULTS`).
 - **`poster_fftcnr_dense.py`** -- the dense fft-cnr recovery-ratio figure.

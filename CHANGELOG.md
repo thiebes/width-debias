@@ -19,17 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   median of the other frames' fitted centres (`centre_model="line"` takes a
   Theil-Sen line instead, for a spot that drifts), and divided by one noise
   level pooled over the series: by default the median of fft-cnr's
-  `noise_rms`, the level the external study used under white noise.
+  `noise_rms`, the level the forthcoming study used under white noise.
   `SeriesCNR` holds the series CNR, the amplitudes, the template variances
   and centres, how many frames entered each centre, the pooled
   and per-frame noise levels, the single-frame CNR from the same `fft-cnr`
   call, `fft-cnr`'s `status` for each frame, the variances used and
   `fit_constant`. It replaces the single-frame CNR (`per_frame_cnr`) in the
   subtracted bias, the weight and the per-frame cutoff (min_cnr) where the
-  lowest per-frame CNR in the fit is below about 8, the boundary in an
-  external simulation study; above it, calibrated weights at the single-frame
-  CNR are enough. The definition and its validation come from an external
-  simulation study; on a fixture regenerated from that study's cells the
+  lowest per-frame CNR in the fit is below about 8, the boundary in a
+  forthcoming study; above it, calibrated weights at the single-frame
+  CNR are enough. The definition and its validation come from a forthcoming
+  study; on a fixture regenerated from that study's cells the
   template variances, centres (with `centre_model="line"`, the form the
   fixture was made with) and
   series CNRs equal its reference values.
@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fit_variance` returns the width fit, and `fit_with_constant` returns it
   with the fitted constant. It is meant for a background that cannot be
   removed beforehand, on records as wide as the default `Experiment` window;
-  on narrow records the external study found it not
+  on narrow records the forthcoming study found it not
   usable. Model specs take a `+constant` suffix, and the Fisher-information
   functions count the constant as a nuisance parameter. Its amplitude is
   bounded by twice the profile's range, not by the base fits' twice max|y|,
@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from nominal CNR 2 up the package reproduces them within 5e-5 of the
   variance.
 - `scripts/release_identity_check.py`, which byte-compares the outputs of the
-  paths an external simulation study used, of the Fisher-information
+  paths a forthcoming study used, of the Fisher-information
   functions, and of the calibration-to-D pipeline under each noise law between
   two git refs.
 - `FitStalledWarning`: a width fit warns when the solver stops within one step
@@ -369,7 +369,7 @@ the documentation.
   that the bounded width fit, its cap and the per-frame CNR floor live in
   `br_halide_highn_validation.py`, which `br_halide_highn_perframe.py`
   imports and the set's other scripts read through it.
-- Scripts that read an external simulation study's result files
+- Scripts that read a forthcoming study's result files
   (`experiments/fft-cnr-recovery/build_fft_cnr_recovery_figure.py`,
   `experiments/dfree-calibration/calibration_se_check.py` and
   `scripts/poster_figures.py`) take the directory from
@@ -639,7 +639,7 @@ The first release.
 ## [0.3.0] - 2026-10-21
 
 Not tagged or published; 0.4.0 is the first release. The code at commit
-2836e6c, on which an external simulation study first ran.
+2836e6c, on which a forthcoming study first ran.
 
 ### Added
 

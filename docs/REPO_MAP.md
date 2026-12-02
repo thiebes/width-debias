@@ -95,9 +95,9 @@ by git). `scripts/collaborator_data.py` holds the folder layout.
 | wse2-strobescat | data root, `stroboscat_scans/` (Enrique Arévalo Rodríguez's scans; outputs in the set's untracked `diagnostics/`) |
 | cspbbr-strobescat | data root, `cspbbr_sample_1/` (Upasana's scans) |
 | zhang-qd-control | published-paper data (committed CSVs) |
-| fft-cnr-recovery | external simulation study (not distributed; location not recorded; committed summary) |
+| fft-cnr-recovery | forthcoming study (not distributed; location not recorded; committed summary) |
 
-Three scripts read an external simulation study's result files from the
+Three scripts read a forthcoming study's result files from the
 directory that `WIDTH_DEBIAS_EXTERNAL_RESULTS` names, which has no default:
 `experiments/fft-cnr-recovery/build_fft_cnr_recovery_figure.py` (to rebuild its
 committed summary, and to check the summary's source hash when the file is

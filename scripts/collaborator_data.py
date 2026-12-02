@@ -13,7 +13,7 @@ that read it:
   ``cspbbr_sample_1/``      ``cspbbr-strobescat``
 
 Each set's ``DATASETS.md`` lists the files its folder holds. ``mn-trapping``
-keeps its own local ``data/`` copy. Result files of an external simulation
+keeps its own local ``data/`` copy. Result files of a forthcoming
 study are not collaborator data; scripts read them from the folder that
 ``WIDTH_DEBIAS_EXTERNAL_RESULTS`` names, which has no default.
 """

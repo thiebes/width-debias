@@ -1,7 +1,7 @@
 """Tests of the series CNR (width_debias.cnr.series_cnr) and the constant-baseline width fit.
 
 Reference fixture ``data/series_cnr_reference.npz``: a fixture regenerated from
-an external simulation study's cells, two realizations at each of two initial
+a forthcoming study's cells, two realizations at each of two initial
 CNRs for each of the four shapes (Gaussian, Voigt, generalized-Gaussian
 p = 1.5 and p = 4); the cell parameters are in the fixture's own arrays. The profiles are regenerated
 from the cells' seeds; the fitted variances, the fft-cnr generalized-Gaussian
@@ -58,7 +58,7 @@ def _cells(ref):
 
 
 # --------------------------------------------------------------------------
-# equality with the external reference implementation
+# equality with the forthcoming study's reference implementation
 # --------------------------------------------------------------------------
 def test_series_cnr_matches_the_reference_fixture(reference):
     """Template variance, centre and series CNR equal the reference values, every shape and cell.
@@ -470,7 +470,7 @@ FLOOR_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor_reference.npz
 def _floor_reference():
     """Reference cells for the floor-referenced noise level.
 
-    A fixture regenerated from an external simulation study's cells: Gaussian
+    A fixture regenerated from a forthcoming study's cells: Gaussian
     profiles at one initial CNR and D, two realizations each of white noise
     and of shot noise at a low and a high read noise (values in the arrays). Profiles
     regenerated from the cells' seeds; expected per-frame noise_rms from that
@@ -499,7 +499,7 @@ FLOOR041_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor041_referen
 def test_floor_level_reproduces_the_reference_fixture():
     """The level is sqrt(baseline_variance), 0 where it is not positive.
 
-    Expected values: ``series_cnr_floor041_reference.npz``, the external
+    Expected values: ``series_cnr_floor041_reference.npz``, the forthcoming
     study's per-frame sqrt(max(baseline_variance, 0)) for the same cells as
     ``series_cnr_floor_reference.npz``. All three
     branches of the rule occur: 7 frames at a read noise of 1 count have a

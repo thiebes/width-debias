@@ -4,7 +4,7 @@ The panel render code lives with its figure -- schematics in `illustrations/`, d
 panels with their experiment under `experiments/` -- and this module is the
 orchestrator that calls them. The only panels defined here are the two fft-cnr
 recovery figures. Their sweeps come from `scripts/poster_fftcnr_dense.py`, and
-Panel 4 falls back to an external simulation study's sweep, so they have no
+Panel 4 falls back to a forthcoming study's sweep, so they have no
 width-debias experiment to live in. Shared poster primitives (palette, axis
 style) come from `scripts/poster_style.py`.
 
@@ -47,7 +47,7 @@ from render_floor_panel import build as figure_floor  # noqa: E402
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
 OUTPUT.mkdir(exist_ok=True)
 
-# The Panel 4 CNR-recovery figure restyles an external simulation study's sweep
+# The Panel 4 CNR-recovery figure restyles a forthcoming study's sweep
 # of fft-cnr over profile shapes. Prefer the dense poster-local sweep
 # (scripts/poster_fftcnr_dense.py) when present, so the ratio curve is smooth;
 # otherwise fall back to the external six-point file, read from the directory
