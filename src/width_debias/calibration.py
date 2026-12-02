@@ -11,7 +11,7 @@ is small); see
 :func:`width_debias.calibrate_fisher` smooths. The 2-D calibration
 (:func:`calibrate_cnr_sigma2`) is a more general construction kept
 for future work: it generates **single-frame** noisy profiles on a
-(CNR, variance) grid, so the lookup is keyed on both the per-frame CNR and
+(CNR, variance) grid, so the lookup is indexed by both the per-frame CNR and
 the observed width. The intended use is **heterogeneous transport** where
 the per-realisation sigma^2 spread is large enough that the 1-D-at-sigma_0^2
 approximation breaks down.
@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from .bias_lookup import _resolve_npz_path
-from .models import MODELS, GaussianModel
+from .models import MODELS, ConstantBaselineModel, GaussianModel
 from .montecarlo import _resolve_workers
 from .simulate import Experiment
 
@@ -250,10 +250,11 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     lookup will be applied to remaining 1-D spatial profiles measured over
     time.
 
-    The lookup needs a key for the unknown true sigma^2. Keying each frame on
-    its own fitted sigma_hat^2 over-corrects when sigma^2 grows several-fold
-    over the measurement; see :meth:`BiasLookup.var_bias` ("Choice of
-    key") before applying this calibration to fast-spreading data.
+    The lookup must be read at a width that stands in for the unknown true
+    sigma^2. Reading each frame at its own fitted sigma_hat^2 over-corrects
+    when sigma^2 grows several-fold over the measurement; see
+    :meth:`BiasLookup.var_bias` ("Choice of reading width") before applying
+    this calibration to fast-spreading data.
 
     Cells can run in parallel (``n_workers``). Each cell's RNG is seeded from
     a :class:`numpy.random.SeedSequence` spawn, so the calibration is the same
@@ -289,8 +290,10 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
         (serial when unset); 0 or less uses every core.
     model_kwargs : when given, the model is rebuilt once from its registered
         name and these kwargs, and the instance's own settings are dropped.
-        Kept so scripts written for that behaviour reproduce their grids; pass
-        a configured instance instead.
+        For a :class:`~width_debias.models.ConstantBaselineModel` the kwargs
+        rebuild its base model, which is wrapped again. Kept so scripts
+        written for that behaviour reproduce their grids; pass a configured
+        instance instead.
     filter_threshold : when given, the mean bias of each cell leaves out fits
         whose sigma_hat^2 exceeds it. The default (``None``) keeps every fit,
         failed fits' fallback values included, because the application keeps
@@ -303,8 +306,8 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
         :func:`_cell_worker`). Any other value raises. The Poisson CNR here is
         the peak over the baseline noise ``sqrt(gain * background +
         read_noise^2)``; :class:`~width_debias.noise.ShotNoise` defines it as
-        the peak over the noise at the peak, so the two keys are not
-        interchangeable.
+        the peak over the noise at the peak, so the two CNR definitions are
+        not interchangeable.
     verbose : print per-completion progress every ~10% of cells.
 
     Returns
@@ -326,7 +329,11 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     if cnr_grid is None:
         cnr_grid = np.logspace(np.log10(0.15), np.log10(120.0), 22)
     if model_kwargs is not None:
-        model = MODELS[model.name](**model_kwargs)
+        if isinstance(model, ConstantBaselineModel):
+            # The kwargs configure the base fit; the constant wraps the rebuilt base.
+            model = ConstantBaselineModel(MODELS[model.base.name](**model_kwargs))
+        else:
+            model = MODELS[model.name](**model_kwargs)
     noise_model = _check_noise_model(noise_model)
 
     pixel_x = np.asarray(pixel_x, float)
@@ -429,9 +436,24 @@ class CalibrationCells:
                        noise_model=str(z["noise_model"][0]), seed=int(z["seed"][0]))
 
 
+class _Described(str):
+    """A model description that prints without quotes inside a container's repr."""
+
+    def __repr__(self) -> str:
+        return str(self)
+
+
 def _describe_model(model) -> str:
-    """Model class and settings, recorded because the deep-CNR bias depends on them."""
-    return f"{type(model).__name__}({vars(model)})"
+    """Model class and settings, recorded because the deep-CNR bias depends on them.
+
+    The base model of a :class:`~width_debias.models.ConstantBaselineModel`
+    is described the same way, so the string names its settings and carries
+    no memory address.
+    """
+    settings = dict(vars(model))
+    if isinstance(model, ConstantBaselineModel):
+        settings["base"] = _Described(_describe_model(model.base))
+    return f"{type(model).__name__}({settings})"
 
 
 def _cells_worker(args):

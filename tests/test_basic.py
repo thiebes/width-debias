@@ -9,8 +9,8 @@ non-editable, so it tests what ships.
 import numpy as np
 import pytest
 
-from width_debias import (AnomalousExperiment, Experiment, GaussianModel,
-                            GeneralizedGaussianModel, MomentModel,
+from width_debias import (AnomalousExperiment, ConstantBaselineModel, Experiment,
+                            GaussianModel, GeneralizedGaussianModel, MomentModel,
                             MultiExpExperiment, UnboundedGaussianModel,
                             VoigtModel, WhiteNoise, calibrate_d_free,
                             cnr_per_frame, evaluate, frame_stats,
@@ -124,6 +124,12 @@ SCALE_MODELS = {
     "voigt_fit_gamma": lambda unit: VoigtModel(gamma=0.3 * unit, fit_gamma=True),
     "gengauss_1.5": lambda unit: GeneralizedGaussianModel(shape=1.5),
     "gengauss_4": lambda unit: GeneralizedGaussianModel(shape=4.0),
+    "gaussian_constant": lambda unit: ConstantBaselineModel(GaussianModel()),
+    "voigt_constant": lambda unit: ConstantBaselineModel(VoigtModel(gamma=0.3 * unit)),
+    "gengauss_1.5_constant": lambda unit: ConstantBaselineModel(
+        GeneralizedGaussianModel(shape=1.5)),
+    "gengauss_4_constant": lambda unit: ConstantBaselineModel(
+        GeneralizedGaussianModel(shape=4.0)),
 }
 
 

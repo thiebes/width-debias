@@ -69,7 +69,7 @@ def calibrate_d_free(cnr0_grid: np.ndarray, *, sigma0: float = 1.0,
 
     Generates the calibration profile sequence at ``D = 0``, so every frame's
     true variance is ``sigma_0^2`` and the resulting 1-D ``var_bias(CNR)``
-    lookup is keyed on per-frame CNR alone. The slope fit in
+    lookup is indexed by per-frame CNR alone. The slope fit in
     :func:`width_debias.weights.msd_and_weights` consumes it like any 1-D
     lookup.
 
@@ -136,7 +136,8 @@ def calibrate_fisher(cnr_grid: np.ndarray | None = None, *, sigma0: float = 1.0,
     error; single-frame Monte Carlo cells over ``cnr_grid`` (default 84
     log-spaced points over CNR 0.25 to 90) supply only the higher-order
     residual, smoothed across all cells (:meth:`BiasLookup.from_cells`).
-    ``width_scaling`` adds a width table so that a variance key rescales the
+    ``width_scaling`` adds a width table so that the width at which the
+    lookup is read rescales the
     lookup to each frame's width; it is off by default, so the model's
     behaviour matches the D-free lookup's interface exactly. The geometry
     arguments must match the data, as for :func:`calibrate_d_free`.

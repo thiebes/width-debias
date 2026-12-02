@@ -31,7 +31,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .models import check_spreading_peak
+from .models import ConstantBaselineModel, check_spreading_peak
 from .simulate import Experiment, noise_sigma_for_cnr0
 
 
@@ -49,8 +49,14 @@ def profile_jacobian(model, x: np.ndarray, variance: float, *,
                      rel_step: float = 1e-4) -> np.ndarray:
     """Derivatives of one noise-free profile, shape (3, n_pix): d/dv, d/dA, d/dc.
 
+    Shape (4, n_pix) for a constant-baseline model (see below).
+
     Central differences in v and the centre c; the amplitude derivative is the
     profile over its amplitude, exact because every model is linear in its peak.
+    A model whose width fit carries a free constant baseline
+    (:class:`~width_debias.models.ConstantBaselineModel`)
+    adds a fourth row of ones, d/d(constant), so the Fisher information
+    describes the four-parameter fit actually run.
     """
     v = np.array([float(variance)])
     amp = np.array([float(amplitude)])
@@ -61,7 +67,10 @@ def profile_jacobian(model, x: np.ndarray, variance: float, *,
     dc = (_profile_stack(model, x, v, amp, mean + hc)
           - _profile_stack(model, x, v, amp, mean - hc))[0] / (2 * hc)
     profile = _profile_stack(model, x, v, amp, mean)[0]
-    return np.stack([dv, profile / amplitude, dc])
+    rows = [dv, profile / amplitude, dc]
+    if isinstance(model, ConstantBaselineModel):
+        rows.append(np.ones_like(profile))
+    return np.stack(rows)
 
 
 def var_of_fitted_variance(model, x: np.ndarray, variance: float,
@@ -135,12 +144,14 @@ def leading_order_terms(model, x: np.ndarray, variance_cal: float,
 # --------------------------------------------------------------------------
 def sequence_fisher_information(model, exp: Experiment,
                                 noise_sigma: float) -> np.ndarray:
-    """Fisher matrix for theta = (sigma_0^2, D, {A_i}, {c_i}), white noise.
+    """Fisher matrix for theta = (sigma_0^2, D, {A_i}, {c_i}[, {b_i}]), white noise.
 
     The profile depends on (sigma_0^2, D) only through each frame's variance
     v_i = sigma_0^2 + 2 D t_i, so d mu_i / d sigma_0^2 = d mu_i / d v_i and
     d mu_i / d D = 2 t_i d mu_i / d v_i. Every model is peak-normalised, so
-    d mu_i / d A_i = mu_i / A_i.
+    d mu_i / d A_i = mu_i / A_i. A model that fits a constant baseline
+    (:class:`~width_debias.models.ConstantBaselineModel`) adds one constant per
+    frame, {b_i}, after the centres.
     """
     check_spreading_peak(exp, model)
     v, t, amp, c = exp.true_variance, exp.times, exp.amplitude, exp.mean
@@ -152,13 +163,16 @@ def sequence_fisher_information(model, exp: Experiment,
     dc = (_profile_stack(model, exp.x, v, amp, c + hc)
           - _profile_stack(model, exp.x, v, amp, c - hc)) / (2 * hc)
     mu = _profile_stack(model, exp.x, v, amp, c)
-    fim = np.zeros((2 + 2 * n, 2 + 2 * n))
+    size = 2 + (3 if isinstance(model, ConstantBaselineModel) else 2) * n
+    fim = np.zeros((size, size))
     for i in range(n):
-        cols = np.zeros((2 + 2 * n, exp.x.size))
+        cols = np.zeros((size, exp.x.size))
         cols[0] = dv[i]
         cols[1] = 2.0 * t[i] * dv[i]
         cols[2 + i] = mu[i] / amp[i]
         cols[2 + n + i] = dc[i]
+        if size > 2 + 2 * n:
+            cols[2 + 2 * n + i] = 1.0
         fim += cols @ cols.T
     return fim / noise_sigma ** 2
 

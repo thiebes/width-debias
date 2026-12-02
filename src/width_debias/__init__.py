@@ -40,9 +40,10 @@ cutoff.
 from .simulate import (AnomalousExperiment, Experiment, MultiExpExperiment,
                        cnr_per_frame, noisy_series)
 from .noise import ShotNoise, WhiteNoise
-from .models import (GaussianModel, GeneralizedGaussianModel, MODELS,
-                     MomentModel, UnboundedGaussianModel, VoigtModel,
-                     model_from_spec, spec_tag)
+from .models import (ConstantBaselineModel, GaussianModel,
+                     GeneralizedGaussianModel, MODELS, MomentModel,
+                     UnboundedGaussianModel, VoigtModel, model_from_spec,
+                     spec_tag)
 from .fit import DFit, FitStalledWarning, fit_D
 from .montecarlo import Ensemble, run_ensemble
 from .bias_lookup import FrameStats, BiasLookup, frame_stats
@@ -54,7 +55,7 @@ from .validate import (FrameDiagnostic, SchemeResult, calibrate,
 from .calibration import (CalibrationCells, CalibrationGrid, calibrate_cells,
                           calibrate_cnr_sigma2)
 from .fisher import LeadingOrderTerms, leading_order_terms
-from .cnr import per_frame_cnr
+from .cnr import SeriesCNR, per_frame_cnr, series_cnr
 
 __version__ = "0.5.0"
 
@@ -62,8 +63,10 @@ __all__ = [
     "Experiment", "AnomalousExperiment", "MultiExpExperiment",
     "cnr_per_frame", "noisy_series", "WhiteNoise", "ShotNoise",
     "GaussianModel", "VoigtModel", "GeneralizedGaussianModel", "MomentModel",
-    "UnboundedGaussianModel", "MODELS", "model_from_spec", "spec_tag",
+    "UnboundedGaussianModel", "ConstantBaselineModel", "MODELS",
+    "model_from_spec", "spec_tag",
     "Ensemble", "run_ensemble", "fit_D", "DFit", "per_frame_cnr",
+    "series_cnr", "SeriesCNR",
     "FrameStats", "BiasLookup", "frame_stats",
     "SCHEMES", "msd_and_weights", "corrected_variance", "calibration_D_se",
     "CalibrationRangeWarning", "FitStalledWarning",

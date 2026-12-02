@@ -1,4 +1,4 @@
-"""Per-frame statistics of the fitted widths, and the CNR-keyed bias lookup.
+"""Per-frame statistics of the fitted widths, and the bias lookup indexed by per-frame CNR.
 
 For each frame, the Monte Carlo ensemble gives the sampling distribution of the
 fitted MSD increment.  Three quantities summarise that distribution:
@@ -35,8 +35,9 @@ The selection between the two is automatic: pass a ``variance`` argument to
 :meth:`var_bias` or :meth:`rel_variance` to trigger the 2-D lookup when the
 2-D table is present; otherwise the 1-D fallback runs. The two read
 ``variance`` on different scales. :meth:`var_bias` (and :meth:`var_bias_se`,
-:meth:`var_bias_factor`) take an observed fitted variance, or a key on that
-scale, and find the true width it implies by a fixed-point iteration;
+:meth:`var_bias_factor`) take an observed fitted variance, or another width
+on that scale at which to read the lookup, and find the true width it implies
+by a fixed-point iteration;
 :meth:`rel_variance` and :meth:`frame_variance` take a true width, which
 :meth:`implied_true_variance` computes from an observed one.
 """
@@ -204,7 +205,8 @@ def _fixed_point_bias(sigma2_obs: np.ndarray, bias_at, var_lo: float,
     """Bias read at the true variance implied by the observed one, v = v_obs - b(v).
 
     The lookup is calibrated against the true variance but only the biased
-    observed one is known, so a few fixed-point steps refine the key. The
+    observed one is known, so a few fixed-point steps refine the width at
+    which the lookup is read. The
     iterate is clipped to the calibrated range each step (no extrapolation).
     """
     sigma2_true = sigma2_obs.copy()
@@ -463,7 +465,7 @@ class BiasLookup:
         return self.is_2d or self.is_width_scaled
 
     def implied_true_variance(self, cnr, variance, n_iter: int = 4) -> np.ndarray:
-        """The true width an observed fitted variance (or a key) implies.
+        """The true width an observed fitted variance (or a reading width) implies.
 
         ``variance - var_bias(cnr, variance)``, the point the fixed-point
         iteration of :meth:`var_bias` reads the bias at. The weights
@@ -500,28 +502,29 @@ class BiasLookup:
         re-query. Three or four iterations suffice; the bias used for the
         correction is the lookup at the converged estimate.
 
-        **Choice of key.** ``variance`` is the key that stands in for the
-        unknown true sigma^2, and any array can be passed. Keying on each
-        frame's own sigma_hat^2 (the usual call) over-corrects when sigma^2
+        **Choice of reading width.** ``variance`` is the width at which the
+        lookup is read, standing in for the unknown true sigma^2, and any
+        array can be passed. Reading each frame at its own sigma_hat^2 (the
+        usual call) over-corrects when sigma^2
         grows several-fold over the measurement: at low CNR a frame whose fit
         scatters high reads the lookup near the grid edge, and the mean is
         over-subtracted. On the high-N Br-I bed (sigma^2 growing 11- to
         24-fold over the fitted frames at CNR_0 15 and 20) this left D at
         0.89 to 0.96 of the reference at CNR_0 15 to 20 on two of the three
         maps (0.99 to 1.00 on the fastest-spreading one), where a
-        measurement-level key (a robust line through the measurement's own
-        sigma_hat^2, the smoothed key) matched the exact key to within 0.004
-        from CNR_0 15. That key assumes a form for sigma^2(t), so it is not
-        the default here; see
+        measurement-level reading width (a robust line through the
+        measurement's own sigma_hat^2, the smoothed key) matched reading at the
+        nominal width to within 0.004 from CNR_0 15. That reading width assumes
+        a form for sigma^2(t), so it is not the default here; see
         ``experiments/halide-mixing-highn/key_sensitivity.py`` and
         ``smoothed_key`` in ``br_halide_highn_perframe.py`` for a worked
-        example and its limits (below CNR_0 ~15 no key determined D).
+        example and its limits (below CNR_0 ~15 no reading width determined D).
 
         With a width table (:meth:`from_cells`) and a ``variance``, the 1-D
-        lookup is rescaled to the key's width (:meth:`_width_lookup_point`),
-        with the same fixed-point iteration. Because the leading bias scales as
-        sigma, not sigma^2, a key error moves it about half as much as in the
-        2-D lookup. A model with neither ignores ``variance``.
+        lookup is rescaled to that width (:meth:`_width_lookup_point`), with
+        the same fixed-point iteration. Because the leading bias scales as
+        sigma, not sigma^2, an error in the reading width moves it about half
+        as much as in the 2-D lookup. A model with neither ignores ``variance``.
         """
         if variance is None or not self.is_width_aware:
             return np.interp(cnr, self.cnr_grid, self.varbias_grid,
@@ -624,7 +627,7 @@ class BiasLookup:
         lookup is rescaled to that width (Var(sigma_hat^2) = 4 v Var(sigma_hat)
         to leading order, so the same table serves).
         :func:`~width_debias.weights.msd_and_weights` passes the true width a
-        measurement-level key implies, never a frame's own fitted variance: a
+        measurement-level reading width implies, never a frame's own fitted variance: a
         weight that depends on its own point's noise biases the slope at the
         order being corrected.
 
@@ -656,8 +659,9 @@ class BiasLookup:
         (a copy of ``framevar_grid``). With a 2-D calibration and a
         ``variance`` (a true width) it is the per-frame ``Var(sigma_hat^2)`` at
         that width; without one, its average over the variance grid.
-        :func:`~width_debias.weights.msd_and_weights` weights by it, read at a
-        key's true width or averaged, never at a frame's own fitted variance.
+        :func:`~width_debias.weights.msd_and_weights` weights by it, read at the
+        true width a reading width implies, or averaged, never at a frame's
+        own fitted variance.
         """
         if variance is None or not self.is_2d:
             return np.interp(cnr, self.cnr_grid, self.relvar_grid,

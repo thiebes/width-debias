@@ -27,7 +27,7 @@ from ``inverse_variance`` *only* by that subtraction, so the comparison
 isolates the effect of the bias correction.
 
 Every scheme takes the *per-frame CNR* as input. In the Monte Carlo validation
-the CNR is known exactly; on real data it is measured from each profile with
+the CNR is the nominal value set by the simulation; on real data it is measured from each profile with
 the ``fft-cnr`` package (see :mod:`width_debias.cnr`).
 
 The ``model`` (a :class:`~width_debias.bias_lookup.BiasLookup`) can be
@@ -132,7 +132,8 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
         data).
     model : calibrated :class:`~width_debias.bias_lookup.BiasLookup`.
     key_variance : optional array, shape (n_frames,)
-        A measurement-level width key on the scale of the fitted variances, for
+        A measurement-level width at which to read the lookup, on the scale
+        of the fitted variances, for
         a width-aware lookup; see Notes.
     min_cnr : optional per-frame cutoff. Frames below it get weight 0, so
         :func:`~width_debias.fit.fit_D` and :func:`calibration_D_se` leave
@@ -170,17 +171,18 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     ``key_variance`` is a measurement-level stand-in for each frame's fitted
     width, smoothed across the measurement (for example a robust line through
     sigma_hat^2(t)). For a width-aware lookup (2-D, or 1-D with a width table)
-    it keys the bias, and the weights are read at the true width it implies,
-    ``key - var_bias(CNR, key)``, the point the bias is read at. Without it
-    the bias is keyed on each frame's own fitted variance and the weights do
+    the bias is read at it, and the weights at the true width it implies,
+    ``key_variance - var_bias(CNR, key_variance)``, the point the bias is read
+    at. Without it the bias is read at each frame's own fitted variance and
+    the weights do
     not depend on width (a 2-D lookup uses its width-averaged 1-D
     ``rel_variance``). A weight read at a frame's own noisy width would
     correlate with that frame's error and bias the slope at O(1/CNR^2), the
     order being corrected: on a joint calibration with Gaussian fits it left
     D/D_true at 0.39 to 0.96 over CNR_0 8 to 34, against 0.88 to 1.09 for the
     width-averaged weight
-    (``experiments/dfree-calibration/joint_weights_check.py``). A bias keyed
-    on the frame's own width errs only at O(1/CNR^4).
+    (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
+    at the frame's own width errs only at O(1/CNR^4).
     """
     variance_row = np.asarray(variance_row, float)
     cnr = np.asarray(cnr_frame, float)
@@ -201,7 +203,8 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     # --- weights --------------------------------------------------------
     # 1 / Var(sigma_hat_i^2), looked up at this measurement's own frame CNR:
     # the 2-D calibration's rel_variance or the 1-D frame_variance, at the
-    # key's true width when a width-aware lookup has a key. A 1-D model
+    # true width key_variance implies, when a width-aware lookup is given
+    # one. A 1-D model
     # without a frame_variance grid falls back to rel_variance, the MSD-point
     # variance measured inside each calibration ensemble (jagged in CNR; see
     # BiasLookup.frame_variance), with frame 0 at weight 0.
@@ -271,7 +274,7 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     correlates the biases of neighbouring frames, so the sum uses the full
     covariance, ``Var_cal(D) = (1/4) c^T M M^T c`` with M from
     :meth:`~width_debias.bias_lookup.BiasLookup.var_bias_factor`.
-    ``key_variance`` is the width key passed to ``msd_and_weights``, if any.
+    ``key_variance`` is the reading width passed to ``msd_and_weights``, if any.
     A width-aware lookup (2-D, or 1-D with a width table) needs
     ``variance_row`` or ``key_variance``, and raises when neither is given.
     """

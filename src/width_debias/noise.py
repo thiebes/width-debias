@@ -11,7 +11,7 @@ same way :mod:`width_debias.models` makes the profile shape pluggable.
 
 A noise model carries everything needed to (1) turn a clean profile stack into
 one noisy realisation and (2) report the per-frame contrast-to-noise ratio that
-keys the correction. Both are parameterised by ``cnr0``, the initial peak CNR,
+sets the correction. Both are parameterised by ``cnr0``, the initial peak CNR,
 so a single ``cnr0`` sweep means the same thing across noise laws: at frame 0 the
 peak contrast-to-noise equals ``cnr0`` in every model.
 

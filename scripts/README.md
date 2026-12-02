@@ -35,6 +35,17 @@ Windows. Outputs go to `output/` with matching base names.
   call (for example `experiments/cspbbr-strobescat/run_cspbbr_calibration.sh`).
   See [`docs/calibration_runs.md`](../docs/calibration_runs.md).
 
+## Release checks
+
+- **`release_identity_check.py <ref_a> <ref_b>`** -- extracts `src/` at two git
+  refs and byte-compares the outputs of the calibration, ensemble, scheme and
+  fit paths (105 outputs), of the Fisher-information functions (28 outputs),
+  and of the calibration-to-D pipeline under each noise law, with a NaN frame
+  and a save and load round trip (744 outputs), under each. Run it against
+  the reference release (for example `v0.4.0`) before a release, so that
+  those paths stay unchanged. Exit status 1 on any difference. It takes about
+  5 minutes on one core.
+
 ## Summary figures
 
 - **`poster_style.py`** -- shared figure primitives (the colour palette, axis
