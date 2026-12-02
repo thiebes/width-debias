@@ -1,8 +1,8 @@
 """Byte-compare the outputs of the package's established paths between two git refs.
 
-A release must leave the paths that a forthcoming study used
-numerically unchanged, so that its results still describe this package. This
-script extracts ``src/`` at two refs, evaluates the same probe under each tree
+A forthcoming study's results describe this package only as far as the
+paths it used are unchanged, so a release states which of their outputs it
+changes. This script measures that: it extracts ``src/`` at two refs, evaluates the same probe under each tree
 in a fresh interpreter, and reports how many outputs are byte-identical, in
 three groups:
 
@@ -25,7 +25,7 @@ three groups:
 
 Usage, from the repository root::
 
-    .venv/Scripts/python.exe scripts/release_identity_check.py v0.4.0 HEAD
+    .venv/Scripts/python.exe scripts/release_identity_check.py v0.5.0 HEAD
 
 Every random draw is seeded, so identical code gives identical bytes. Exit
 status 1 if any output differs or is missing from either side.
