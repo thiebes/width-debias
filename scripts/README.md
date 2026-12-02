@@ -42,9 +42,11 @@ Windows. Outputs go to `output/` with matching base names.
   fit paths (105 outputs), of the Fisher-information functions (28 outputs),
   and of the calibration-to-D pipeline under each noise law, with a NaN frame
   and a save and load round trip (744 outputs), under each. Run it against
-  the reference release (for example `v0.4.0`) before a release, so that
-  those paths stay unchanged. Exit status 1 on any difference. It takes about
-  5 minutes on one core.
+  the previous release (for example `v0.5.0`) before a release: a change that
+  should leave those paths alone must give every output byte-identical, and a
+  change that moves them (such as the width-fit scaling in 0.6.0) has its
+  differences stated in the changelog. Exit status 1 on any difference. It
+  takes about 5 minutes on one core.
 
 ## Summary figures
 
