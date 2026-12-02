@@ -357,39 +357,42 @@ def test_series_cnr_fft_cnr_path_reads_its_own_noise_level_and_centres(reference
     tolerance); fft-cnr 0.4.3 leaves it bit-identical to the release the
     fixture was made with. The fitted centres are those fft-cnr 0.4.3 gives
     on the fixture's profiles (``series_cnr_centres043_reference.npz``, which
-    records the fft-cnr, numpy and scipy versions that made it); 0.4.3 moves
-    some low-CNR centres from the reference fixture's. The test compares the
-    function's own path with the function run on those stored centres, so it
-    checks how series_cnr reads fft-cnr; its arithmetic on fixed inputs is
-    checked exactly by ``test_series_cnr_matches_the_reference_fixture``.
+    records the fft-cnr, numpy and scipy versions that made it). The test
+    compares the function's own path with the function run on those centres,
+    so it checks how series_cnr reads fft-cnr; its arithmetic on fixed inputs
+    is checked exactly by ``test_series_cnr_matches_the_reference_fixture``.
 
-    Fitted centres agree across platforms only to the fit's own tolerance: on
-    Linux one late frame of the Voigt cell at initial CNR 8 landed 2.5e-4
-    sigma_0 from the Windows centre. Shifting one frame's centre by 1e-3
-    sigma_0 moves the series CNR by at most 0.0053 of its value on these
-    cells, so the tolerances below admit a centre that moves that far and no
-    more.
+    Fitted centres agree across platforms only from nominal CNR 2 up, as the
+    other comparisons with the fixture assume. Below it a fit on a frame that
+    is mostly noise can land elsewhere or fail on another platform: on Linux
+    the last frame (single-frame CNR 0.16 to 0.37) of several cells at initial
+    CNR 8 gave a centre up to 0.54 sigma_0 from the Windows one, or NaN where
+    Windows kept the fit. Those frames take the centre fft-cnr gives on the
+    running platform, read separately. From CNR 2 up the stored centres must
+    match within 1e-3 sigma_0, and shifting one frame's centre by that much
+    moves the series CNR by at most 0.0053 of its value on these cells, hence
+    the tolerances below.
     """
+    from width_debias.cnr import _fft_cnr_reading
     if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.3 or later")
     ref = reference
     with np.load(CENTRES_043_FIXTURE) as f:
-        centres = f["centres"]
-    from width_debias.cnr import _fft_cnr_reading       # TEMPORARY diagnostic
+        stored = f["centres"]
     for model, cell in _cells(ref):
-        got = [_fft_cnr_reading(row, ref["x"], None, {}) for row in ref["profiles"][cell]]
-        for k, r in enumerate(got):
-            if not abs(r.centre - centres[cell][k]) <= 1e-4:
-                print("DIAG", cell, k, repr(r.centre), repr(float(centres[cell][k])), r.status,
-                      repr(r.cnr))
-    for model, cell in _cells(ref):
-        args = (ref["profiles"][cell], ref["x"], ref["times"], model)
+        profiles = ref["profiles"][cell]
+        here = np.array([_fft_cnr_reading(row, ref["x"], None, {}).centre for row in profiles])
+        stable = ref["cnr_exact"][cell] >= MIN_CNR
+        np.testing.assert_allclose(here[stable], stored[cell][stable], atol=1e-3)
+        centres = np.where(stable, stored[cell], here)
+        args = (profiles, ref["x"], ref["times"], model)
         res = series_cnr(*args, variances=ref["variance"][cell], noise="noise_rms")
-        expected = series_cnr(*args, variances=ref["variance"][cell], centres=centres[cell],
+        expected = series_cnr(*args, variances=ref["variance"][cell], centres=centres,
                               noise_level=res.noise_level)
         assert res.noise_level == pytest.approx(float(ref["noise"][cell]), rel=1e-6)
         np.testing.assert_allclose(res.template_centre, expected.template_centre, atol=1e-3)
         np.testing.assert_allclose(res.cnr, expected.cnr, rtol=6e-3)
+
 
 FLOOR_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor_reference.npz"
 
