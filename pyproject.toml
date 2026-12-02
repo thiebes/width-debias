@@ -43,12 +43,13 @@ Issues = "https://github.com/thiebes/width-debias/issues"
 # Used for real experimental data; the Monte Carlo validation knows true CNR.
 # The real-data pipeline needs fft-cnr's refusal of degenerate
 # generalized-Gaussian fits (commit 69cd361, first released in 0.3.3), and
-# series_cnr needs 0.4.2, whose second start to the generalized-Gaussian fit
-# moves the fitted centres the series CNR smooths.
-cnr = ["fft-cnr>=0.4.2,<0.5"]
+# series_cnr needs 0.4.3, whose generalized-Gaussian fit works on the profile
+# scaled to unit range, so the fitted centres the series CNR smooths do not
+# depend on the profile's units.
+cnr = ["fft-cnr>=0.4.3,<0.5"]
 # curved-text draws the curved data-series label on the poster figure.
 plot = ["matplotlib>=3.7,<4", "curved-text>=0.5,<1"]
-dev = ["pytest>=7.4", "matplotlib>=3.7,<4", "fft-cnr>=0.4.2,<0.5",
+dev = ["pytest>=7.4", "matplotlib>=3.7,<4", "fft-cnr>=0.4.3,<0.5",
        "curved-text>=0.5,<1"]
 
 [tool.setuptools.dynamic]

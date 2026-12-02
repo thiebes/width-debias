@@ -325,7 +325,7 @@ Limits:
   the nominal D at moderate initial CNRs, fewer as the initial CNR rises; the root-mean-square error of one measurement is comparable to
   the nominal D at the lowest of those initial CNRs.
 - `series_cnr` needs a delay series whose width changes smoothly with delay, and
-  fft-cnr 0.4.2 or later for its noise level and centres. If the width fit
+  fft-cnr 0.4.3 or later for its noise level and centres. If the width fit
   carries a free constant baseline (`ConstantBaselineModel`), the amplitude fit
   carries it too; a constant in one fit only biases the result.
 

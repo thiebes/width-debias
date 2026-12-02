@@ -82,9 +82,10 @@ Limits of the series CNR, from the same study:
 
 Use fft-cnr 0.3.3 or later for :func:`per_frame_cnr` (the first PyPI release
 with commit 69cd361, which refuses degenerate generalized-Gaussian fits below
-CNR 1 instead of reporting runaway CNRs), and 0.4.2 or later for
-:func:`series_cnr`, because 0.4.2's second start to the generalized-Gaussian
-fit moves the fitted centres the series CNR smooths.
+CNR 1 instead of reporting runaway CNRs), and 0.4.3 or later for
+:func:`series_cnr`, because 0.4.3 fits the generalized-Gaussian profile scaled
+to unit range, so the fitted centres the series CNR smooths do not depend on
+the profile's units.
 """
 from __future__ import annotations
 
@@ -109,9 +110,10 @@ except ImportError:  # pragma: no cover - exercised only without the package
     HAVE_FFT_CNR = False
 
 _INSTALL_HINT = "install it with `pip install width-debias[cnr]`."
-# The fft-cnr that series_cnr needs: 0.4.2 adds a second start to the
-# generalized-Gaussian fit, which moves the fitted centres series_cnr smooths.
-SERIES_FFT_CNR_MIN = (0, 4, 2)
+# The fft-cnr that series_cnr needs: 0.4.3 fits the generalized-Gaussian
+# profile scaled to unit range, so the fitted centres series_cnr smooths do
+# not depend on the profile's units.
+SERIES_FFT_CNR_MIN = (0, 4, 3)
 _SERIES_MIN = ".".join(map(str, SERIES_FFT_CNR_MIN))
 _NOISE_LEVELS = ("floor", "noise_rms")
 # fft-cnr options series_cnr sets itself (see series_cnr, fft_cnr_kwargs). A
@@ -374,7 +376,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         For a model with no fixed template (moment, unbounded, Voigt with a
         fitted ``gamma``).
     ImportError
-        When ``fft-cnr`` is needed and is missing or older than 0.4.2.
+        When ``fft-cnr`` is needed and is missing or older than 0.4.3.
 
     A frame on which ``fft-cnr`` raises gets NaN for its noise level, centre
     and single-frame CNR (``status`` ``"estimator_failed"``); when it raises

@@ -215,15 +215,15 @@ wheels = [
 
 [[package]]
 name = "fft-cnr"
-version = "0.4.2"
+version = "0.4.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5e/75/8af745d38e633fb2086cc9dca36cbfb621ec6441c36d10866abb346201a2/fft_cnr-0.4.2.tar.gz", hash = "sha256:27700f6ba7557752aaf71d59de041699c8b27f9e39375ca2d68dcde58ff94fcd", size = 101792, upload-time = "2026-11-20T04:28:28.209Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/00/fb129cef1359a7b7ca9f9bc0c9ec25411b70ef9acd94d6b621d761290dd4/fft_cnr-0.4.3.tar.gz", hash = "sha256:459e644ab5c25bb48a9f2be2af9265566509e45ae7198409a02a32696b4d3443", size = 111098, upload-time = "2026-12-01T16:33:20.454Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/65/32/dd0f23780ed7db952f9607dff0871f72306a1ca1f783f988bd6cc57b2808/fft_cnr-0.4.2-py3-none-any.whl", hash = "sha256:9fd0d5ced1b15386a1fad1556f16c789284cd37ac36b45fb7cadc8bfcadd3ec8", size = 34813, upload-time = "2026-11-20T04:28:26.613Z" },
+    { url = "https://files.pythonhosted.org/packages/87/fa/b5bc5461a6fa4010759d160af5c603413dd9229b39217b0f107561d03516/fft_cnr-0.4.3-py3-none-any.whl", hash = "sha256:ffe85b004a42181aa03318178e7e061db8ce8093cf7383686ddfd203dcb7dd86", size = 36055, upload-time = "2026-12-01T16:33:19.011Z" },
 ]
 
 [[package]]
@@ -835,8 +835,8 @@ plot = [
 requires-dist = [
     { name = "curved-text", marker = "extra == 'dev'", specifier = ">=0.5,<1" },
     { name = "curved-text", marker = "extra == 'plot'", specifier = ">=0.5,<1" },
-    { name = "fft-cnr", marker = "extra == 'cnr'", specifier = ">=0.4.2,<0.5" },
-    { name = "fft-cnr", marker = "extra == 'dev'", specifier = ">=0.4.2,<0.5" },
+    { name = "fft-cnr", marker = "extra == 'cnr'", specifier = ">=0.4.3,<0.5" },
+    { name = "fft-cnr", marker = "extra == 'dev'", specifier = ">=0.4.3,<0.5" },
     { name = "matplotlib", marker = "extra == 'dev'", specifier = ">=3.7,<4" },
     { name = "matplotlib", marker = "extra == 'plot'", specifier = ">=3.7,<4" },
     { name = "numpy", specifier = ">=1.24,<3" },

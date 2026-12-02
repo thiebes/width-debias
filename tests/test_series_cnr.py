@@ -327,12 +327,12 @@ def _has_series_fft_cnr() -> bool:
     return version is not None and version >= SERIES_FFT_CNR_MIN
 
 
-def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres(monkeypatch):
+def test_series_cnr_needs_fft_cnr_043_for_noise_or_centres(monkeypatch):
     """The version guard refuses an older fft-cnr, and a missing one, whatever is installed."""
     clean, x, t, v = _toy_series()
     monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", True)
-    monkeypatch.setattr(cnr_module, "_installed_fft_cnr_version", lambda: (0, 4, 1))
-    with pytest.raises(ImportError, match=r"0\.4\.2 or later, found 0\.4\.1"):
+    monkeypatch.setattr(cnr_module, "_installed_fft_cnr_version", lambda: (0, 4, 2))
+    with pytest.raises(ImportError, match=r"0\.4\.3 or later, found 0\.4\.2"):
         series_cnr(clean, x, t, GaussianModel(), variances=v)
     monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", False)
     with pytest.raises(ImportError, match="pass noise_level and centres"):
@@ -343,30 +343,42 @@ def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres(monkeypatch):
     assert np.all(np.isfinite(res.cnr))
 
 
-def test_series_cnr_fft_cnr_path_reproduces_the_reference_inputs(reference):
-    """The function's own noise level and centres are the reference fixture's.
+CENTRES_043_FIXTURE = Path(__file__).parent / "data" / "series_cnr_centres043_reference.npz"
 
-    The noise level was saved as float32, hence its tolerance. The fitted
-    centres need fft-cnr 0.4.2 or later, whose second start to the
-    generalized-Gaussian fit sets them. They agree across platforms only to
-    the fit's own tolerance: on Linux one late frame of the Voigt cell at
-    initial CNR 8 lands 2.5e-4 sigma_0 from the Windows centre, which moves
-    two template centres by about 2e-4 sigma_0. Shifting one frame's centre
-    by 1e-3 sigma_0 moves the series CNR by at most 0.0053 of its value on
-    these cells, so the tolerances below admit a centre that moves that far
-    and no more. The package's arithmetic on fixed inputs is checked exactly
-    by ``test_series_cnr_matches_the_reference_fixture``.
+
+def test_series_cnr_fft_cnr_path_reads_its_own_noise_level_and_centres(reference):
+    """The function's own noise level and fft-cnr centres give the expected series CNR.
+
+    The noise level is the reference fixture's (saved as float32, hence its
+    tolerance); fft-cnr 0.4.3 leaves it bit-identical to the release the
+    fixture was made with. The fitted centres are those fft-cnr 0.4.3 gives
+    on the fixture's profiles (``series_cnr_centres043_reference.npz``, which
+    records the fft-cnr, numpy and scipy versions that made it); 0.4.3 moves
+    some low-CNR centres from the reference fixture's. The test compares the
+    function's own path with the function run on those stored centres, so it
+    checks how series_cnr reads fft-cnr; its arithmetic on fixed inputs is
+    checked exactly by ``test_series_cnr_matches_the_reference_fixture``.
+
+    Fitted centres agree across platforms only to the fit's own tolerance: on
+    Linux one late frame of the Voigt cell at initial CNR 8 landed 2.5e-4
+    sigma_0 from the Windows centre. Shifting one frame's centre by 1e-3
+    sigma_0 moves the series CNR by at most 0.0053 of its value on these
+    cells, so the tolerances below admit a centre that moves that far and no
+    more.
     """
     if not _has_series_fft_cnr():
-        pytest.skip("needs fft-cnr 0.4.2 or later")
+        pytest.skip("needs fft-cnr 0.4.3 or later")
     ref = reference
+    with np.load(CENTRES_043_FIXTURE) as f:
+        centres = f["centres"]
     for model, cell in _cells(ref):
-        res = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
-                         variances=ref["variance"][cell], noise="noise_rms")
+        args = (ref["profiles"][cell], ref["x"], ref["times"], model)
+        res = series_cnr(*args, variances=ref["variance"][cell], noise="noise_rms")
+        expected = series_cnr(*args, variances=ref["variance"][cell], centres=centres[cell],
+                              noise_level=res.noise_level)
         assert res.noise_level == pytest.approx(float(ref["noise"][cell]), rel=1e-6)
-        np.testing.assert_allclose(res.template_centre, ref["tpl_centre"][cell], atol=1e-3)
-        np.testing.assert_allclose(res.cnr, ref["cnr"][cell], rtol=6e-3)
-
+        np.testing.assert_allclose(res.template_centre, expected.template_centre, atol=1e-3)
+        np.testing.assert_allclose(res.cnr, expected.cnr, rtol=6e-3)
 
 FLOOR_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor_reference.npz"
 
@@ -388,7 +400,7 @@ def _floor_reference():
 def test_noise_rms_level_reproduces_the_reference_fixture():
     """With noise="noise_rms" the per-frame levels are the reference values, under shot noise too."""
     if not _has_series_fft_cnr():
-        pytest.skip("needs fft-cnr 0.4.2 or later")
+        pytest.skip("needs fft-cnr 0.4.3 or later")
     ref = _floor_reference()
     for li in range(ref["laws"].size):
         for r in range(ref["profiles"].shape[1]):
@@ -412,7 +424,7 @@ def test_floor_level_reproduces_the_reference_fixture():
     level is the frame's own noise_rms, checked against fft-cnr directly.
     """
     if not _has_series_fft_cnr():
-        pytest.skip("needs fft-cnr 0.4.2 or later")
+        pytest.skip("needs fft-cnr 0.4.3 or later")
     from fft_cnr import fft_cnr
     ref = _floor_reference()
     with np.load(FLOOR041_FIXTURE) as f:
@@ -482,7 +494,7 @@ def stub_fft_cnr(monkeypatch):
 
     monkeypatch.setattr(cnr_module, "_fft_cnr", fake)
     monkeypatch.setattr(cnr_module, "HAVE_FFT_CNR", True)
-    monkeypatch.setattr(cnr_module, "_installed_fft_cnr_version", lambda: (0, 4, 2))
+    monkeypatch.setattr(cnr_module, "_installed_fft_cnr_version", lambda: SERIES_FFT_CNR_MIN)
     return calls, state
 
 
@@ -585,7 +597,7 @@ def test_series_cnr_rejects_the_fft_cnr_03_diagnostics_layout(stub_fft_cnr):
     _, state = stub_fft_cnr
     state["diagnostics"] = lambda i: {"gaussian_fit_rejected": False}
     clean, x, t, v = _toy_series()
-    with pytest.raises(ImportError, match="0.4.2"):
+    with pytest.raises(ImportError, match=r"0\.4\.3"):
         series_cnr(clean, x, t, GaussianModel(), variances=v, noise="noise_rms")
 
 
@@ -594,7 +606,7 @@ def test_floor_level_needs_the_stored_baseline_variance():
     from types import SimpleNamespace
     from width_debias.cnr import _noise_level
     est = SimpleNamespace(noise_rms=0.5, noise_model=SimpleNamespace(gain=1.0, read=0.1))
-    with pytest.raises(ImportError, match="0.4.2"):
+    with pytest.raises(ImportError, match=r"0\.4\.3"):
         _noise_level(est, "floor")
     assert _noise_level(est, "noise_rms") == 0.5
 
@@ -620,7 +632,7 @@ def test_fft_cnr_version_is_none_without_distribution_metadata(monkeypatch):
 def test_series_cnr_fft_cnr_path_on_white_noise(noise):
     """With fft-cnr's noise level and centres the series CNR lands near the nominal CNR."""
     if not _has_series_fft_cnr():
-        pytest.skip("needs fft-cnr 0.4.2 or later")
+        pytest.skip("needs fft-cnr 0.4.3 or later")
     exp = Experiment(D=0.02)
     model = GaussianModel()
     clean = model.noise_free_series(exp)

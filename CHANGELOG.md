@@ -26,9 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CNR are enough. The definition and its validation come from an external
   simulation study; on a fixture regenerated from that study's cells the
   template variances, centres and series CNRs equal its reference values.
-  Needs fft-cnr 0.4.2 or later for the noise level and centres, because
-  0.4.2's second start to the generalized-Gaussian fit moves the fitted
-  centres the series CNR smooths. The default floor-referenced noise level is
+  Needs fft-cnr 0.4.3 or later for the noise level and centres, because
+  0.4.3 fits the generalized-Gaussian profile scaled to unit range, so the
+  fitted centres the series CNR smooths do not depend on the profile's
+  units. The default floor-referenced noise level is
   the square root of the noise model's stored baseline variance, 0 for a
   frame where that variance is not positive; when half the frames or more
   have level 0, so that the pooled level is 0 or biased low, `series_cnr`
@@ -54,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paths an external simulation study used, of the Fisher-information
   functions, and of the calibration-to-D pipeline under each noise law between
   two git refs.
+
+### Changed
+
+- The `cnr` and `dev` extras require `fft-cnr>=0.4.3,<0.5`, the release
+  whose generalized-Gaussian fit does not depend on the profile's units;
+  `per_frame_cnr` alone still runs on 0.3.3.
 
 ### Unchanged
 
