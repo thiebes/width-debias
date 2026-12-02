@@ -5,7 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-02
+
+Two additions and one fix. `series_cnr` gives a per-frame CNR for a delay
+series, and `ConstantBaselineModel` fits a width with a free constant
+baseline. The width fits no longer depend on the units of the signal or of
+the length axis (#35): on data whose numbers are small, or with lengths in
+units such as metres, they had stopped before converging and still reported
+success. At the package's own simulation scales the fix moves results by the
+amounts under Changed; the recommended path matches the 0.4.0 values within
+4.4e-6 relative, and adding `series_cnr` and `ConstantBaselineModel` changes
+no existing output.
 
 ### Added
 
