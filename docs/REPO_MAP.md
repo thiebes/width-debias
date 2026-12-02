@@ -51,7 +51,7 @@ data/                default data root for collaborator data (not tracked)
 
 | Set | Scripts | Main result | Data |
 | ------- | ------- | ------- | ------- |
-| [wse2-strobescat](../experiments/wse2-strobescat/) | `render_realdata_panel.py`, `realdata_*`, `render_recovery_demo.py` | MoSSe alloy `26_32/250716`: corrected/naive D 0.95 over the full range and 0.97 for t <= 2 ns | data root (Enrique Arévalo Rodríguez) |
+| [wse2-strobescat](../experiments/wse2-strobescat/) | `render_realdata_panel.py`, `realdata_*`, `render_recovery_demo.py` | MoSSe alloy `26_32/250716`: corrected/naive D 0.95 over the full range and 0.97 for t <= 2 ns, made with the former width fit; #40 regenerates them | data root (Enrique Arévalo Rodríguez) |
 | [cspbbr-strobescat](../experiments/cspbbr-strobescat/) | `reduce.py`, `apply_correction.py`, `run_all.py`, `run_cspbbr_calibration.sh` | end-to-end correction of measured CsPbBr3 diffusion scans | data root (Upasana) |
 | [zhang-qd-control](../experiments/zhang-qd-control/) | `zhang_qd_panel.py` (+ committed figure CSVs) | the published quantum-dot Dfast is robust to the correction (high CNR) | committed CSVs |
 

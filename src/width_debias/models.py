@@ -552,7 +552,7 @@ def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     profile, so neither does the bound, and the fit stays equivariant. It
     bounds the peak above its baseline wherever the window reaches the
     profile's tails. The base fits' bound, twice max|y|, would not serve: taken
-    on the median-subtracted profile it falls below the true peak on a narrow
+    on the median-subtracted profile it falls below the peak on a narrow
     window, where the median sits well above the baseline (on a noise-free
     Gaussian on a window of +/-2 sigma with a constant of 0.3 it pinned the
     amplitude and returned too small a variance), and taken on the raw

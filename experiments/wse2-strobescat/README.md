@@ -23,7 +23,9 @@ establish what the correction does on real measurements.
 - **What the correction does on real data (not a validation).** The
   corrected/naive D ratio is about 1.00 for high-CNR measurements and 0.95 to
   0.99 where the fit reaches per-frame CNR of about 1.4 to 2.5
-  (`diagnostics/index.md`). A ratio below 1 that grows as CNR falls follows from
+  (`diagnostics/index.md`). These ratios were made with the former width
+  fit, which stopped before converging on profiles as small as these
+  (#35); #40 regenerates them. A ratio below 1 that grows as CNR falls follows from
   the construction (the subtracted bias is positive and increases as CNR falls),
   so it does not show that the corrected D is closer to the true D. No
   independent reference D exists for these scans yet, and no SE is computed for

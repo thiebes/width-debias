@@ -12,13 +12,16 @@ The package subtracts a calibrated bias ``var_bias(CNR)`` from each frame's
 fitted variance, then weights by inverse variance; the MSD and D corrections
 follow from the corrected widths. ``docs/DERIVATION.md`` derives the additive
 form from the scatter of the fitted width (its estimation variance). The
-per-frame CNR (from the ``fft-cnr`` package) is the input.
+per-frame CNR is the input. Where the lowest per-frame CNR in the fit is
+below about 8, subtract at the series CNR (:func:`series_cnr`); above it,
+calibrated weights at the single-frame CNR (:func:`per_frame_cnr`, from the
+``fft-cnr`` package) are enough.
 
 Typical use::
 
     import numpy as np
-    from width_debias import (Experiment, calibrate_d_free, evaluate, fit_D,
-                              msd_and_weights)
+    from width_debias import (Experiment, GaussianModel, calibrate_d_free,
+                              evaluate, fit_D, msd_and_weights, series_cnr)
 
     cnr0 = np.array([5, 8, 13, 21, 34, 55, 90])
     lookup = calibrate_d_free(cnr0)          # D-free lookup var_bias(CNR)
@@ -27,7 +30,9 @@ Typical use::
     # subtract, and mas
     results = evaluate(Experiment(D=0.02), cnr0, lookup)
 
-    # A measurement: fitted widths in units of sigma_0^2 and per-frame CNR
+    # A measurement: profiles on an axis in units of sigma_0, their fitted
+    # widths in units of sigma_0^2, and the series CNR
+    cnr = series_cnr(profiles, x, times, GaussianModel(), variances=variance).cnr
     msd, w = msd_and_weights("subtract", variance, cnr, lookup,
                              min_cnr=1.3)    # drop frames below the cutoff
     D = fit_D(times, msd, w).D

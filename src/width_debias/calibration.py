@@ -308,7 +308,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
         read_noise^2)``; :class:`~width_debias.noise.ShotNoise` defines it as
         the peak over the noise at the peak, so the two CNR definitions are
         not interchangeable.
-    verbose : print per-completion progress every ~10% of cells.
+    verbose : print per-completion progress every tenth of the cells.
 
     Returns
     -------

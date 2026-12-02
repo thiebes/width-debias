@@ -49,12 +49,12 @@ per-frame CNR of the last fitted frame, which the experimenter computes from
 the initial CNR and the decay at that delay (and the spreading, where the peak
 falls as the profile spreads). The single-frame CNR of that frame is the
 practical substitute, but it was not the quantity tested. When it is about 8
-or more (the boundary in a forthcoming study), calibrated weights at
+or more (the boundary in that study), calibrated weights at
 the single-frame CNR are enough. When the series reaches lower per-frame CNRs,
 use calibrated weights and the subtraction at the series CNR. Do not subtract
 at the single-frame CNR, and do not weight by the inverse of each frame's own
-fit variance (1 / SE^2) with either estimate. This guidance comes from a forthcoming study,
-in its geometry, at its sampling, and under white noise.
+fit variance (1 / SE^2) with either estimate. This guidance comes from that
+study, in its geometry, at its sampling, and under white noise.
 
 The evidence, from that study (Gaussian, Voigt and generalized-Gaussian
 profiles, a range of D and initial CNR, the full series and series truncated
@@ -278,7 +278,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     error. An amplitude on a template fixed by the other frames is
     uncorrelated with the width error to first order under white noise,
     because the width direction of the fit is orthogonal to the profile. In
-    a forthcoming study (white noise, the four shapes, a range of D
+    that study (white noise, the four shapes, a range of D
     and initial CNR) the series CNR with the subtraction agreed closely with
     the nominal CNR with the subtraction in every combination of shape and D.
 
@@ -329,14 +329,14 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         amplitude by about d^2 / (4 sigma^2), so a drift of 0.2 sigma left in
         the median lowers it by about 0.01 of its value. The line pays for the
         drift with a slope fitted through every other frame's centre, so a
-        wayward centre of a late, low-CNR frame tilts it. In a forthcoming
-        study of a spot that never moved, the corrected D with the
+        wayward centre of a late, low-CNR frame tilts it. In that study,
+        for a spot that never moved, the corrected D with the
         line read further above the nominal D than with the nominal centre at
         low initial CNR, and matched it when pooled over moderate and high
         initial CNRs.
     noise : which per-frame ``fft-cnr`` noise level is pooled.
         ``"noise_rms"`` (the default) is ``fft-cnr``'s spatially averaged
-        noise, the level of the method under white noise in a forthcoming
+        noise, the level of the method under white noise in that
         study. ``"floor"`` is the noise at the profile's baseline from
         ``fft-cnr``'s noise model: ``sqrt(baseline_variance)`` as the noise
         model stores it (the photon-transfer variance at the mean of the outer
@@ -344,7 +344,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         variance is finite but not positive gets level 0: the photon-transfer
         intercept is a noisy estimate of read^2, so with little read noise it falls
         below zero on many profiles (more often the lower the read noise, in
-        a forthcoming study), and the floor is not resolved there.
+        that study), and the floor is not resolved there.
         Falling back to ``noise_rms`` instead would put the mean-rate level,
         several times the floor level at low read noise, into the median. When
         half the frames or more get level 0 the pooled level is 0 or biased
@@ -364,7 +364,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         lookup, the same reason a pooled level of 0 is refused.
     n_neighbours, clip : the number of other frames in the variance line (6)
         and the range of the template variance as multiples of their median
-        variance ((0.5, 2.0)). Both were fixed once in a forthcoming
+        variance ((0.5, 2.0)). Both were fixed once in that
         study and not tuned.
     min_neighbours : the fewest other frames with a finite variance a template
         needs (3).
@@ -582,14 +582,20 @@ def _template_amplitude(profiles: np.ndarray, templates: np.ndarray, *,
 
     Without the constant, ``sum(G y) / sum(G G)``. With it, the ``a`` of
     ``y = a G + c``, which is the projection of the mean-subtracted row on the
-    mean-subtracted template.
+    mean-subtracted template. A row with a non-finite pixel gets NaN, as the
+    width fits treat such a frame as unusable: an infinite pixel would
+    otherwise give an infinite CNR, passing any cutoff with the lookup's edge
+    weight.
     """
     g = np.asarray(templates, float)
     y = np.asarray(profiles, float)
+    usable = np.isfinite(y).all(axis=-1)
+    y = np.where(usable[..., None], y, 0.0)     # no inf - inf on unusable rows
     if fit_constant:
         g = g - g.mean(axis=-1, keepdims=True)
         y = y - y.mean(axis=-1, keepdims=True)
-    return np.sum(g * y, axis=-1) / np.sum(g * g, axis=-1)
+    amplitude = np.sum(g * y, axis=-1) / np.sum(g * g, axis=-1)
+    return np.where(usable, amplitude, np.nan)
 
 
 # --------------------------------------------------------------------------

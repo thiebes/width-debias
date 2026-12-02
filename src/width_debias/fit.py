@@ -67,9 +67,12 @@ class FitStalledWarning(UserWarning):
     per-frame CNR 0.1 up, pure noise, spikes, steps, and constant, negative or
     edge peaks. A stall therefore means the solver did not move, and its width
     should not be used. To find the frame, fit inside
-    ``warnings.catch_warnings(record=True)``, or turn the warning into an error
-    with ``warnings.simplefilter("error", FitStalledWarning)``; neither reaches
-    the worker processes of :func:`~width_debias.montecarlo.run_ensemble`.
+    ``warnings.catch_warnings(record=True)`` with
+    ``warnings.simplefilter("always", FitStalledWarning)`` (the default filter
+    records a warning once per code line, so only the first stall in a loop),
+    or turn the warning into an error with
+    ``warnings.simplefilter("error", FitStalledWarning)``; neither reaches the
+    worker processes of :func:`~width_debias.montecarlo.run_ensemble`.
 
     The warning catches only such gross stalls. Fitted unscaled, a noise-free
     Gaussian of variance 1 at peak 3e-5 stops after two evaluations at 5.5,
@@ -185,7 +188,7 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     # (tighter) max_var cannot leave p0 outside curve_fit's bounds.
     var0 = min(max((span / 4.0) ** 2, 4.0 * var_min), 0.9 * var_max)
 
-    # Seed the centre from the peak within the central 60% of the window.
+    # Seed the centre from the peak within the central three fifths of the window.
     margin = 0.3 * span
     central = (x >= x[0] + margin) & (x <= x[-1] - margin)
     idx = np.where(central)[0]

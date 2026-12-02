@@ -7,82 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - 2026-12-02
 
-Two additions and one fix. `series_cnr` gives a per-frame CNR for a delay
-series, and `ConstantBaselineModel` fits a width with a free constant
-baseline. The width fits no longer depend on the units of the signal or of
-the length axis (#35): on data whose numbers are small, or with lengths in
-units such as metres, they had stopped before converging and still reported
-success. At the package's own simulation scales the fix moves results by the
-amounts under Changed; the recommended path matches the 0.4.0 values within
-4.4e-6 relative, and adding `series_cnr` and `ConstantBaselineModel` changes
-no existing output.
+This release adds `series_cnr`, a per-frame CNR for a delay series, and
+`ConstantBaselineModel`, a width fit with a free constant baseline. It fixes
+the width fits, which no longer depend on the units of the signal or of the
+length axis (#35): on data whose numbers are small, or with lengths in units
+such as metres, they had stopped before converging and still reported
+success. A new `FitStalledWarning` flags a fit that stops within one step of
+its start, and the `cnr` and `dev` extras require fft-cnr 0.4.3 or later. At
+the package's own simulation scales the fix moves results by the amounts
+under Changed; the recommended path matches the 0.4.0 values within 4.4e-6
+relative, and adding `series_cnr` and `ConstantBaselineModel` changes no
+existing output.
 
 ### Added
 
 - `series_cnr(profiles, x, times, model, *, variances=None, centres=None,
-  fit_constant=None, centre_model="median", noise="noise_rms", noise_level=None,
-  ...)`, with its result
-  `SeriesCNR`: a per-frame CNR for a delay series whose error is uncorrelated
-  with the width error to first order under white noise. Each frame's
-  amplitude is fitted on the profile model at unit peak, with the template's
-  variance taken from the other frames by a Theil-Sen line and its centre the
-  median of the other frames' fitted centres (`centre_model="line"` takes a
-  Theil-Sen line instead, for a spot that drifts), and divided by one noise
-  level pooled over the series: by default the median of fft-cnr's
-  `noise_rms`, the level the forthcoming study used under white noise.
+  fit_constant=None, centre_model="median", noise="noise_rms",
+  noise_level=None, ...)`, with its result `SeriesCNR`: a per-frame CNR for a
+  delay series whose error is uncorrelated with the width error to first
+  order under white noise. Each frame's amplitude is fitted on the profile
+  model at unit peak, with the template's variance taken from the other
+  frames by a Theil-Sen line and its centre the median of the other frames'
+  fitted centres (`centre_model="line"` takes a Theil-Sen line instead, for a
+  spot that drifts), and divided by one noise level pooled over the series:
+  by default the median of fft-cnr's `noise_rms`, the level a forthcoming
+  study used under white noise. A frame with a non-finite pixel gets a NaN
+  amplitude and CNR, as the width fits treat such a frame as unusable.
   `SeriesCNR` holds the series CNR, the amplitudes, the template variances
-  and centres, how many frames entered each centre, the pooled
-  and per-frame noise levels, the single-frame CNR from the same `fft-cnr`
-  call, `fft-cnr`'s `status` for each frame, the variances used and
+  and centres, how many frames entered each centre, the pooled and per-frame
+  noise levels, the single-frame CNR from the same `fft-cnr` call,
+  `fft-cnr`'s `status` for each frame, the variances used and
   `fit_constant`. It replaces the single-frame CNR (`per_frame_cnr`) in the
   subtracted bias, the weight and the per-frame cutoff (min_cnr) where the
-  lowest per-frame CNR in the fit is below about 8, the boundary in a
-  forthcoming study; above it, calibrated weights at the single-frame
-  CNR are enough. The definition and its validation come from a forthcoming
-  study; on a fixture regenerated from that study's cells the
-  template variances, centres (with `centre_model="line"`, the form the
-  fixture was made with) and
-  series CNRs equal its reference values.
-  Needs fft-cnr 0.4.3 or later for the noise level and centres, because
-  0.4.3 fits the generalized-Gaussian profile scaled to unit range, so the
-  fitted centres the series CNR smooths do not depend on the profile's
-  units. The floor-referenced noise level (`noise="floor"`, for
-  signal-dependent noise) is
-  the square root of the noise model's stored baseline variance, 0 for a
-  frame where that variance is not positive; when half the frames or more
-  have level 0, so that the pooled level is 0 or biased low, `series_cnr`
-  raises ValueError and asks for `noise="noise_rms"` or a known positive
-  `noise_level`; it also raises when no frame has a finite noise level.
+  lowest per-frame CNR in the fit is below about 8, the boundary in that
+  study; above it, calibrated weights at the single-frame CNR are enough. The
+  definition and its validation come from the same study; on a fixture
+  regenerated from its cells the template variances, centres (with
+  `centre_model="line"`, the form the fixture was made with) and series CNRs
+  equal its reference values. It needs fft-cnr 0.4.3 or later for the noise
+  level and centres, because 0.4.3 fits the generalized-Gaussian profile
+  scaled to unit range, so the fitted centres the series CNR smooths do not
+  depend on the profile's units. The floor-referenced noise level
+  (`noise="floor"`, for signal-dependent noise) is the square root of the
+  noise model's stored baseline variance, 0 for a frame where that variance
+  is not positive; when half the frames or more have level 0, so that the
+  pooled level is 0 or biased low, `series_cnr` raises ValueError and asks
+  for `noise="noise_rms"` or a known positive `noise_level`; it also raises
+  when no frame has a finite noise level.
 - `ConstantBaselineModel`: the Gaussian, Voigt (fixed gamma) or
   generalized-Gaussian width fit with a free constant baseline, equivariant
   under a constant added to the profile. It needs its own calibration
-  (`calibrate_d_free(..., model=ConstantBaselineModel(base))`); no tables ship.
-  `fit_variance` returns the width fit, and `fit_with_constant` returns it
-  with the fitted constant. It is meant for a background that cannot be
+  (`calibrate_d_free(..., model=ConstantBaselineModel(base))`); no tables
+  ship. `fit_variance` returns the width fit, and `fit_with_constant` returns
+  it with the fitted constant. It is meant for a background that cannot be
   removed beforehand, on records as wide as the default `Experiment` window;
-  on narrow records the forthcoming study found it not
-  usable. Model specs take a `+constant` suffix, and the Fisher-information
-  functions count the constant as a nuisance parameter. Its amplitude is
-  bounded by twice the profile's range, not by the base fits' twice max|y|,
-  which cuts off the peak on narrow windows. Fits made with the base fits'
-  bound form differ slightly from these even where neither bound binds,
-  because scipy's 'trf' solver scales each parameter by its distance to its
-  bounds. Like the base fits it works on the profile and its parameters
-  scaled to order one, with the constant scaled like the amplitude. The test
-  fixture's fits with a constant use the range bound and were made unscaled;
-  from nominal CNR 2 up the package reproduces them within 5e-5 of the
-  variance.
+  on narrow records a forthcoming study found it not usable. Model specs take
+  a `+constant` suffix, and the Fisher-information functions count the
+  constant as a nuisance parameter. Its amplitude is bounded by twice the
+  profile's range, not by the base fits' twice max|y|, which cuts off the
+  peak on narrow windows. Fits made with the base fits' bound form differ
+  slightly from these even where neither bound binds, because scipy's 'trf'
+  solver scales each parameter by its distance to its bounds. Like the base
+  fits it works on the profile and its parameters scaled to order one, with
+  the constant scaled like the amplitude. The test fixture's fits with a
+  constant use the range bound and were made unscaled; from nominal CNR 2 up
+  the package reproduces them within 5e-5 of the variance.
 - `scripts/release_identity_check.py`, which byte-compares the outputs of the
-  paths a forthcoming study used, of the Fisher-information
-  functions, and of the calibration-to-D pipeline under each noise law between
-  two git refs.
+  paths a forthcoming study used, of the Fisher-information functions, and of
+  the calibration-to-D pipeline under each noise law between two git refs,
+  to measure what a release changes.
 - `FitStalledWarning`: a width fit warns when the solver stops within one step
-  of its start, after one or two evaluations. The fit still returns that width,
-  with `ok` True. The warning catches only such gross stalls; a fit that stops
-  early after several steps near the answer does not trigger it. None of the
-  profiles tried stalls: noisy profiles from per-frame CNR 0.1 up, including
-  fits that end at the lower bound, pure noise, spikes, steps, and constant,
-  negative or edge peaks. A stall therefore means the solver did not move.
+  of its start, after one or two evaluations. The fit still returns that
+  width, with `ok` True. The warning catches only such gross stalls; a fit
+  that stops early after several steps near the answer does not trigger it.
+  None of the profiles tried stalls: noisy profiles from per-frame CNR 0.1
+  up, including fits that end at the lower bound, pure noise, spikes, steps,
+  and constant, negative or edge peaks. A stall therefore means the solver
+  did not move.
 
 ### Changed
 
@@ -92,30 +93,30 @@ no existing output.
 - At the package's own simulation scales, the width-fit fix under Fixed (#35)
   changes results materially only where single fits at low per-frame CNR stop
   at a different point; every other converged fit moves within the solver's
-  tolerance. With 1000 fits per cell on four shapes, the mean fitted
-  variance agrees with 0.5.0 within Monte Carlo noise from per-frame CNR 0.25
-  to 1.5: the largest difference is 0.10 sigma_0^2, at CNR 0.25, where the SD
-  is 20 sigma_0^2, and from CNR 1 up it is 0.004 sigma_0^2. The recommended
-  path, whose frames all lie above per-frame CNR 1.8, matches the 0.4.0
-  values within 4.4e-6 relative.
+  tolerance. With 1000 fits per cell on four shapes, the mean fitted variance
+  agrees with 0.5.0 within Monte Carlo noise from per-frame CNR 0.25 to 1.5:
+  the largest difference is 0.10 sigma_0^2, at CNR 0.25, where the SD is 20
+  sigma_0^2, and from CNR 1 up it is 0.004 sigma_0^2. The recommended path,
+  whose frames all lie above per-frame CNR 1.8, matches the 0.4.0 values
+  within 4.4e-6 relative.
 - Over the 877 outputs of the release probe against 0.5.0, the lookups' bias
   from per-frame CNR 1 up moves by at most 0.00026 sigma_0^2 and their frame
   variances by at most 0.0013 relative; fitted D moves by at most 0.0045
   relative. The exceptions are two p = 4 values of D, which apply a 20-run
-  lookup without a CNR floor; single fits changed that lookup's cells below
-  per-frame CNR 1, and the two values move by 0.23 and 0.36 relative. The
-  cell of `experiments/estimator-comparison/unbounded_fit_comparison.txt` at
-  per-frame CNR 0.52 reproduces: the bounded fit's mean is 2.6406 against
+  lookup without a per-frame cutoff; single fits changed that lookup's cells
+  below per-frame CNR 1, and the two values move by 0.23 and 0.36 relative.
+  The cell of `experiments/estimator-comparison/unbounded_fit_comparison.txt`
+  at per-frame CNR 0.52 reproduces: the bounded fit's mean is 2.6406 against
   2.6418 sigma_0^2, and the unbounded fit's 1.7576 against 1.7612. From
   per-frame CNR 1 up, the synthetic beds' committed tables therefore stand
   within Monte Carlo noise; rows below CNR 1 change by about their own
   standard error, because single fits there land at different points.
-- The WSe2 and alloy stroboSCAT results in `experiments/wse2-strobescat` change:
-  their profiles' largest absolute values are 7e-5 to 8e-3, and the naive
-  widths move by a median of 0.0009 to 0.031 relative per measurement. The
-  README's corrected over naive D ratios, the alloy panel and the repository
-  map's row were made with the former fit and are regenerated under #40. The
-  fitted frames of the high-N halide bed peak at 0.002 or more, and their
+- The WSe2 and alloy stroboSCAT results in `experiments/wse2-strobescat`
+  change: their profiles' largest absolute values are 7e-5 to 8e-3, and the
+  naive widths move by a median of 0.0009 to 0.031 relative per measurement.
+  The README's corrected over naive D ratios, the alloy panel and the
+  repository map's row were made with the former fit; #40 regenerates them.
+  The fitted frames of the high-N halide bed peak at 0.002 or more, and their
   noise-free widths move by at most 0.00015 relative. The Mn trapping bed's
   fitted frames peak at 0.0023 or more, and their noise-free widths move by
   at most 0.0008 relative; the Saha bed's profiles stay in physical units,
@@ -123,8 +124,8 @@ no existing output.
   profiles also lie above the affected range, and so do the nanocrystal-solid
   profiles, which peak at 0.0017 or more and whose noise-free widths move by
   at most 6.2e-6 relative.
-- Adding `series_cnr` and `ConstantBaselineModel` changes none of the
-  outputs of the release probe (`scripts/release_identity_check.py`); the
+- Adding `series_cnr` and `ConstantBaselineModel` changes none of the outputs
+  of the release probe (`scripts/release_identity_check.py`); the
   Fisher-information functions count a fitted constant only for a model that
   fits one.
 
@@ -152,10 +153,13 @@ no existing output.
 
 ### Documentation
 
-- `CITATION.cff` and the README give the concept DOI, 10.5281/zenodo.24617596, which
-  resolves to the latest release on Zenodo; the README adds a citation
-  section. `CITATION.cff` and this changelog date 0.5.0 2026-11-28, the day
-  it was released.
+- The README gives the concept DOI, 10.5281/zenodo.24617596, which resolves
+  to the latest release on Zenodo, in a badge and a citation section, and
+  `CITATION.cff` gives it as well. The changelog dates 0.5.0 2026-11-28, the
+  day it was released.
+- The README, the documentation and the docstrings call the per-frame CNR cut
+  the per-frame cutoff (`min_cnr`) and the constant detector term read noise.
+  Identifiers, printed labels and table headers keep their former names.
 
 ## [0.5.0] - 2026-11-28
 

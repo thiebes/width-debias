@@ -150,8 +150,11 @@ calibration's geometry but does not check it against the data.
   start issues a `FitStalledWarning` and returns that width with `ok` True.
   None of the profiles tried stalls, pure noise included, so a stall means the
   solver did not move and the frame's width should not be used. To find the
-  frame, fit inside `warnings.catch_warnings(record=True)` or turn the warning
-  into an error; neither reaches the worker processes of `run_ensemble`.
+  frame, fit inside `warnings.catch_warnings(record=True)` with
+  `warnings.simplefilter("always", FitStalledWarning)` (the default filter
+  records a warning once per code line, so only the first stall in a loop),
+  or turn the warning into an error; neither reaches the worker processes
+  of `run_ensemble`.
 - **Do not subtract at the single-frame CNR.** In a forthcoming
   study, subtracting the bias at the CNR estimated from each frame alone did
   not improve on calibrated weighting at that CNR: the root-mean-square error
@@ -195,8 +198,8 @@ CNR of the last fitted frame is the practical substitute, but it was not the
 quantity tested.
 
 - **About 8 or more:** calibrated weights at the single-frame CNR are enough
-  (a lowest per-frame CNR of about 8 was the boundary in a forthcoming
-  study, described below).
+  (a lowest per-frame CNR of about 8 was the boundary in that study,
+  described below).
 - **Lower:** use calibrated weights and the subtraction at the series CNR.
 - **Either way:** do not weight by the inverse of each frame's own fit
   variance (1 / SE^2).
@@ -224,7 +227,7 @@ at an estimated CNR, single-frame or series.
 
 The lookup is read at the CNR alone. In that geometry, where the mean squared
 width grows far less than several-fold, the mean D from the D = 0 lookup lay
-close to the mean D with the bias read at each frame's true width, and the
+close to the mean D with the bias read at each frame's nominal width, and the
 difference did not grow with D. Reading the lookup at a width taken from the
 data (a line through the corrected widths, or each frame's own fit) lowered D
 by more than that difference at low initial CNRs in most combinations, so do
@@ -325,8 +328,9 @@ edge of the window, and a single subtraction can drive the corrected variance
 negative; a cutoff of 1 lies close to where the additive bias model itself
 departs from its leading 1/CNR^2 term (per-frame CNR about 1.2, about 0.85 for
 Voigt). This repository's measured-data analysis used `min_cnr=1.3`, which
-was not tuned; the examples above use 1.3 or 1.0. A frame whose series CNR is NaN could not get a
-template; leave it out like a frame below the cutoff.
+was not tuned; the examples above use 1.3 or 1.0. A frame whose series CNR
+is NaN could not get a template or holds a non-finite pixel; leave it out
+like a frame below the cutoff.
 
 Limits:
 
@@ -344,8 +348,9 @@ Limits:
 - Every fit here corrects the mean over measurements, and one measurement
   scatters widely. In that study, with the series correction, a
   large share of single measurements on the three peaked shapes lie far from
-  the nominal D at moderate initial CNRs, fewer as the initial CNR rises; the root-mean-square error of one measurement is comparable to
-  the nominal D at the lowest of those initial CNRs.
+  the nominal D at moderate initial CNRs, fewer as the initial CNR rises; the
+  root-mean-square error of one measurement is comparable to the nominal D
+  at the lowest of those initial CNRs.
 - `series_cnr` needs a delay series whose width changes smoothly with delay, and
   fft-cnr 0.4.3 or later for its noise level and centres. If the width fit
   carries a free constant baseline (`ConstantBaselineModel`), the amplitude fit

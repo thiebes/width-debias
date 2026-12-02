@@ -101,8 +101,8 @@ def test_constant_baseline_fit_reproduces_the_reference_offset_fit(reference):
     Compared from nominal CNR 2 up, where the fit does not depend on platform
     rounding. The reference fits were made unscaled; the package fits the
     profile and its parameters scaled to order one, which moves a converged
-    fit within the solver's tolerance (at most 1.6e-5 of the variance on these
-    frames), hence the tolerance.
+    fit within the solver's tolerance (about 2e-5 of the variance at most on
+    these frames), hence the tolerance.
     """
     ref = reference
     for model, cell in _cells(ref):
@@ -340,6 +340,20 @@ def test_series_cnr_reports_how_many_centres_entered_each_template_centre():
     expected = np.full(t.size, t.size - 2)
     expected[2] = t.size - 1
     np.testing.assert_array_equal(res.centre_frames, expected)
+
+
+def test_series_cnr_gives_a_frame_with_a_non_finite_pixel_a_nan_cnr():
+    """A frame with an infinite pixel is unusable, as for the width fits: its
+    amplitude and CNR are NaN, not infinite, and the other frames keep finite
+    values."""
+    clean, x, t, v = _toy_series()
+    profiles = clean.copy()
+    profiles[2, profiles.shape[1] // 2] = np.inf
+    for model in (GaussianModel(), ConstantBaselineModel(GaussianModel())):
+        res = series_cnr(profiles, x, t, model, variances=v, centres=np.zeros(t.size),
+                         noise_level=0.1)
+        assert np.isnan(res.cnr[2]) and np.isnan(res.amplitude[2])
+        assert np.isfinite(np.delete(res.cnr, 2)).all()
 
 
 def test_series_cnr_rejects_all_nan_neighbours():
