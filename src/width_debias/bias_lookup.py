@@ -263,8 +263,9 @@ class BiasLookup:
         the lookup to that width; see :meth:`_width_lookup_point`.
     lowest_calibrated_cnr : the lowest CNR the calibration covers, for
         provenance. Every lookup takes the edge value outside ``cnr_grid``.
-        It is not a floor below which the correction fails; that floor is the
-        ``min_cnr`` of :func:`~width_debias.weights.msd_and_weights`.
+        It does not mark where the correction stops holding; drop those frames
+        with the per-frame cutoff, ``min_cnr``, of
+        :func:`~width_debias.weights.msd_and_weights`.
     pixel_x, model_spec : the calibration's pixel grid and profile model, for
         provenance; an application must match both. :meth:`from_cells` and
         :func:`~width_debias.validate.calibrate_d_free` record these and

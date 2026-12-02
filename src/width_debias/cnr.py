@@ -15,10 +15,10 @@ spot: background and fringe structure in a full line cut corrupts the spectral
 estimate at low signal.
 
 The calibration is keyed on the exact CNR, and the estimate is not an unbiased
-stand-in for it near the floor: it does not scatter evenly about the exact value
-there, and its error is correlated with the frame's width error. Keying the
-correction on the per-frame estimate is therefore reliable only where every
-fitted frame stays well above the floor; how far above depends on the profile
+stand-in for it near the cutoff: it does not scatter evenly about the exact
+value there, and its error is correlated with the frame's width error. Keying
+the correction on the per-frame estimate is therefore reliable only where every
+fitted frame stays well above the cutoff; how far above depends on the profile
 shape and the diffusion length. See ``experiments/wse2-strobescat/README.md``.
 Use fft-cnr 0.3.3 or later (the first PyPI release with commit 69cd361), which
 refuses degenerate generalized-Gaussian fits below CNR 1 instead of reporting

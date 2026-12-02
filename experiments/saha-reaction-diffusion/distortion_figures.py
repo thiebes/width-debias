@@ -13,7 +13,7 @@ Two figures:
   (which lifts above the reference at the low-CNR late frames -- the noise
   bias), and the corrected mean. Shows what the noise correction
   does, and that on this bed the divergence sits mostly in the excluded
-  below-floor region (the reason this is not a poster panel).
+  region below the cutoff (the reason this is not a poster panel).
 * distortion-alphas -- across the density-coupling sweep, three anomalous
   exponents: the carrier (truth), the recorded-emission moment, and the naive
   Gaussian fit of the emission. The vertical separation is the over-statement of

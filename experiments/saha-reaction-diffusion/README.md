@@ -41,10 +41,11 @@ The bed supports three technical results:
 - The recombination and emission terms are bimolecular in the free population,
   so they carry x², not x (checked against Marc's authoritative code).
 - The 2-D lookup over-subtracts below a per-frame CNR between 1.13 and 1.37 on
-  this bed (`diagnose_overcorrection.txt`: A = 2000, CNR_0 6, 12, 25, 50, 4000
-  fits per frame; walking down in CNR, the first gap resolved at 3 SE is
-  +0.012 um^2 at CNR 1.13, and the 31 frames from CNR 1.37 up have gaps of
-  -0.004 to +0.001 um^2, |z| <= 2.4). This supports the per-frame floor of 1.3
+  this bed (labelled per-frame floor implied in the table;
+  `diagnose_overcorrection.txt`: A = 2000, CNR_0 6, 12, 25, 50, 4000 fits per
+  frame; walking down in CNR, the first gap resolved at 3 SE is +0.012 um^2 at
+  CNR 1.13, and the 31 frames from CNR 1.37 up have gaps of -0.004 to +0.001
+  um^2, |z| <= 2.4). This supports the per-frame cutoff of 1.3
   that the real-data scripts apply. Below CNR 1 the gaps are large in both
   directions, but those frames are dropped in every application.
 
@@ -57,7 +58,7 @@ The bed supports three technical results:
 - `nonfickian_validation.py` — the validation harness: builds regimes and their
   carrier / emission / fit reference α, runs the estimator paths (Gaussian fit
   plus the moment estimator, which has no lower bound), applies the noise-bias correction,
-  flags the CNR floor, and reports how many non-positive MSD points the
+  flags the CNR cutoff, and reports how many non-positive MSD points the
   log-log exponent fit leaves out (`nonfickian_validation.txt`, CNR_0 60: 0 to
   1 per regime on the moment path, none on the Gaussian + `subtract` path).
 - `diagnose_overcorrection.py` — locates where the 2-D lookup starts to

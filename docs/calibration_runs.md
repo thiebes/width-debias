@@ -52,7 +52,7 @@ driven by the part of the noise that survives in the low-signal profile wings.
   gives from the data.
 - **`--noise poisson --gain G --read-noise R --background B`**: the
   photon-transfer model `var = gain*signal + read^2`, with signal-dependent shot
-  noise (slope `gain`) plus a constant read floor. Use it for shot-limited
+  noise (slope `gain`) plus constant read noise. Use it for shot-limited
   photon-counting data. Read `gain` and `read` from fft-cnr's photon-transfer
   fit (`estimate_noise_model=True`) on a bright, high-dynamic-range frame; take
   `background` from the profile edges. A white calibration over-corrects

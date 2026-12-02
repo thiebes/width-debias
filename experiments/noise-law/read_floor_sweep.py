@@ -2,29 +2,29 @@
 
 `shot_noise_validation.py` showed the two limits: under constant (white) noise the
 MSD-slope bias is huge (D inflated by factors of dozens at low CNR), while under
-photon-limited shot noise (read floor = 0) it nearly vanishes, because the clean
+photon-limited shot noise (read noise = 0) it nearly vanishes, because the clean
 wings constrain the width fit. Real photon-counting detectors are in between: a
 read-noise / dark-count / background pedestal adds a constant-variance floor that
 reintroduces wing noise and brings the bias back. The relevant axis is the read
-floor.
+noise.
 
-This sweep holds the geometry fixed and raises the read floor `r` (constant noise
-in count units, added in quadrature to the local shot variance) from 0 upward.
-For each `r` it reports, summarised as mean |mean(D_hat)/D_true - 1| over the
-CNR_0 sweep:
+This sweep holds the geometry fixed and raises the read noise `r` (constant
+noise in count units, added in quadrature to the local shot variance) from 0
+upward. For each `r` it reports, summarised as mean |mean(D_hat)/D_true - 1|
+over the CNR_0 sweep:
 
   OLS raw            -- the uncorrected bias, climbing from ~0 (pure shot) as
                         the pedestal grows, past the white level at large r.
   subtract, matched  -- the correction with a calibration built at the same read
-                        floor (the correctness test).
+                        noise (the correctness test).
   subtract, white cal -- the shipped white calibration applied to this data
                         (the robustness test): it over-corrects at small r and is
                         correct only on white data.
 
-The pure-white case is run as the large-r reference. Reading the read floor in
-physical terms needs the detector's photon budget: the floor here is in the same
-counts as the peak, which holds cnr0**2 counts at frame 0, so a floor of r counts
-matters most for the dim, low-CNR frames where peak counts are fewest.
+The pure-white case is run as the large-r reference. Reading the read noise in
+physical terms needs the detector's photon budget: the read noise here is in the
+same counts as the peak, which holds cnr0**2 counts at frame 0, so read noise of
+r counts matters most for the dim, low-CNR frames where peak counts are fewest.
 
 Run from the repository root (set WIDTH_DEBIAS_WORKERS to parallelise)::
 
@@ -62,7 +62,7 @@ N_EVAL_GRID = int(os.environ.get("SHOT_NGRID", 8))
 CAL_CNR0 = np.geomspace(2.0, 80.0, 30)
 EVAL_CNR0 = np.geomspace(3.0, 60.0, N_EVAL_GRID)
 
-# Read floors in count units (0 = photon-limited). The peak holds cnr0**2 counts
+# Read noise in count units (0 = photon-limited). The peak holds cnr0**2 counts
 # at frame 0, so these span negligible-vs-peak-shot up to pedestal-dominated.
 READ_FLOORS = np.array([0.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0])
 
@@ -73,13 +73,13 @@ def _mad(curve: np.ndarray) -> float:
 
 def _plot(ols: np.ndarray, matched: np.ndarray, white_cal: np.ndarray,
           ols_on_white: float, subtract_on_white: float, path: str) -> None:
-    """Bias against read floor, three curves, with the white-noise levels marked.
+    """Bias against read noise, three curves, with the white-noise levels marked.
 
-    The read-floor axis is symmetric-logarithmic (linear below 1 count), so
+    The read-noise axis is symmetric-logarithmic (linear below 1 count), so
     read = 0 sits at its true place instead of at a stand-in value on a log
     axis. The two dotted lines are the same metric on pure white noise: OLS,
     and `subtract` with the white calibration, the level the white-calibration
-    curve would reach if the read floor made the noise white. DICE palette;
+    curve would reach if the read noise made the noise white. DICE palette;
     the caption carries the title role.
     """
     from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
@@ -131,7 +131,7 @@ def main() -> None:
     print(f"  workers = {os.environ.get('WIDTH_DEBIAS_WORKERS', '(serial)')}")
 
     # The shipped default: a white-noise calibration. Used as the robustness
-    # reference (applied to every read-floor case) and as the large-r limit.
+    # reference (applied to every read-noise case) and as the large-r limit.
     print("\nBuilding the default white calibration at D = 0 ...", flush=True)
     white_cal = calibrate_d_free(CAL_CNR0, n_runs=N_CAL, noise_model=WhiteNoise(),
                                  **GEOM)

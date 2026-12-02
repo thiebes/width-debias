@@ -208,7 +208,7 @@ def make_residual_figure(panels, path):
     """Per-frame residual against the noise-free fit, naive and corrected.
 
     Spanish-flag set: flag red = naive (the bias), blue = corrected, indigo =
-    the carrier gap, flag yellow = the zero line and the sub-floor band.
+    the carrier gap, flag yellow = the zero line and the band below the cutoff.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -217,8 +217,8 @@ def make_residual_figure(panels, path):
     red, blue, indigo, yellow = "#c60b1e", "#0077c8", "#540d6e", "#ffc400"
     font = 9
     xmax = max(p[1][p[3]].max() for p in panels) + 0.1
-    # Scale y to the usable frames: the sub-floor frames are excluded from the
-    # fit, are not plotted, and are marked only by the shaded band.
+    # Scale y to the usable frames: the frames below the cutoff are excluded
+    # from the fit, are not plotted, and are marked only by the shaded band.
     ylim = 1.15 * max(np.nanmax(np.abs(np.concatenate([
         (p[4] + np.sign(p[4]) * p[5])[p[3]], (p[6] + np.sign(p[6]) * p[7])[p[3]],
         p[8][p[3]]]))) for p in panels)

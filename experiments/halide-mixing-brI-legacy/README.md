@@ -14,8 +14,9 @@ stress test. The clean high-statistics Br-I bed is
 
 - `br_data.py` -- loader; reads the diffmaps from the data root's `halide_mixing/`
   folder.
-- `br_halide_validation.py` -- Gaussian fit + `subtract` + floor cut; naive vs
-  corrected vs particle truth across three Br fractions and a CNR0 sweep.
+- `br_halide_validation.py` -- Gaussian fit + `subtract` + cutoff (labelled
+  floor cut in the figure legend); naive vs corrected vs particle truth across
+  three Br fractions and a CNR0 sweep.
 - `rerun/` -- instructions and helpers for running, topping up, averaging and
   collapsing multiple simulation instances (`run_instances.sh`,
   `rerun_unique.sh`, `rerun_all_unique.sh`, `average_diffmaps.py`,
@@ -40,7 +41,7 @@ Halide mixing suppresses transport (apparent alpha 0.97 -> 0.90, D 3-10x below
 the clean-layer D0 as the Br fraction rises) and the bounded fit recovers the
 carrier-truth alpha where the moment estimator reads it low (the 150 nm box clips
 the moment's tails). The 0.1 ns window keeps every frame's per-frame CNR above
-the floor, so the correction is inactive (naive ~ corrected). Figure:
+the cutoff, so the correction is inactive (naive ~ corrected). Figure:
 `br_halide_validation.png`.
 
 ## Depends on

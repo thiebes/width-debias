@@ -20,10 +20,10 @@ bi-exponential with different fast/slow splits):
   per-frame CNR -- a second-order effect, the 2-D-calibration territory.)
 * **Corrected D vs CNR_0 (shift).** Plotted against the *initial* CNR_0, the
   corrected ``<D>/D_true`` curve shifts between decay laws: at a fixed CNR_0 a
-  faster early decay drives the late frames below the floor sooner. So any
-  threshold quoted in CNR_0 -- including the design rule ``CNR_0 >~ 20`` -- is
-  single-exponential-specific; the decay-agnostic statement is per-frame
-  ``CNR >~ 1``.
+  faster early decay drives the late frames below the per-profile floor
+  sooner. So any threshold quoted in CNR_0 -- including the design rule
+  ``CNR_0 >~ 20`` -- is single-exponential-specific; the decay-agnostic
+  statement is per-frame ``CNR >~ 1``.
 
 Run from the repository root::
 

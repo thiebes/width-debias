@@ -19,8 +19,8 @@ Result: **naive D = 0.0116, corrected D = 0.0113 um^2/ns, ratio 0.97** -- the
 correction lowers D by about 0.03 of its value on this measurement (over the
 retained range to the 4.8 ns tail cut, the de-parity diagnostics give ratio
 0.95; `diagnostics/index.md`). Fit over the 16 frames with per-frame CNR >= 1.3
-and t <= 2 ns (t = -0.1..1.8 ns, CNR 2.5..18). Below-CNR-floor late frames (where
-the correction over-subtracts -- the documented limitation) are excluded.
+and t <= 2 ns (t = -0.1..1.8 ns, CNR 2.5..18). Late frames below the CNR cutoff
+(where the correction over-subtracts -- the documented limitation) are excluded.
 
 What this shows and what it does not: the corrected points sit below the naive
 ones on every binned point by construction, because the subtracted bias is

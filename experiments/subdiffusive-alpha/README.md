@@ -10,7 +10,8 @@ anomalous exponent alpha, not only D, on the `AnomalousExperiment` bed
 
 - `subdiffusive_alpha.py [profile_model] [--quick] [--floor F]` -- sweeps true
   alpha in {0.6, 0.8, 1.0, 1.2} x CNR0 and fits `MSD = 2 D t^alpha`, comparing
-  the naive all-frames fit against `subtract` + the per-frame CNR floor cut.
+  the naive all-frames fit against `subtract` + the per-frame cutoff (labelled
+  floor in the table).
 
 ## Data
 
@@ -43,7 +44,7 @@ cells with inverse-variance weights, is:
 | 1.0 | +0.065 ± 0.014 | +4.7 | 4 | +0.019 ± 0.014 | +1.4 | 4 |
 | 1.2 | +0.081 ± 0.016 | +4.9 | 3 | +0.049 ± 0.016 | +3.0 | 4 |
 
-The floor cut drops no frame at CNR₀ ≥ 21, so the naive + cut arm equals the
+The cutoff drops no frame at CNR₀ ≥ 21, so the naive + cut arm equals the
 naive arm there and the comparison isolates the subtraction. A cell whose
 exponent lies within 0.01 of a fit bound (0.2 or 2.0) is left out of the pooled
 value: resampling returns the bound almost every time, so its SE collapses and

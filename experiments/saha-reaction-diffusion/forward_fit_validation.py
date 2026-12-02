@@ -68,7 +68,7 @@ PIXEL_X = np.linspace(-HALF_WINDOW_UM, HALF_WINDOW_UM, N_PIXELS)
 N_FRAMES = 12
 
 CALIBRATION_PATH = os.path.join("output", "calibration_saha.npz")
-CNR_FLOOR = 1.3            # correction reliability floor (per-frame CNR)
+CNR_FLOOR = 1.3            # correction reliability cutoff (per-frame CNR)
 MOMENT_CNR_FLOOR = 3.0     # moment-estimator stability floor
 
 GAUSS = GaussianModel()

@@ -29,13 +29,13 @@ Typical use::
 
     # A measurement: fitted widths in units of sigma_0^2 and per-frame CNR
     msd, w = msd_and_weights("subtract", variance, cnr, lookup,
-                             min_cnr=1.3)    # drop frames below the floor
+                             min_cnr=1.3)    # drop frames below the cutoff
     D = fit_D(times, msd, w).D
 
 ``subtract`` is the recommended scheme and :func:`calibrate_d_free` the
 recommended calibration. The README states the conditions for real data: a
-calibration that matches the data's geometry and units, and the per-frame CNR
-floor.
+calibration that matches the data's geometry and units, and the per-frame
+cutoff.
 """
 from .simulate import (AnomalousExperiment, Experiment, MultiExpExperiment,
                        cnr_per_frame, noisy_series)

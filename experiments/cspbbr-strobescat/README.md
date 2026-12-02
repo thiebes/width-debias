@@ -23,7 +23,7 @@ raster-scanned APD (photon-counting) measurement could be shot-limited instead.
   noise bias.
 - **Experimental calibration path.** `apply_correction.py` uses the joint
   `(CNR, sigma^2)` calibration, which `src/width_debias/calibration.py` marks
-  as experimental; it applies no per-frame CNR floor and propagates no
+  as experimental; it applies no per-frame cutoff and propagates no
   calibration SE.
 
 ## All fluences at once (recommended)

@@ -123,7 +123,7 @@ MEASUREMENTS = {
 
 UM_PER_PX = 0.060      # pixel size at the sample (um), every scan.
 #                        Not X(um), not sigma(um)/sigma(px).
-FLOOR = 1.3            # per-frame CNR floor: below it var_bias ~ A/CNR^2
+FLOOR = 1.3            # per-frame cutoff: below it var_bias ~ A/CNR^2
 #                        over-subtracts (corrected variance can go negative).
 FIT_HALF_SIGMA = 4.0   # fit window half-width in units of sigma0. A few sigma of
 #                        baseline keeps the Gaussian fit stable; a much wider
@@ -248,7 +248,7 @@ def per_frame_cnr(profiles: np.ndarray):
 def decide_noise_law(gain: np.ndarray, read: np.ndarray, amp: np.ndarray) -> str:
     """Classify the noise law from fft-cnr's ``var = gain*signal + read^2`` fit.
 
-    stroboSCAT differential frames are read/floor dominated (white): the fitted
+    stroboSCAT differential frames are read-noise dominated (white): the fitted
     ``gain`` sits at the noise level (it flips sign frame to frame) and the shot
     variance at the peak (``gain*amp``) stays below the read variance
     (``read^2``). Call it ``shot`` only when the gain is robustly positive
@@ -432,12 +432,12 @@ def process(name: str):
     se_corr = se_naive.copy()                        # var_bias MC error deferred
     keep = cnr >= FLOOR
 
-    # MSD = sigma^2(t) - sigma^2(t0); D = slope/2. Naive is well-defined over all
-    # frames; the *corrected* fit is only valid above the floor (below it
-    # var_bias ~ A/CNR^2 over-subtracts). On top of the floor, the late tail is
-    # truncated where the corrected MSD sustainedly departs the trend (a
-    # degraded noisy tail, not an isolated early blip); the headline fit is over
-    # the retained frames.
+    # MSD = sigma^2(t) - sigma^2(t0); D = slope/2. Naive is well-defined over
+    # all frames; the *corrected* fit is only valid above the cutoff (below it
+    # var_bias ~ A/CNR^2 over-subtracts). In addition to the cutoff, the late
+    # tail is truncated where the corrected MSD sustainedly departs the trend
+    # (a degraded noisy tail, not an isolated early blip); the headline fit is
+    # over the retained frames.
     #
     # De-parity: each measurement is a merge of interleaved delay sweeps, each
     # with its own sigma^2(0). A single global baseline injects a spurious slope
@@ -461,8 +461,8 @@ def process(name: str):
     w_ols_r = retained.astype(float)
     d_n_ols = fit_D(t, msd_naive, w_ols)          # naive, all frames
     d_n_iv = fit_D(t, msd_naive, w_iv)
-    d_n_iv_k = fit_D(t, msd_naive, w_iv_k)        # naive, kept (CNR floor only)
-    d_c_iv_k = fit_D(t, msd_corr, w_iv_k)         # corrected, kept (CNR floor only)
+    d_n_iv_k = fit_D(t, msd_naive, w_iv_k)        # naive, kept (CNR cutoff only)
+    d_c_iv_k = fit_D(t, msd_corr, w_iv_k)         # corrected, kept (CNR cutoff only)
     d_n_ols_r = fit_D(t, msd_naive, w_ols_r)      # naive, retained (headline)
     d_n_iv_r = fit_D(t, msd_naive, w_iv_r)
     d_c_ols_r = fit_D(t, msd_corr, w_ols_r)       # corrected, retained (headline)
@@ -477,8 +477,8 @@ def process(name: str):
               cut_time, "corrected")
     _montage(os.path.join(outdir, "montage.png"), t, profiles, center,
              var_naive, var_corr, cnr, keep, retained)
-    # per-frame overlays for the noisiest frames: the below-floor (flagged)
-    # frames if any, else the three lowest-CNR frames (to exhibit the format)
+    # per-frame overlays for the noisiest frames: the flagged frames below the
+    # cutoff if any, else the three lowest-CNR frames (to exhibit the format)
     flagged = np.where(~keep)[0]
     examples = flagged if flagged.size else np.argsort(cnr)[:3]
     for i in examples:
@@ -493,11 +493,11 @@ def process(name: str):
         "name": name, "label": label, "noise_law": noise_law, "n_frames": n,
         "n_kept": n_kept, "n_retained": n_ret, "cut_time": cut_time,
         "cnr_lo": float(np.nanmin(cnr)), "cnr_hi": float(np.nanmax(cnr)),
-        # headline: naive vs corrected on the retained frames (CNR floor + the
+        # headline: naive vs corrected on the retained frames (CNR cutoff + the
         # truncation at the first wildly-off-trend frame)
         "D_naive_ols_r": d_n_ols_r.D, "D_naive_iv_r": d_n_iv_r.D,
         "D_corr_ols_r": d_c_ols_r.D, "D_corr_iv_r": d_c_iv_r.D,
-        # reference: kept (CNR floor only, no outlier cut) and all-frames
+        # reference: kept (CNR cutoff only, no outlier cut) and all-frames
         "D_naive_iv_k": d_n_iv_k.D, "D_corr_iv_k": d_c_iv_k.D,
         "D_naive_iv": d_n_iv.D, "sigma0_px": sigma0_px,
     }
@@ -557,11 +557,12 @@ def _plot_msd(path, t, msd, se, keep, retained, d_head, d_ref, ref_label,
 
     Three classes of point are drawn distinctly: retained (filled, used for the
     headline fit), kept-but-cut (open squares -- past the first-outlier
-    truncation), and below-floor (gray, capped off-scale). A dashed vertical
-    line marks the truncation time. The y-axis is scaled to the retained data so
-    the diffusion signal stays readable. ``d_ref`` is a faint reference fit
-    (all-frames for the naive panel; CNR-kept-without-the-outlier-cut for the
-    corrected panel) so the effect of the truncation is visible."""
+    truncation), and below the cutoff (gray, capped off-scale). A dashed
+    vertical line marks the truncation time. The y-axis is scaled to the
+    retained data so the diffusion signal stays readable. ``d_ref`` is a faint
+    reference fit (all-frames for the naive panel;
+    CNR-kept-without-the-outlier-cut for the corrected panel) so the effect of
+    the truncation is visible."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -569,7 +570,7 @@ def _plot_msd(path, t, msd, se, keep, retained, d_head, d_ref, ref_label,
     fig, ax = _new_ax(9, 7, fs)
     r = retained
     cut = keep & ~retained               # kept but removed by outlier truncation
-    below = ~keep                        # below the CNR floor
+    below = ~keep                        # below the CNR cutoff
     base = r if r.any() else keep
     # y-range from the retained point *values* (not their error bars, so a single
     # large error bar does not flatten the trend); bars may clip at the edge
@@ -625,7 +626,7 @@ def _montage(path, t, profiles, center, var_naive, var_corr, cnr, keep, retained
             continue
         _overlay(ax, profiles[i], center, var_naive[i], var_corr[i], halfwin, fs)
         ax.tick_params(labelsize=fs - 1, direction="in")
-        # tag: "*" below CNR floor, "x" cut after the first outlier
+        # tag: "*" below CNR cutoff, "x" cut after the first outlier
         tag = "" if retained[i] else (" x" if keep[i] else " *")
         ax.set_title(f"t={t[i]:+.2f} ns  CNR={cnr[i]:.1f}{tag}", fontsize=fs)
     fig.patch.set_facecolor("w")

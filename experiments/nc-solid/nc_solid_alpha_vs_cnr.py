@@ -71,7 +71,7 @@ TAU_SWEEP = (6.0, 14.0, 18.0)   # C16 / C12 / C8 thin-film lifetimes (ns)
 
 # Noise laws for the noise-law comparison (small map). White is the constant-
 # floor worst case; pure shot (read=0) has clean wings where the width fit takes
-# its leverage, so the noise bias nearly vanishes; a read floor of a few
+# its leverage, so the noise bias nearly vanishes; read noise of a few
 # counts restores it. The label is what appears in the legend / cache key; the
 # colour keys the figure. See experiments/noise-law/ (the bias-governing CNR
 # is the peak-local member, which ShotNoise.cnr_frame returns as
@@ -221,7 +221,7 @@ def main():
             tasks.append((("tau", tau, cnr0), c.x, c.t, c.profiles, cnr0,
                           N_SEEDS, white, 0))
     # Noise-law comparison on the 'small' map (tau = 7 ns): white vs shot with a
-    # read-floor sweep. The white law reuses the main small-map white result
+    # read-noise sweep. The white law reuses the main small-map white result
     # (skip it here) so the two figures agree exactly; each shot law gets its
     # own seed offset so realisations are independent across laws.
     small = next(c for c in cases if c.name == "small")
@@ -315,8 +315,8 @@ def main():
 
     # --- noise-law comparison on the 'small' map ----------------------------
     # The white-noise bias above is the constant-floor worst case. Pure shot
-    # noise has clean wings, so the noise bias should nearly vanish; a read
-    # floor of a few counts restores it (see experiments/noise-law/).
+    # noise has clean wings, so the noise bias should nearly vanish; read
+    # noise of a few counts restores it (see experiments/noise-law/).
     def noise_row(label, cnr0):
         """Row for a noise law; white reuses the main small-map white result."""
         if label == "white":
@@ -390,7 +390,7 @@ def main():
     # --- Figure 2: noise law governs the bias (small map) -------------------
     # Same axes as figure 1, but the lines are noise laws on one map: the white
     # constant-floor worst case pins to the ceiling, pure shot tracks the truth
-    # (clean wings), and a read floor walks it back up toward white.
+    # (clean wings), and read noise walks it back up toward white.
     fig2, ax2 = plt.subplots(layout="constrained",
                              figsize=(9.5 * inch, 8 * inch))
     ax2.axhline(2.0, color=GREY_REF, lw=1.0, ls=":")

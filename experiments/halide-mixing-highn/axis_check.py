@@ -30,7 +30,7 @@ noise-free fit carry that factor.
 
 A last line per fraction splits the shape gap over the usable band at CNR0 15
 (the frames ``render_perframe_figure.py`` uses for ``prof_x``: same stride,
-floor, fit, cap and power-law fit; both axes use the x projection's band, so
+cutoff, fit, cap and power-law fit; both axes use the x projection's band, so
 the two differ only by the profile). It gives, per axis, the D of the bounded
 Gaussian fit of the noise-free profile over D_ref, which is the shape gap, and
 the D of the binned moments M(t) over the same frames over D_ref, which carries

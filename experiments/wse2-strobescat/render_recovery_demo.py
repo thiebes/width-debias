@@ -13,9 +13,9 @@ Two figures, written into ``diagnostics/_frame_ladder/``:
   frames: the naive fitted-width distribution is right-skewed and biased high in
   the *mean* (1.7x true); subtracting the calibrated mean bias recenters the mean
   on truth. It also shows the limitation -- at CNR 1.5 a large fraction of
-  individual frames over-subtract below zero, which is why the per-frame floor
+  individual frames over-subtract below zero, which is why the per-frame cutoff
   exists. The correction debiases the mean (and hence D, a mean-trend slope), not
-  every individual near-floor frame.
+  every individual frame near the cutoff.
 
 The single-frame panel is a *representative* frame (naive near the ensemble
 mean), not a cherry-picked tail; read it together with the distribution panel,
