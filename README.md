@@ -139,8 +139,10 @@ calibration's geometry but does not check it against the data.
   `CalibrationRangeWarning`.
 - **A stalled fit warns.** A width fit that stops within one step of its
   start issues a `FitStalledWarning` and returns that width with `ok` True.
-  It usually means the frame has no peak above its noise; treat such a frame
-  as unusable.
+  None of the profiles tried stalls, pure noise included, so a stall means the
+  solver did not move and the frame's width should not be used. To find the
+  frame, fit inside `warnings.catch_warnings(record=True)` or turn the warning
+  into an error; neither reaches the worker processes of `run_ensemble`.
 - **The estimated CNR holds over a narrower range.** With the CNR estimated
   from each frame by `fft-cnr` instead of known, the estimate is biased near
   the floor (it does not scatter evenly about the exact value) and its error is

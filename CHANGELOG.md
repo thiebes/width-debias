@@ -12,15 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FitStalledWarning`: a width fit warns when the solver stops within one step
   of its start, after one or two evaluations. The fit still returns that width,
   with `ok` True. The warning catches only such gross stalls; a fit that stops
-  early after several steps near the answer does not trigger it. No ordinary
-  fit stalls in the tests, from per-frame CNR 0.3 up, including fits that end
-  at the lower bound.
+  early after several steps near the answer does not trigger it. None of the
+  profiles tried stalls: noisy profiles from per-frame CNR 0.1 up, including
+  fits that end at the lower bound, pure noise, spikes, steps, and constant,
+  negative or edge peaks. A stall therefore means the solver did not move.
 
 ### Changed
 
 - At the package's own simulation scales, the width-fit fix under Fixed (#35)
-  changes results only where single fits at low per-frame CNR stop at a
-  different point. With 1000 fits per cell on four shapes, the mean fitted
+  changes results materially only where single fits at low per-frame CNR stop
+  at a different point; every other converged fit moves within the solver's
+  tolerance. With 1000 fits per cell on four shapes, the mean fitted
   variance agrees with 0.5.0 within Monte Carlo noise from per-frame CNR 0.25
   to 1.5: the largest difference is 0.10 sigma_0^2, at CNR 0.25, where the SD
   is 20 sigma_0^2, and from CNR 1 up it is 0.004 sigma_0^2. The recommended
@@ -32,18 +34,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   relative. The exceptions are two p = 4 values of D, which apply a 20-run
   lookup without a CNR floor; single fits changed that lookup's cells below
   per-frame CNR 1, and the two values move by 0.23 and 0.36 relative. The
-  committed table cell at per-frame CNR 0.52 reproduces: the bounded fit's
-  mean is 2.6406 against 2.6418 sigma_0^2, and the unbounded fit's 1.7576
-  against 1.7612. The synthetic beds' committed tables therefore stand within
-  Monte Carlo noise.
+  cell of `experiments/estimator-comparison/unbounded_fit_comparison.txt` at
+  per-frame CNR 0.52 reproduces: the bounded fit's mean is 2.6406 against
+  2.6418 sigma_0^2, and the unbounded fit's 1.7576 against 1.7612. From
+  per-frame CNR 1 up, the synthetic beds' committed tables therefore stand
+  within Monte Carlo noise; rows below CNR 1 change by about their own
+  standard error, because single fits there land at different points.
 - The WSe2 and alloy stroboSCAT results in `experiments/wse2-strobescat` change:
   their profiles' largest absolute values are 7e-5 to 8e-3, and the naive
   widths move by a median of 0.0009 to 0.031 relative per measurement. The
   README's corrected over naive D ratios, the alloy panel and the repository
   map's row were made with the former fit and are regenerated under #40. The
   fitted frames of the high-N halide bed peak at 0.002 or more, and their
-  noise-free widths move by at most 0.00015 relative; the legacy halide,
-  quantum-dot and CsPbBr3 profiles also lie above the affected range.
+  noise-free widths move by at most 0.00015 relative. The Mn trapping bed's
+  fitted frames peak at 0.0023 or more, and their noise-free widths move by
+  at most 0.0008 relative; the Saha bed's profiles stay in physical units,
+  with peaks of 0.13 or more. The legacy halide, quantum-dot and CsPbBr3
+  profiles also lie above the affected range, and so do the nanocrystal-solid
+  profiles, which peak at 0.0017 or more and whose noise-free widths move by
+  at most 6.2e-6 relative.
 
 ### Fixed
 
@@ -63,7 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Fitted widths now match the nominal width within 1.1e-9 relative at peaks
   from 1e-6 to 1e3 and spot widths from 1e-9 to 1e6 length units, with the
-  same result in every unit.
+  same result in every unit and on axes that start at zero or far from it. A
+  length axis that runs downward is not fitted: the fit falls back with `ok`
+  False, as it did before.
 
 ### Documentation
 

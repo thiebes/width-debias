@@ -62,14 +62,19 @@ class FitStalledWarning(UserWarning):
 
     The solver took its start, or a single step from it, as converged. The fit
     still returns the width where the solver stopped, with ``ok`` True, but that
-    width is unlikely to be the least-squares width. Fits of scaled profiles
-    (:func:`_curve_fit_scaled`) do not stall in ordinary use, not even at
-    per-frame CNR 0.3 where some end at the lower bound, so a stall points at
-    the profile: check that it has a peak above its noise, and treat the frame
-    as unusable if it has none. The warning catches only such gross stalls. A
-    fit that stops early after several steps near the answer does not trigger
-    it: fitted unscaled, a noise-free Gaussian of variance 1 at peak 1e-4 stops
-    after six evaluations at 1.0043, and at peak 3e-5 after two at 5.5.
+    width is unlikely to be the least-squares width. None of the profiles
+    tried stalls once scaled (:func:`_curve_fit_scaled`): noisy profiles from
+    per-frame CNR 0.1 up, pure noise, spikes, steps, and constant, negative or
+    edge peaks. A stall therefore means the solver did not move, and its width
+    should not be used. To find the frame, fit inside
+    ``warnings.catch_warnings(record=True)``, or turn the warning into an error
+    with ``warnings.simplefilter("error", FitStalledWarning)``; neither reaches
+    the worker processes of :func:`~width_debias.montecarlo.run_ensemble`.
+
+    The warning catches only such gross stalls. Fitted unscaled, a noise-free
+    Gaussian of variance 1 at peak 3e-5 stops after two evaluations at 5.5,
+    which would warn; at peak 1e-4 it stops after six at 1.0043, which would
+    not.
     """
 
 
@@ -110,8 +115,13 @@ def _curve_fit_scaled(f, x: np.ndarray, y: np.ndarray, *, p0: list[float],
     :class:`FitStalledWarning`. Errors from ``curve_fit`` propagate to the
     caller, which falls back to its start.
     """
+    if len(roles) != len(p0):
+        # A ValueError here would be taken by the callers for a failed fit.
+        raise TypeError(f"{len(roles)} roles for {len(p0)} parameters")
     peak = float(np.max(np.abs(y))) or 1.0
-    span = float(x[-1] - x[0]) or 1.0
+    # The span's size only: a descending axis keeps the bounds' order, so its
+    # fits fall back as they do unscaled.
+    span = abs(float(x[-1] - x[0])) or 1.0
     mid = 0.5 * float(x[0] + x[-1])
     unit = np.array([_PARAMETER_UNITS[role](peak, span) for role in roles])
     offset = np.array([mid if role == "position" else 0.0 for role in roles])
