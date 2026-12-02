@@ -10,13 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `series_cnr(profiles, x, times, model, *, variances=None, centres=None,
-  fit_constant=None, noise="floor", noise_level=None, ...)`, with its result
+  fit_constant=None, centre_model="median", noise="noise_rms", noise_level=None,
+  ...)`, with its result
   `SeriesCNR`: a per-frame CNR for a delay series whose error is uncorrelated
   with the width error to first order under white noise. Each frame's
   amplitude is fitted on the profile model at unit peak, with the template's
-  variance and centre taken from the other frames by Theil-Sen lines, and
-  divided by one noise level pooled over the series. `SeriesCNR` holds the
-  series CNR, the amplitudes, the template variances and centres, the pooled
+  variance taken from the other frames by a Theil-Sen line and its centre the
+  median of the other frames' fitted centres (`centre_model="line"` takes a
+  Theil-Sen line instead, for a spot that drifts), and divided by one noise
+  level pooled over the series: by default the median of fft-cnr's
+  `noise_rms`, the level the external study used under white noise.
+  `SeriesCNR` holds the series CNR, the amplitudes, the template variances
+  and centres, how many frames entered each centre, the pooled
   and per-frame noise levels, the single-frame CNR from the same `fft-cnr`
   call, `fft-cnr`'s `status` for each frame, the variances used and
   `fit_constant`. It replaces the single-frame CNR (`per_frame_cnr`) in the
@@ -25,11 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   external simulation study; above it, calibrated weights at the single-frame
   CNR are enough. The definition and its validation come from an external
   simulation study; on a fixture regenerated from that study's cells the
-  template variances, centres and series CNRs equal its reference values.
+  template variances, centres (with `centre_model="line"`, its form) and
+  series CNRs equal its reference values.
   Needs fft-cnr 0.4.3 or later for the noise level and centres, because
   0.4.3 fits the generalized-Gaussian profile scaled to unit range, so the
   fitted centres the series CNR smooths do not depend on the profile's
-  units. The default floor-referenced noise level is
+  units. The floor-referenced noise level (`noise="floor"`, for
+  signal-dependent noise) is
   the square root of the noise model's stored baseline variance, 0 for a
   frame where that variance is not positive; when half the frames or more
   have level 0, so that the pooled level is 0 or biased low, `series_cnr`

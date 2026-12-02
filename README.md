@@ -272,8 +272,19 @@ fit = fit_D(times, msd, w)
 D = fit.D * sigma0_px**2                         # back to px^2 per unit time
 ```
 
+The defaults of `series_cnr` are the method as the external study tested it
+under white noise: the pooled noise level is the median over the frames of
+fft-cnr's `noise_rms`, and each frame's template centre is the median of the
+other frames' fitted centres, one centre for a spot that does not move. Under
+signal-dependent (shot) noise pass `noise="floor"`, the level at the
+profile's baseline from fft-cnr's noise model. For a spot that drifts over
+the acquisition pass `centre_model="line"`, which follows a linear drift but
+lets a poorly fitted late frame tilt the template centres; a template left
+0.2 sigma off a Gaussian spot lowers its amplitude by about 0.01 of its
+value.
+
 Under shot noise the boundary of about 8 between the two methods was not
-established. With the default `noise="floor"`, the constant in both fits, the template
+established. With `noise="floor"`, the constant in both fits, the template
 centre taken from the other frames, and the peak falling as the profile
 spreads (Gaussian and p = 1.5 profiles), the series CNR with the subtraction
 stayed close to the result with the nominal floor-referenced CNR at every read

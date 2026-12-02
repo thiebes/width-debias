@@ -61,10 +61,15 @@ def _cells(ref):
 # equality with the external reference implementation
 # --------------------------------------------------------------------------
 def test_series_cnr_matches_the_reference_fixture(reference):
-    """Template variance, centre and series CNR equal the reference values, every shape and cell."""
+    """Template variance, centre and series CNR equal the reference values, every shape and cell.
+
+    The reference implementation takes the template centre from a line through
+    the other frames' centres, so the comparison uses ``centre_model="line"``.
+    """
     ref = reference
     for model, cell in _cells(ref):
-        common = dict(centres=ref["centres"][cell], noise_level=float(ref["noise"][cell]))
+        common = dict(centres=ref["centres"][cell], noise_level=float(ref["noise"][cell]),
+                      centre_model="line")
         plain = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
                            variances=ref["variance"][cell], **common)
         np.testing.assert_allclose(plain.template_variance, ref["tpl_variance"][cell], rtol=1e-12)
@@ -79,7 +84,7 @@ def test_series_cnr_with_a_constant_matches_the_reference_fixture(reference):
     ref = reference
     for model, cell in _cells(ref):
         common = dict(centres=ref["centres"][cell], noise_level=float(ref["noise"][cell]),
-                      fit_constant=True)
+                      fit_constant=True, centre_model="line")
         both = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
                           variances=ref["variance_offset"][cell], **common)
         np.testing.assert_allclose(both.template_variance, ref["tpl_variance_offset"][cell],
@@ -207,16 +212,46 @@ def test_template_variance_ranks_neighbours_by_delay_and_skips_unusable_frames()
     assert np.isnan(out[0]) and np.isfinite(out[1])            # frame 0 sees two finite others
 
 
-def test_template_centre_falls_back_to_the_median_of_one_or_two_centres():
+@pytest.mark.parametrize("centre_model", ["median", "line"])
+def test_template_centre_falls_back_to_the_median_of_one_or_two_centres(centre_model):
     delays = np.arange(5.0)
     centres = np.array([0.1, np.nan, np.nan, 0.3, np.nan])
-    out = _template_centres(delays, centres, window=(-1.0, 1.0))
+    out, count = _template_centres(delays, centres, model=centre_model, window=(-1.0, 1.0))
     assert out[0] == pytest.approx(0.3) and out[3] == pytest.approx(0.1)
     assert out[1] == pytest.approx(0.2)                        # median of two
-    none = _template_centres(delays, np.array([0.1, np.nan, np.nan, np.nan, np.nan]))
-    assert np.isnan(none[0]) and none[1] == pytest.approx(0.1)
-    far = _template_centres(delays, np.array([5.0, 5.0, 5.0, 5.0, 5.0]), window=(-1.0, 1.0))
+    np.testing.assert_array_equal(count, [1, 2, 2, 1, 2])
+    none, count = _template_centres(delays, np.array([0.1, np.nan, np.nan, np.nan, np.nan]),
+                                    model=centre_model)
+    assert np.isnan(none[0]) and none[1] == pytest.approx(0.1) and count[0] == 0
+    far, _ = _template_centres(delays, np.array([5.0, 5.0, 5.0, 5.0, 5.0]),
+                               model=centre_model, window=(-1.0, 1.0))
     np.testing.assert_allclose(far, 1.0)                      # clipped to the window
+
+
+def test_median_template_centre_ignores_one_wayward_late_centre_and_the_line_follows_drift():
+    """The median holds a fixed spot against one bad late centre; the line tracks a drift."""
+    delays = np.arange(8.0)
+    fixed = np.array([0.0, 0.01, -0.01, 0.0, 0.01, -0.01, 0.0, 1.5])   # last frame wayward
+    median, count = _template_centres(delays, fixed, model="median")
+    np.testing.assert_array_equal(count, np.full(8, 7))
+    assert np.all(np.abs(median[:-1]) <= 0.01)
+    drift = 0.05 * delays
+    line, _ = _template_centres(delays, drift, model="line")
+    np.testing.assert_allclose(line, drift, atol=1e-12)
+    median, _ = _template_centres(delays, drift, model="median")
+    assert median[0] == pytest.approx(0.2) and median[-1] == pytest.approx(0.15)
+
+
+def test_series_cnr_defaults_to_the_median_centre_and_noise_rms():
+    """The defaults are the method's: the median centre and the pooled noise_rms."""
+    import inspect
+    params = inspect.signature(series_cnr).parameters
+    assert params["centre_model"].default == "median"
+    assert params["noise"].default == "noise_rms"
+    clean, x, t, v = _toy_series()
+    with pytest.raises(ValueError, match="centre_model must be one of"):
+        series_cnr(clean, x, t, GaussianModel(), variances=v, centres=np.zeros(t.size),
+                   noise_level=0.1, centre_model="mean")
 
 
 def test_series_cnr_recovers_the_nominal_cnr_on_noise_free_profiles():

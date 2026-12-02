@@ -115,7 +115,8 @@ _INSTALL_HINT = "install it with `pip install width-debias[cnr]`."
 # not depend on the profile's units.
 SERIES_FFT_CNR_MIN = (0, 4, 3)
 _SERIES_MIN = ".".join(map(str, SERIES_FFT_CNR_MIN))
-_NOISE_LEVELS = ("floor", "noise_rms")
+_NOISE_LEVELS = ("noise_rms", "floor")
+_CENTRE_MODELS = ("median", "line")
 # fft-cnr options series_cnr sets itself (see series_cnr, fft_cnr_kwargs). A
 # template would switch fft-cnr to its matched filter, which fits no centre.
 _RESERVED_FFT_CNR_OPTIONS = ("fit_model", "estimate_noise_model", "roi", "template")
@@ -191,6 +192,8 @@ class SeriesCNR:
     template_variance, template_centre : (n_frames,) the template's variance
         (units of x squared) and centre (units of x), each from the other
         frames only.
+    centre_frames : (n_frames,) how many other frames' centres entered each
+        template centre (0 where it is NaN).
     noise_level : the pooled noise level of the series, in the profile's
         units: the median over the frames of ``frame_noise``, or the value the
         caller passed.
@@ -214,6 +217,7 @@ class SeriesCNR:
     amplitude: np.ndarray
     template_variance: np.ndarray
     template_centre: np.ndarray
+    centre_frames: np.ndarray
     noise_level: float
     frame_noise: np.ndarray
     single_frame_cnr: np.ndarray
@@ -226,7 +230,8 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
                variances: np.ndarray | None = None,
                centres: np.ndarray | None = None,
                fit_constant: bool | None = None,
-               noise: str = "floor",
+               centre_model: str = "median",
+               noise: str = "noise_rms",
                noise_level: float | None = None,
                n_neighbours: int = 6,
                clip: tuple[float, float] = (0.5, 2.0),
@@ -244,19 +249,20 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
          variance (ties to the earlier frame), evaluated at frame i's time and
          clipped to ``clip`` times the median of those variances; NaN when
          fewer than ``min_neighbours`` such frames exist;
-       - centre: a Theil-Sen line through the other frames' finite centres
-         against time, evaluated at frame i's time, when there are at least
-         three; their median when there are one or two; NaN when there are
-         none. Clipped to the window.
+       - centre: the median of the other frames' finite centres (every frame
+         whose centre fit succeeded, with no CNR threshold); NaN when there
+         are none. Clipped to the window. ``centre_model="line"`` instead
+         allows the spot to drift (see ``centre_model``).
        Frame i's own fit enters neither.
     2. Amplitude. The least-squares amplitude of the frame on that template,
        ``sum(G y) / sum(G G)``; with ``fit_constant``, the least-squares ``a`` of
        ``y = a G + c`` with a free constant ``c`` (both mean-subtracted). No
        taper and no other mean subtraction.
     3. Noise level. One level for the series: the median over the frames of
-       the per-frame noise level from ``fft-cnr`` (``noise``), or the value
-       passed as ``noise_level``. When half the frames or more have level 0
-       the median is 0 or biased low, and the function raises (see ``noise``).
+       the per-frame noise level from ``fft-cnr`` (``noise``, by default its
+       ``noise_rms``), or the value passed as ``noise_level``. With
+       ``noise="floor"``, when half the frames or more have level 0 the median
+       is 0 or biased low, and the function raises (see ``noise``).
     4. Series CNR = amplitude / noise level (dimensionless). Use it in place of
        the single-frame CNR wherever the correction takes a per-frame CNR: the
        subtracted bias, the weight, and the per-frame cutoff (``msd_and_weights(...,
@@ -310,8 +316,23 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         the function fits the variances itself it must match the model. With
         caller-supplied ``variances`` it must match the width fit that made
         them, which this function cannot check.
+    centre_model : how the other frames' centres set the template centre.
+        ``"median"`` (the default) takes their median: one centre for a spot
+        that does not move. One poorly fitted low-CNR frame barely moves a
+        median. ``"line"`` takes a Theil-Sen line through them against time,
+        evaluated at the frame's time, when there are at least three (their
+        median when there are one or two): use it for data with known drift.
+        A template misplaced by d from the spot lowers a Gaussian's fitted
+        amplitude by about d^2 / (4 sigma^2), so a drift of 0.2 sigma left in
+        the median lowers it by about 0.01 of its value. The line pays for the
+        drift with a slope fitted through every other frame's centre, so a
+        wayward centre of a late, low-CNR frame tilts it; in an external
+        simulation study with a fixed spot the line read higher than the
+        nominal centre at low initial CNR.
     noise : which per-frame ``fft-cnr`` noise level is pooled.
-        ``"floor"`` (the default) is the noise at the profile's baseline from
+        ``"noise_rms"`` (the default) is ``fft-cnr``'s spatially averaged
+        noise, the level of the method under white noise in an external
+        simulation study. ``"floor"`` is the noise at the profile's baseline from
         ``fft-cnr``'s noise model: ``sqrt(baseline_variance)`` as the noise
         model stores it (the photon-transfer variance at the mean of the outer
         ``n_pixels // 4`` samples at each end). A frame whose baseline
@@ -325,14 +346,11 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         low, which would make every series CNR infinite or too high, so
         ``series_cnr`` raises instead: pass ``noise="noise_rms"`` or a known ``noise_level``. A
         frame whose noise model declines (fit skipped, a dim frame) uses its
-        own ``noise_rms``. ``peak_snr`` is not used. The floor level was the
-        primary noise level of an external simulation study on every noise
-        law; under white noise it agreed closely with the pooled
-        ``noise_rms``. It runs ``fft-cnr``'s noise-model significance test,
-        which adds many spectral decompositions per frame.
-        ``"noise_rms"`` is ``fft-cnr``'s spatially
-        averaged noise, cheaper, and validated under white noise; under shot
-        noise at low read noise it moved D further from the nominal value.
+        own ``noise_rms``. ``peak_snr`` is not used. Under signal-dependent
+        (shot) noise the same study provisionally preferred the floor level:
+        at low read noise ``noise_rms`` moved D further from the nominal
+        value. It runs ``fft-cnr``'s noise-model significance test, which adds
+        many spectral decompositions per frame.
     noise_level : a known noise level of the series in the profile's units.
         When given, ``noise`` is ignored and ``fft-cnr`` is called only if
         ``centres`` is ``None``, without its noise model; ``frame_noise`` is
@@ -389,6 +407,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     fit_constant = _resolve_fit_constant(model, fit_constant, fitting=variances is None)
     if noise not in _NOISE_LEVELS:
         raise ValueError(f"noise must be one of {_NOISE_LEVELS}, got {noise!r}")
+    if centre_model not in _CENTRE_MODELS:
+        raise ValueError(f"centre_model must be one of {_CENTRE_MODELS}, "
+                         f"got {centre_model!r}")
     if not 2 <= min_neighbours <= n_neighbours:
         raise ValueError("need 2 <= min_neighbours <= n_neighbours, got "
                          f"{min_neighbours} and {n_neighbours}")
@@ -448,11 +469,13 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
 
     tpl_variance = _template_variances(times, variances, n_neighbours=n_neighbours,
                                        clip=(lo, hi), min_neighbours=min_neighbours)
-    tpl_centre = _template_centres(times, centres, window=(float(x[0]), float(x[-1])))
+    tpl_centre, centre_frames = _template_centres(times, centres, model=centre_model,
+                                                  window=(float(x[0]), float(x[-1])))
     templates = _unit_peak_templates(base_model, x, tpl_variance, tpl_centre)
     amplitude = _template_amplitude(profiles, templates, fit_constant=fit_constant)
     return SeriesCNR(cnr=_over_noise(amplitude, pooled), amplitude=amplitude,
                      template_variance=tpl_variance, template_centre=tpl_centre,
+                     centre_frames=centre_frames,
                      noise_level=pooled, frame_noise=frame_noise,
                      single_frame_cnr=single, status=status,
                      variance=variances, fit_constant=fit_constant)
@@ -513,31 +536,35 @@ def _template_variances(times: np.ndarray, variances: np.ndarray, *,
     return out
 
 
-def _template_centres(times: np.ndarray, centres: np.ndarray, *,
-                      window: tuple[float, float] = (-np.inf, np.inf)) -> np.ndarray:
-    """Each frame's template centre from the other frames' centres only.
+def _template_centres(times: np.ndarray, centres: np.ndarray, *, model: str = "median",
+                      window: tuple[float, float] = (-np.inf, np.inf)
+                      ) -> tuple[np.ndarray, np.ndarray]:
+    """Each frame's template centre from the other frames' centres only, and their count.
 
-    A Theil-Sen line through the other frames' finite centres against time,
-    evaluated at the frame's time, when there are at least three; their
-    median when there are one or two; NaN when there are none. Clipped to
-    ``window``.
+    ``model="median"``: the median of the other frames' finite centres.
+    ``model="line"``: a Theil-Sen line through them against time, evaluated at
+    the frame's time, when there are at least three (their median when there
+    are one or two, or when their times are all equal). NaN when there are
+    none. Clipped to ``window``.
     """
     times = np.asarray(times, float)
     centres = np.asarray(centres, float)
     out = np.full(times.size, np.nan)
+    count = np.zeros(times.size, dtype=int)
     for i in range(times.size):
         use = np.isfinite(centres)
         use[i] = False
         idx = np.flatnonzero(use)
-        if idx.size >= 3:
+        count[i] = idx.size
+        if not idx.size:
+            continue
+        value = float(np.median(centres[idx]))
+        if model == "line" and idx.size >= 3:
             slope, icpt = _theil_sen(times[idx], centres[idx])
-            value = icpt + slope * times[i]
-            if np.isnan(value):            # all times equal: no line
-                value = float(np.median(centres[idx]))
-            out[i] = np.clip(value, window[0], window[1])
-        elif idx.size:
-            out[i] = np.clip(np.median(centres[idx]), window[0], window[1])
-    return out
+            if not np.isnan(slope):            # all times equal: keep the median
+                value = icpt + slope * times[i]
+        out[i] = np.clip(value, window[0], window[1])
+    return out, count
 
 
 def _template_amplitude(profiles: np.ndarray, templates: np.ndarray, *,
