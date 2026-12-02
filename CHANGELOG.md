@@ -49,8 +49,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which cuts off the peak on narrow windows. Fits made with the base fits'
   bound form differ slightly from these even where neither bound binds,
   because scipy's 'trf' solver scales each parameter by its distance to its
-  bounds; the test fixture's fits with a constant use the range bound, and
-  the package reproduces them on every frame.
+  bounds. Like the base fits it works on the profile and its parameters
+  scaled to order one, with the constant scaled like the amplitude. The test
+  fixture's fits with a constant use the range bound and were made unscaled;
+  from nominal CNR 2 up the package reproduces them within 5e-5 of the
+  variance.
 - `scripts/release_identity_check.py`, which byte-compares the outputs of the
   paths an external simulation study used, of the Fisher-information
   functions, and of the calibration-to-D pipeline under each noise law between

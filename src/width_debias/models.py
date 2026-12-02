@@ -418,7 +418,10 @@ class ConstantBaselineModel:
 
     The fit is the base model's fit with its starting values, fallback and
     width and centre bounds, plus the constant, fitted to the profile minus its
-    median with the constant started at 0. The amplitude's upper bound differs:
+    median with the constant started at 0. Like the base fits, it works on the
+    profile and its parameters scaled to order one; the constant is in the
+    profile's units, so it is scaled like the amplitude, and the fit gives the
+    same width whatever the units of the data. The amplitude's upper bound differs:
     it is twice the profile's range (max - min), not the base fits' twice
     max|y|, so that it does not move with the baseline and does not cut off the
     peak on a narrow window (see ``_constant_fit_amplitude_bound``). The bound
@@ -558,6 +561,12 @@ def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     return 2.0 * (float(np.ptp(y)) or 1.0)
 
 
+# The constant is in the profile's units, so it scales with the amplitude:
+# _curve_fit_scaled divides it by the profile's peak like the amplitude.
+_GAUSSIAN_CONSTANT_ROLES = ("position", "length^2", "amplitude", "amplitude")
+_SHAPE_CONSTANT_ROLES = ("amplitude", "position", "length", "amplitude")
+
+
 def _fit_gaussian_constant(x: np.ndarray, r: np.ndarray, max_var: float | None,
                            amp_hi: float) -> tuple[FrameFit, float]:
     """:func:`~width_debias.fit.fit_variance` plus a constant, on a median-subtracted profile."""
@@ -576,10 +585,10 @@ def _fit_gaussian_constant(x: np.ndarray, r: np.ndarray, max_var: float | None,
         return amp * np.exp(-0.5 * (xx - mu) ** 2 / var) + base
 
     try:
-        popt, _ = curve_fit(model, x, r, p0=[mu0, var0, amp_max, 0.0],
-                            bounds=([x[0] + margin, var_min, 0.0, -np.inf],
-                                    [x[-1] - margin, var_max, amp_hi, np.inf]),
-                            maxfev=5000)
+        popt = _curve_fit_scaled(model, x, r, p0=[mu0, var0, amp_max, 0.0],
+                                 bounds=([x[0] + margin, var_min, 0.0, -np.inf],
+                                         [x[-1] - margin, var_max, amp_hi, np.inf]),
+                                 roles=_GAUSSIAN_CONSTANT_ROLES, maxfev=5000)
         var, amp, constant, ok = float(popt[1]), float(popt[2]), float(popt[3]), True
     except (RuntimeError, ValueError):
         var, amp, constant, ok = var0, amp_max, 0.0, False
@@ -606,10 +615,10 @@ def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, var_factor: float
         return profile(xx, amp, mean, s) + base
 
     try:
-        popt, _ = curve_fit(model, x, r, p0=[amp0, mean0, s0, 0.0],
-                            bounds=([0.0, x[0], s_min, -np.inf],
-                                    [amp_hi, x[-1], s_max, np.inf]),
-                            maxfev=10000)
+        popt = _curve_fit_scaled(model, x, r, p0=[amp0, mean0, s0, 0.0],
+                                 bounds=([0.0, x[0], s_min, -np.inf],
+                                         [amp_hi, x[-1], s_max, np.inf]),
+                                 roles=_SHAPE_CONSTANT_ROLES, maxfev=10000)
         s, amp, constant, ok = float(popt[2]), float(popt[0]), float(popt[3]), True
     except (RuntimeError, ValueError):
         s, amp, constant, ok = s0, amp0, 0.0, False

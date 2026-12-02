@@ -14,8 +14,9 @@ on the installed fft-cnr.
 The arrays of the fit with a constant (``variance_offset``,
 ``tpl_variance_offset``, ``cnr_constant``) come instead from refitting the
 same profiles with that study's fit with a constant under the amplitude bound
-``ConstantBaselineModel`` uses, generated with numpy 2.4.2 and scipy 1.17.1;
-the package reproduces them bit for bit on every frame.
+``ConstantBaselineModel`` uses, generated with numpy 2.4.2 and scipy 1.17.1
+and fitted unscaled; the package, which scales the fit to order one,
+reproduces them within 5e-5 of the variance from nominal CNR 2 up.
 """
 from __future__ import annotations
 
@@ -93,14 +94,17 @@ def test_constant_baseline_fit_reproduces_the_reference_offset_fit(reference):
     """ConstantBaselineModel refits the reference offset-fit variances.
 
     Compared from nominal CNR 2 up, where the fit does not depend on platform
-    rounding; on the reference platform it agrees on every frame bit for bit.
+    rounding. The reference fits were made unscaled; the package fits the
+    profile and its parameters scaled to order one, which moves a converged
+    fit within the solver's tolerance (at most 1.6e-5 of the variance on these
+    frames), hence the tolerance.
     """
     ref = reference
     for model, cell in _cells(ref):
         keep = ref["cnr_exact"][cell] >= MIN_CNR
         fits = np.array([ConstantBaselineModel(model).fit_variance(ref["x"], row).variance
                          for row in ref["profiles"][cell][keep]])
-        np.testing.assert_allclose(fits, ref["variance_offset"][cell][keep], rtol=1e-6)
+        np.testing.assert_allclose(fits, ref["variance_offset"][cell][keep], rtol=5e-5)
 
 
 # --------------------------------------------------------------------------
@@ -718,7 +722,8 @@ def test_constant_baseline_fit_is_equivariant_on_noisy_profiles():
 def test_constant_baseline_fit_starts_and_bounds_match_the_base_fit(monkeypatch, base):
     """The fit with a constant starts where the base fit starts, within the same bounds.
 
-    Both fits are recorded at the curve_fit call. The base fit is run on the
+    Both fits are recorded at the scaled fit's call, in the data's units, with
+    the parameter roles that set their scaling. The base fit is run on the
     median-subtracted profile, which is what the fit with a constant fits. The
     width, centre and amplitude starts and the width and centre bounds must
     agree; the amplitude's upper bound is the documented difference (twice the
@@ -726,21 +731,22 @@ def test_constant_baseline_fit_starts_and_bounds_match_the_base_fit(monkeypatch,
     """
     import width_debias.fit as fit_module
     import width_debias.models as models_module
-    from scipy.optimize import curve_fit as real_curve_fit
+    real_fit = fit_module._curve_fit_scaled
     calls = []
 
-    def recording_curve_fit(f, x, y, p0, bounds, **kwargs):
-        calls.append((list(p0), list(bounds[0]), list(bounds[1])))
-        return real_curve_fit(f, x, y, p0=p0, bounds=bounds, **kwargs)
+    def recording_fit(f, x, y, *, p0, bounds, roles, maxfev):
+        calls.append((list(p0), list(bounds[0]), list(bounds[1]), tuple(roles)))
+        return real_fit(f, x, y, p0=p0, bounds=bounds, roles=roles, maxfev=maxfev)
 
-    monkeypatch.setattr(fit_module, "curve_fit", recording_curve_fit)
-    monkeypatch.setattr(models_module, "curve_fit", recording_curve_fit)
+    monkeypatch.setattr(fit_module, "_curve_fit_scaled", recording_fit)
+    monkeypatch.setattr(models_module, "_curve_fit_scaled", recording_fit)
     exp = Experiment(D=0.02)
     clean = base.noise_free_series(exp)[5]
     row = clean + 0.2 + np.random.default_rng(11).normal(0.0, exp.amplitude0 / 8.0, clean.shape)
     base.fit_variance(exp.x, row - np.median(row))
     ConstantBaselineModel(base).fit_variance(exp.x, row)
-    (p_base, lo_base, hi_base), (p_const, lo_const, hi_const) = calls
+    (p_base, lo_base, hi_base, roles_base), (p_const, lo_const, hi_const, roles_const) = calls
+    assert roles_const == roles_base + ("amplitude",)     # the constant scales like y
     amp = 2 if isinstance(base, GaussianModel) else 0     # amplitude's place in p0
     assert p_const[:3] == p_base and p_const[3] == 0.0
     assert lo_const[:3] == lo_base and lo_const[3] == -np.inf
