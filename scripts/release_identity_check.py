@@ -2,9 +2,9 @@
 
 A forthcoming study's results describe this package only as far as the
 paths it used are unchanged, so a release states which of their outputs it
-changes. This script measures that: it extracts ``src/`` at two refs, evaluates the same probe under each tree
-in a fresh interpreter, and reports how many outputs are byte-identical, in
-three groups:
+changes. This script measures that: it extracts ``src/`` at two refs,
+evaluates the same probe under each tree in a fresh interpreter, and reports
+how many outputs are byte-identical, in three groups:
 
 * ``paths`` -- calibration, ensembles, the four schemes and the slope fit for
   the four validation shapes, a joint (CNR, sigma^2) lookup, the noise models
