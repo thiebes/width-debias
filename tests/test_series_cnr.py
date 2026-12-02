@@ -346,9 +346,16 @@ def test_series_cnr_needs_fft_cnr_042_for_noise_or_centres(monkeypatch):
 def test_series_cnr_fft_cnr_path_reproduces_the_reference_inputs(reference):
     """The function's own noise level and centres are the reference fixture's.
 
-    The reference values were saved as float32, hence the tolerances. The
-    fitted centres need fft-cnr 0.4.2 or later, whose second start to the
-    generalized-Gaussian fit sets them.
+    The noise level was saved as float32, hence its tolerance. The fitted
+    centres need fft-cnr 0.4.2 or later, whose second start to the
+    generalized-Gaussian fit sets them. They agree across platforms only to
+    the fit's own tolerance: on Linux one late frame of the Voigt cell at
+    initial CNR 8 lands 2.5e-4 sigma_0 from the Windows centre, which moves
+    two template centres by about 2e-4 sigma_0. Shifting one frame's centre
+    by 1e-3 sigma_0 moves the series CNR by at most 0.0053 of its value on
+    these cells, so the tolerances below admit a centre that moves that far
+    and no more. The package's arithmetic on fixed inputs is checked exactly
+    by ``test_series_cnr_matches_the_reference_fixture``.
     """
     if not _has_series_fft_cnr():
         pytest.skip("needs fft-cnr 0.4.2 or later")
@@ -357,8 +364,8 @@ def test_series_cnr_fft_cnr_path_reproduces_the_reference_inputs(reference):
         res = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
                          variances=ref["variance"][cell], noise="noise_rms")
         assert res.noise_level == pytest.approx(float(ref["noise"][cell]), rel=1e-6)
-        np.testing.assert_allclose(res.template_centre, ref["tpl_centre"][cell], atol=1e-5)
-        np.testing.assert_allclose(res.cnr, ref["cnr"][cell], rtol=1e-5, atol=1e-6)
+        np.testing.assert_allclose(res.template_centre, ref["tpl_centre"][cell], atol=1e-3)
+        np.testing.assert_allclose(res.cnr, ref["cnr"][cell], rtol=6e-3)
 
 
 FLOOR_FIXTURE = Path(__file__).parent / "data" / "series_cnr_floor_reference.npz"
