@@ -330,10 +330,10 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         the median lowers it by about 0.01 of its value. The line pays for the
         drift with a slope fitted through every other frame's centre, so a
         wayward centre of a late, low-CNR frame tilts it. In an external
-        simulation study with a fixed spot, the line was the reference
-        implementation's form; with it the corrected D read further above the
-        nominal D than with the nominal centre at low initial CNR, and matched
-        it when pooled over moderate and high initial CNRs.
+        simulation study of a spot that never moved, the corrected D with the
+        line read further above the nominal D than with the nominal centre at
+        low initial CNR, and matched it when pooled over moderate and high
+        initial CNRs.
     noise : which per-frame ``fft-cnr`` noise level is pooled.
         ``"noise_rms"`` (the default) is ``fft-cnr``'s spatially averaged
         noise, the level of the method under white noise in an external

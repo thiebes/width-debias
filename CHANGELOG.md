@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   external simulation study; above it, calibrated weights at the single-frame
   CNR are enough. The definition and its validation come from an external
   simulation study; on a fixture regenerated from that study's cells the
-  template variances, centres (with `centre_model="line"`, its form) and
+  template variances, centres (with `centre_model="line"`, the form the
+  fixture was made with) and
   series CNRs equal its reference values.
   Needs fft-cnr 0.4.3 or later for the noise level and centres, because
   0.4.3 fits the generalized-Gaussian profile scaled to unit range, so the

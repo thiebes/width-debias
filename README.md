@@ -276,13 +276,11 @@ D = fit.D * sigma0_px**2                         # back to px^2 per unit time
 The pooled noise level of `series_cnr` is by default the median over the
 frames of fft-cnr's `noise_rms`, the level the external study used under white
 noise. Each frame's template centre is by default the median of the other
-frames' fitted centres, one centre for a spot that does not move. The study's
-reference implementation took the centre from a line through the other
-frames' centres instead; in its simulations, where the spot never moved, the
-line's results matched those with the nominal centre when pooled over
-moderate and high initial CNRs, and moved further from the nominal D than the
-nominal centre did at low initial CNRs, which is why the median is the
-default. Under
+frames' fitted centres, one centre for a spot that does not move. The median
+is the default because, in the external study's simulations of a spot that
+never moved, a line through the other frames' centres moved D further from
+the nominal value than the nominal centre did at low initial CNR, and matched
+it when pooled over moderate and high initial CNRs. Under
 signal-dependent (shot) noise pass `noise="floor"`, the level at the
 profile's baseline from fft-cnr's noise model. For a spot that drifts over
 the acquisition pass `centre_model="line"`, which follows a linear drift but
