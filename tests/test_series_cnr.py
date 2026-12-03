@@ -997,15 +997,18 @@ def test_series_cnr_fits_a_model_written_before_the_rename():
     clean, x, t, _ = _toy_series()
     base = GaussianModel()
 
-    class FormerModel(GaussianModel):
-        def fit_variance(self, xx, y):                  # overrides the former name only
-            fit = base.fit_sigma2(xx, y)
-            return SimpleNamespace(variance=fit.sigma2, amplitude=fit.amplitude,
-                                   at_wall=fit.at_wall, ok=fit.ok)
+    # Overriding the former name warns once, at the class statement.
+    with pytest.warns(DeprecationWarning, match="fit_variance on FormerModel"):
+        class FormerModel(GaussianModel):
+            def fit_variance(self, xx, y):              # overrides the former name only
+                fit = base.fit_sigma2(xx, y)
+                return SimpleNamespace(variance=fit.sigma2, amplitude=fit.amplitude,
+                                       at_wall=fit.at_wall, ok=fit.ok)
 
     kw = dict(centres=np.zeros(t.size), noise_level=0.1)
     current = series_cnr(clean, x, t, base, **kw)
-    with pytest.warns(DeprecationWarning):
+    # A result with only .variance warns where its width is read.
+    with pytest.warns(DeprecationWarning, match="variance and no sigma2"):
         former = series_cnr(clean, x, t, FormerModel(), **kw)
     np.testing.assert_array_equal(former.sigma2, current.sigma2)
     np.testing.assert_array_equal(former.cnr, current.cnr)
