@@ -2,20 +2,19 @@
 
 This note derives why the diffusion coefficient is overestimated and what the
 correct fix is. A width fitted to a noisy profile scatters about the true
-width; squaring it adds the width's estimation variance to the fitted
-variance. Above a per-frame CNR of about 1.5 the bounded and unbounded fits
-agree: they return the same widths and the same biased D
-(`experiments/estimator-comparison`), and the bound itself carries
-negligible mass above about 1 (Section 3). The correction itself works
-down to a CNR of about 1 per profile (Section 9, the per-profile floor).
-Below about 1,
-`experiments/boundary-diagnostic/diagnose_boundary.py` found the
-fitted-variance distribution strictly interior and right-skewed with no
+width; squaring it adds the width's estimation variance to the fitted mean
+squared width. Above a per-frame CNR of about 1.5 the bounded and unbounded
+fits agree: they return the same widths and the same biased D
+(`experiments/estimator-comparison`), and the bound itself carries negligible
+mass above about 1 (Section 3). The correction itself works down to a CNR of
+about 1 per profile (Section 9, the per-profile floor). Below about 1,
+`experiments/boundary-diagnostic/diagnose_boundary.py` found the distribution
+of the fitted mean squared width strictly interior and right-skewed with no
 delta-mass at the lower bound for the Gaussian, Voigt, and generalized-Gaussian
 p = 1.5 and p = 4 fits (a small pile-up at the bound appears only at CNR ≈ 1,
-for Voigt and p = 1.5) — **reflection, not clipping**. The
-model below covers both regimes, and in the model the reflection does not
-change the result (Section 1).
+for Voigt and p = 1.5) — **reflection, not clipping**. The model below covers
+both regimes, and in the model the reflection does not change the result
+(Section 1).
 
 ## 1. Model
 
@@ -26,21 +25,20 @@ width estimate as `X_i` with
 
 where `σ_i` is the true width at frame *i* and `s_i² = Var(σ̂_i)` is the
 width's estimation variance, a decreasing function of the per-frame CNR (at
-high CNR the Cramér–Rao value; Section 3). The fitted **variance** is the
-square of a Gaussian,
+high CNR the Cramér–Rao value; Section 3). The fitted **mean squared width** is
+the square of a Gaussian,
 
     σ̂²_i = X_i².
 
 A fitted width cannot be negative. Where `X_i < 0` has appreciable probability
 (per-frame CNR below about 1), the fit reports `|X_i|`: it reflects that mass
-rather than clipping it. Reflection leaves the square unchanged,
-`|X_i|² = X_i²`, so in this model the moments below hold with or without the
-bound, and the folded estimate `|X_i|` and the unbounded one `X_i` have the
-same square. A real
-unbounded fit is a different estimator from the unbounded `X_i` of the model:
-below a per-frame CNR of about 1.5 its fitted variance departs from the
-bounded fit's, slightly at 1.16 (1.0695 against 1.0715 σ_0²) and strongly at
-0.3 (2.03 against 5.63 σ_0²; `experiments/estimator-comparison`).
+rather than clipping it. Reflection leaves the square unchanged, `|X_i|² =
+X_i²`, so in this model the moments below hold with or without the bound, and
+the folded estimate `|X_i|` and the unbounded one `X_i` have the same square. A
+real unbounded fit is a different estimator from the unbounded `X_i` of the
+model: below a per-frame CNR of about 1.5 its fitted mean squared width departs
+from the bounded fit's, slightly at 1.16 (1.0695 against 1.0715 σ_0²) and
+strongly at 0.3 (2.03 against 5.63 σ_0²; `experiments/estimator-comparison`).
 `σ̂²_i / s_i²` is a non-central χ²₁ with non-centrality `(σ_i/s_i)²` —
 continuous, strictly positive, right-skewed, the shape the diagnostic saw.
 
@@ -51,11 +49,12 @@ For `X ~ N(σ, s²)`, using `E[X²] = σ² + s²` and `E[X⁴] = σ⁴ + 6σ²s�
     E[σ̂²]   = σ² + s²
     Var[σ̂²] = E[X⁴] − E[X²]² = 4σ²s² + 2s⁴ = 2s²(2σ² + s²)
 
-**The fitted variance carries an additive upward bias equal to the estimation
-noise variance `s²`.** This is the width analogue of the squared-magnitude
-corrections used for Rician magnitude data and for polarization amplitudes; the
-specific references are leads in `prior_art_map.md` and are not yet audited in
-`citations_audit.md`, so none is cited here.
+**The fitted mean squared width carries an additive upward bias equal to the
+estimation noise variance `s²`.** This is the width analogue of the
+squared-magnitude corrections used for Rician magnitude data and for
+polarization amplitudes; the specific references are leads in
+`prior_art_map.md` and are not yet audited in `citations_audit.md`, so none is
+cited here.
 
 ## 3. The scale of the bias, and the truncation fraction
 
@@ -70,7 +69,7 @@ higher-order terms take over and the bias departs from `A / CNR²`
 (Section 9): from about 1.2 on Gaussian, p = 1.5 and p = 4, and from about
 0.85 on Voigt; it rises above `A / CNR²` on Gaussian, Voigt and p = 1.5 and
 turns negative on p = 4. A calibration against matched simulations carries these
-terms, which is why the package calibrates `var_bias(CNR)` rather than using
+terms, which is why the package calibrates `sigma2_bias(CNR)` rather than using
 `A / CNR²` alone.
 
 The model also gives a dimensionless readout of the width's signal-to-noise
@@ -84,13 +83,13 @@ In terms of `p`:
 - relative variance of σ̂²:  `Var[σ̂²]/σ⁴ = 2(2α²+1)/α⁴`, with `α = −Φ⁻¹(p)`
 
 So the *shape* of the bias and variance is fixed by `p` alone. The *scale* is
-not: `p` is dimensionless, the bias `s²` has units of variance, and the scale
-comes from the per-frame CNR. That is why the weighting takes the per-frame CNR
-as its input, not `p`. In the correctable regime `p` is negligible: at leading
-order the Gaussian fit at `σ = σ_0` has `α ≈ 4.2` at per-frame CNR 1
-(`p ≈ 10⁻⁵`), so the bound matters only below CNR 1, where the higher-order
-terms also take over. This model `p` is not the `p` that `BiasLookup`
-reports: the lookup's `p` is the empirical fraction of calibration
+not: `p` is dimensionless, the bias `s²` has the units of a mean squared width,
+and the scale comes from the per-frame CNR. That is why the weighting takes the
+per-frame CNR as its input, not `p`. In the correctable regime `p` is
+negligible: at leading order the Gaussian fit at `σ = σ_0` has `α ≈ 4.2` at
+per-frame CNR 1 (`p ≈ 10⁻⁵`), so the bound matters only below CNR 1, where the
+higher-order terms also take over. This model `p` is not the `p` that
+`BiasLookup` reports: the lookup's `p` is the empirical fraction of calibration
 realisations with `MSD ≤ 0` at that frame, which depends on the frame's true
 MSD as well as its CNR.
 
@@ -115,7 +114,7 @@ unable to fix the bias, however the weights are chosen.
 
 1. **Bias-correct each frame.** Subtract the estimation-noise variance:
    `ṽ²_i = σ̂²_i − s_i²`, so `E[ṽ²_i] = σ_i²`. Build the MSD from the corrected
-   variances: `MSD_i = ṽ²_i − ṽ²_0`.
+   mean squared widths: `MSD_i = ṽ²_i − ṽ²_0`.
 2. **Weight by inverse variance.** `w_i = 1 / Var[σ̂²_i]` on every frame,
    t = 0 included, with `Var[σ̂²] = 2s²(2σ² + s²)`. The MSD points share
    `σ̂²_0`, but a constant shift does not change a free-intercept slope, so
@@ -134,17 +133,17 @@ of the bias correction.
 ## 6. Implementation
 
 The per-frame noise variance `s_i²` is obtained by calibration: a Monte Carlo
-CNR sweep gives `E[σ̂²] − σ²_true` as a function of CNR — the `var_bias(CNR)`
+CNR sweep gives `E[σ̂²] − σ²_nom` as a function of CNR — the `sigma2_bias(CNR)`
 model in `BiasLookup`. The model of Section 1 is what licenses this:
 it tells us the bias is *additive*, *positive*, and a function of the per-frame
-CNR, so a one-dimensional `var_bias(CNR)` calibration is the right object to
+CNR, so a one-dimensional `sigma2_bias(CNR)` calibration is the right object to
 build. Calibration and evaluation use independent random seeds. On real data
 the same calibration is done against simulations matched to the measurement
 (simulation-based debiasing).
 
 ## 7. Two alternatives, tested
 
-The `subtract` scheme removes the *calibrated* `var_bias(CNR)`. When that
+The `subtract` scheme removes the *calibrated* `sigma2_bias(CNR)`. When that
 calibration is imperfect — it conflates frames of equal CNR but different true
 width, and the low-CNR mean is heavy-tailed — the hard subtraction can
 overshoot and push `D` below the reference in the deepest noise. Two routes were
@@ -156,16 +155,16 @@ Asymptotic estimator, the subtraction is passed through a smooth gate:
     ṽ²_i = σ̂²_i − s_i² · (1 − exp(−σ̂²_i / s_i²)).
 
 Writing `u = σ̂²/s²`, the corrected value is `s²·(u − 1 + e^−u)`, which is ≥ 0
-for all `u ≥ 0` and increasing — the correction **cannot drive the variance
-negative**. The gate is ≈ 1 when the frame is well above the noise (full `s²`
-subtraction, matching `subtract`) and → 0 when it is noise dominated (the
+for all `u ≥ 0` and increasing — the correction **cannot drive the mean squared
+width negative**. The gate is ≈ 1 when the frame is well above the noise (full
+`s²` subtraction, matching `subtract`) and → 0 when it is noise dominated (the
 frame is left uncorrected rather than overshot). On the narrow `CNR₀ ∈ [5,90]`
 sweep (`experiments/estimator-comparison/moment_estimator_failure.py`, table
 `method_comparison.txt`, legacy D-aware calibration), `mas` and `subtract` lie
-at most 0.022 apart in any cell from CNR₀ 8 up and depart from 1 together at and
-below CNR₀ 8 (2.76 and 2.68 at CNR₀ 5; 0.80 and 0.77 at CNR₀ 8, where the last frame
-falls below per-frame CNR 0.5); mean |⟨D⟩/D_ref − 1| is 0.298 against 0.292. On that sweep
-the gate neither helps nor hurts.
+at most 0.022 apart in any cell from CNR₀ 8 up and depart from 1 together at
+and below CNR₀ 8 (2.76 and 2.68 at CNR₀ 5; 0.80 and 0.77 at CNR₀ 8, where the
+last frame falls below per-frame CNR 0.5); mean |⟨D⟩/D_ref − 1| is 0.298
+against 0.292. On that sweep the gate neither helps nor hurts.
 
 **On the wider `CNR₀ ∈ [2,100]` sweep `subtract` is the more robust.**
 At low CNR₀ the MAS gate switches the correction off where the noise bias is
@@ -194,8 +193,8 @@ while MAS fails over a wider CNR₀ range and in either direction.
 comparison.
 
 **Moment estimator with no lower bound (`MomentModel`).** The alternative is
-to remove the bound entirely: estimate the variance from the discrete second
-moment of the profile, which admits negative values (cf. Vestergaard's
+to remove the bound entirely: estimate the mean squared width from the discrete
+second moment of the profile, which admits negative values (cf. Vestergaard's
 covariance-based estimator, unbiased *because* it allows negative values). It
 **fails here**: the moment is a ratio, second moment over total intensity, and
 the denominator passes through zero at low CNR, producing wild, often negative
@@ -211,7 +210,7 @@ intensity-profile moment is not a viable substitute.
 ## 8. Calibration without knowledge of D
 
 The calibration step measures `s²(CNR)` empirically by running synthetic
-profile sequences and recording the empirical mean of `σ̂² − σ²_true` per
+profile sequences and recording the empirical mean of `σ̂² − σ²_nom` per
 per-frame CNR. A naive implementation of that step (`calibrate(exp, ...)`)
 takes the calibration experiment's `D` as an input — methodologically
 awkward, since the goal is to estimate `D` from real data where `D` is
@@ -237,7 +236,7 @@ Voigt, and generalized-Gaussian p = 1.5 and p = 4 profiles
 The calibration is itself a finite Monte Carlo, and its error is common to
 every measurement corrected with it, so it does not average away over runs.
 `weights.calibration_D_se` propagates it into D through the slope fit's
-linear map (`BiasLookup.var_bias_se` gives each looked-up bias's SE;
+linear map (`BiasLookup.sigma2_bias_se` gives each looked-up bias's SE;
 with `D̂ = ½ Σ cᵢ mᵢ` and `Σ cᵢ = 0`, `Var_cal(D) = ¼ Σ cᵢ² sᵢ²`; the common
 t = 0 shift cancels into the intercept, and frame 0's own error enters through
 `c₀` because frame 0 is weighted). Checked against 16 independent calibration
@@ -275,34 +274,34 @@ have large combined SE and so constrain the bias only loosely. `D = 0.005` has
 estimator at these CNRs. A low-CNR application should report the combined SE,
 and a tighter claim needs a larger calibration budget.
 
-The D = 0 lookup assumes the width changes little over the measurement. When
-it grows several-fold, the bias at a given CNR changes with it, and a joint
-`var_bias(CNR, σ²)` calibration (`width_debias.calibration.calibrate_cnr_sigma2`)
-is needed. Its lookup requires a stand-in for the unknown true `σ²`. Keying
-each frame on its own fitted `σ̂²` over-corrects at low CNR, because a frame
-whose fit scatters high reads the lookup near the grid edge; a
-measurement-level key (a robust line through the measurement's own `σ̂²`) avoids
-that but assumes the form of `σ²(t)`. On the high-N Br-I bed (`σ²` growing 11-
-to 24-fold over the fitted frames at CNR₀ 15 and 20) the per-frame key leaves D
-at 0.89 to 0.96 of the reference at CNR₀ 15 to 20 on the two slower-spreading
-maps (0.99 to 1.00 on the third), the measurement-level (smoothed) key matches
-the exact key to within 0.004 from CNR₀ 15, and below CNR₀ 15 no key
-determines D (`experiments/halide-mixing-highn/key_sensitivity.py`).
-The joint calibration also needs several thousand runs per cell at low CNR.
+The D = 0 lookup assumes the width changes little over the measurement. When it
+grows several-fold, the bias at a given CNR changes with it, and a joint
+`sigma2_bias(CNR, σ²)` calibration
+(`width_debias.calibration.calibrate_cnr_sigma2`) is needed. Its lookup
+requires a stand-in for the unknown true `σ²`. Keying each frame on its own
+fitted `σ̂²` over-corrects at low CNR, because a frame whose fit scatters high
+reads the lookup near the grid edge; a measurement-level key (a robust line
+through the measurement's own `σ̂²`) avoids that but assumes the form of
+`σ²(t)`. On the high-N Br-I bed (`σ²` growing 11- to 24-fold over the fitted
+frames at CNR₀ 15 and 20) the per-frame key leaves D at 0.89 to 0.96 of the
+reference at CNR₀ 15 to 20 on the two slower-spreading maps (0.99 to 1.00 on
+the third), the measurement-level (smoothed) key matches the exact key to
+within 0.004 from CNR₀ 15, and below CNR₀ 15 no key determines D
+(`experiments/halide-mixing-highn/key_sensitivity.py`). The joint calibration
+also needs several thousand runs per cell at low CNR.
 
 ## 9. Where the correction works: the per-profile floor
 
 Because the slope fit is a deterministic linear functional of the corrected
-per-frame variances (the weights are deterministic in CNR), the bias in
-`D̂` is fully determined by the per-frame residuals `E[σ̃²(t)] − σ²_true(t)`.
-The cleanest characterisation is therefore an isolated single-profile
-sweep: generate many noisy profiles at a chosen per-profile CNR (no
-diffusion, no decay, no frame indexing), apply the calibrated
-`var_bias(CNR)` subtraction, and measure the residual mean with its MC
-standard error.
+per-frame mean squared widths (the weights are deterministic in CNR), the bias
+in `D̂` is fully determined by the per-frame residuals `E[σ̃²(t)] − σ²_nom(t)`.
+The cleanest characterisation is therefore an isolated single-profile sweep:
+generate many noisy profiles at a chosen per-profile CNR (no diffusion, no
+decay, no frame indexing), apply the calibrated `sigma2_bias(CNR)` subtraction,
+and measure the residual mean with its MC standard error.
 
 `experiments/correction-floor/per_profile_floor.py` runs this sweep with 50,000 isolated fits
-per CNR cell at `σ²_true = σ_0²`, corrected with the dense D-free lookup (100
+per CNR cell at `σ²_nom = σ_0²`, corrected with the dense D-free lookup (100
 CNR₀ cells of 5000 runs, seeds independent of the test cells and offset by 10⁶
 per shape). Each cell's residual carries two errors: the test cell's Monte
 Carlo error and the lookup's own error at that CNR. For Gaussian profiles
@@ -347,22 +346,22 @@ Severity differs more than location. Uncorrected, the Gaussian fit inflates
 the most at deep CNR (E[raw] 6.4 to 8.7 σ_0² below CNR 0.25), Voigt and
 p = 1.5 reach 1.6 and 2.3 σ_0², and the flat-topped p = 4 fit reads *low*
 (E[raw] 0.53 σ_0² at CNR 0.05), so for p = 4 the correction adds to the
-variance there. (The table `per_profile_floor_genGauss.txt` is the p = 2
+mean squared width there. (The table `per_profile_floor_genGauss.txt` is the p = 2
 generalized-Gaussian fit, a Gaussian profile under that fitter's tighter
 bound, run with a 1000-run lookup and the fixed floor rule |z| > 2 and
 |residual| > 0.01 σ_0².)
 
 ### Analytical handle on where the model breaks
 
-The model predicts its own bias without a fit. With `σ̂ = σ + ε` and
-`ε ~ N(0, s²)`, `E[σ̂²] = σ² + s²`, so `var_bias = s² = Var(σ̂)`, the width's
+The model predicts its own bias without a fit. With `σ̂ = σ + ε` and `ε ~ N(0,
+s²)`, `E[σ̂²] = σ² + s²`, so `sigma2_bias = s² = Var(σ̂)`, the width's
 estimation variance. At high CNR `s² = A / CNR²`, and `A` follows from the
 Fisher information of the width fit on the calibration's pixel grid
 (`width_debias.fisher.leading_order_terms`), with no Monte Carlo error.
-`experiments/correction-floor/analytical_floor.py` predicts
-`var_bias = A / CNR²` and compares it with the calibrated var_bias pooled into
-log-CNR bins with standard errors (30 CNR₀ cells of 1000 runs). As a check, the
-Monte Carlo spread `CNR² Var(σ̂²) / 4` at CNR ≥ 8 reproduces each Fisher A:
+`experiments/correction-floor/analytical_floor.py` predicts `sigma2_bias = A /
+CNR²` and compares it with the calibrated sigma2_bias pooled into log-CNR bins
+with standard errors (30 CNR₀ cells of 1000 runs). As a check, the Monte Carlo
+spread `CNR² Var(σ̂²) / 4` at CNR ≥ 8 reproduces each Fisher A:
 
 | shape | A (σ_0², Fisher) | Fisher / Monte Carlo | departure (> 3 SE) | below it |
 | ------- | ------- | ------- | ------- | ------- |
@@ -409,17 +408,17 @@ at the fitter's upper bound `var_max`, and that tail pulls the calibrated mean
 upward by an amount that scales with `var_max`. A robust multiplicative variant
 addresses both. It summarises each calibration cell by its median and median
 absolute deviation instead of the mean and standard deviation, and it divides
-each fitted variance by `1 + g(CNR)`, with `g = bias_cal(CNR) / σ_0²`, instead
-of subtracting the bias.
+each fitted mean squared width by `1 + g(CNR)`, with `g = bias_cal(CNR) /
+σ_0²`, instead of subtracting the bias.
 
-The division assumes that the bias is proportional to `σ²_true`. The Fisher
+The division assumes that the bias is proportional to `σ²_nom`. The Fisher
 calculation does not support that assumption: at a fixed pixel grid and
 peak-defined CNR the leading-order bias grows as `σ` (Section 3;
 `width_debias.fisher`), so the division over-scales the bias by `σ/σ_0` when
 the width grows. The package does not implement the variant. For a width that
 grows over the measurement it provides the width-scaled 1-D lookup
-(`calibrate_fisher(..., width_scaling=True)`) and the joint `var_bias(CNR, σ²)`
-lookup of Section 8; both are experimental.
+(`calibrate_fisher(..., width_scaling=True)`) and the joint `sigma2_bias(CNR,
+σ²)` lookup of Section 8; both are experimental.
 
 ## 11. Scope and limitations
 
@@ -434,16 +433,16 @@ lookup of Section 8; both are experimental.
   against it. Below CNR₀ 21, and at CNR₀ 21 for α = 1.2, the naive fit pins at
   the ballistic α = 2.0. The exponent is read from the mean trajectory (§4's bias carries into the
   slope's curvature, not only its slope).
-- **Decay law.** The correction subtracts
-  `var_bias(per-frame CNR)`, so it depends on the per-frame CNR, not on how the
-  population decays. `experiments/multiexp-decay/multiexp_decay.py` (the `MultiExpExperiment` bed)
+- **Decay law.** The correction subtracts `sigma2_bias(per-frame CNR)`, so it
+  depends on the per-frame CNR, not on how the population decays.
+  `experiments/multiexp-decay/multiexp_decay.py` (the `MultiExpExperiment` bed)
   confirms the per-frame residual collapses across single- and bi-exponential
   decay for per-frame CNR ≥ 1 (across-law spread ≤ 0.012 σ_0²) and corrected D
   stays within 0.93 to 1.06 of D_ref over CNR₀ 8 to 90 for three decay laws.
-  Thresholds quoted in the *initial* CNR₀ (the §9 design
-  rule `CNR₀ ≳ exp(t_max/τ)`) are specific to a single-exponential decay and
-  to a peak that falls with the decay alone; the invariant form is the
-  per-frame `CNR ≳ 1` of §9.
+  Thresholds quoted in the *initial* CNR₀ (the §9 design rule `CNR₀ ≳
+  exp(t_max/τ)`) are specific to a single-exponential decay and to a peak that
+  falls with the decay alone; the invariant form is the per-frame `CNR ≳ 1` of
+  §9.
 - **Pile-up at the bound at CNR ≈ 1.** The Voigt and generalized-Gaussian
   p = 1.5 fits show a small pile-up at the lower bound at CNR ≈ 1; a small
   censored term on top of the noise-bias correction may be needed for the
