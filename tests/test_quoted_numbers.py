@@ -1013,7 +1013,7 @@ CLAIMS = [
     Claim("joint lookup, own-width weights", lambda: _joint_weights(0), {
         "docs/REPO_MAP.md": ("against 0.39 to 0.96 read at each frame's own fitted width",),
         f"{DFREE}/README.md": ("the corrected D/D_true is 0.39 to 0.96",),
-        "src/width_debias/weights.py": ("D/D_true at 0.39 to 0.96",)}),
+        "src/width_debias/weights.py": ("D/D_nom at 0.39 to 0.96",)}),
     Claim("joint lookup, width-averaged weights", lambda: _joint_weights(1), {
         "docs/REPO_MAP.md": ("corrected D/D_true 0.88 to 1.09",),
         f"{DFREE}/README.md": ("width-averaged weights it is 0.88 to 1.09",),
