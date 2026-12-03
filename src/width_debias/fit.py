@@ -32,14 +32,14 @@ import numpy as np
 from scipy.optimize import curve_fit
 
 
-def _gaussian_var(x: np.ndarray, mu: float, var: float, amp: float) -> np.ndarray:
+def _gaussian_sigma2(x: np.ndarray, mu: float, sigma2: float, amp: float) -> np.ndarray:
     """Gaussian parameterised by its variance (so the fit estimates sigma^2)."""
-    return amp * np.exp(-0.5 * (x - mu) ** 2 / var)
+    return amp * np.exp(-0.5 * (x - mu) ** 2 / sigma2)
 
 
 @dataclass(frozen=True)
 class FrameFit:
-    variance: float       # fitted Gaussian variance, sigma_hat^2
+    sigma2: float       # fitted Gaussian variance, sigma_hat^2
     amplitude: float      # fitted peak amplitude
     at_wall: bool         # True if the variance was pinned near the lower bound
     ok: bool              # True if the optimiser converged
@@ -54,7 +54,7 @@ def _unusable_frame(x: np.ndarray, y: np.ndarray) -> FrameFit | None:
     """
     if np.all(np.isfinite(x)) and np.all(np.isfinite(y)):
         return None
-    return FrameFit(variance=np.nan, amplitude=np.nan, at_wall=False, ok=False)
+    return FrameFit(sigma2=np.nan, amplitude=np.nan, at_wall=False, ok=False)
 
 
 class FitStalledWarning(UserWarning):
@@ -149,15 +149,15 @@ def _curve_fit_scaled(f, x: np.ndarray, y: np.ndarray, *, p0: list[float],
     return np.asarray(solver_popt) * unit + offset
 
 
-def fit_variance(x: np.ndarray, y: np.ndarray,
-                 max_var: float | None = None) -> FrameFit:
+def fit_sigma2(x: np.ndarray, y: np.ndarray,
+                 max_sigma2: float | None = None) -> FrameFit:
     """Fit a single noisy profile with a Gaussian; return its variance.
 
-    The variance is bounded to ``[~1 pixel^2, var_max]``.  A failed fit falls
+    The variance is bounded to ``[~1 pixel^2, sigma2_max]``.  A failed fit falls
     back to the broad initial guess (the DICE convention) so that the heavy
     upper tail of the variance distribution is preserved, not silently pruned.
 
-    ``max_var`` sets the upper bound on the fitted variance. The default
+    ``max_sigma2`` sets the upper bound on the fitted variance. The default
     (``None``) uses ``span^2`` -- the full field of view, so the
     fit may return a width as large as the whole window. That is too loose when
     the output window is sized far wider than the spot: at low CNR the optimiser
@@ -166,7 +166,7 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     destabilises. Pass an explicit physical cap -- e.g. ``(G * sigma0) ** 2`` for
     a maximum credible width growth ``G = sigma_max / sigma0`` -- to bound the
     wandering near the real width. The bound must be **identical** in the
-    calibration and the application fit, or the ``var_bias`` subtraction is
+    calibration and the application fit, or the ``sigma2_bias`` subtraction is
     mismatched.
 
     The profile, its axis and the parameters are scaled to order one for the
@@ -182,11 +182,11 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     n = x.size
     span = float(x[-1] - x[0])
 
-    var_min = (span / n) ** 2          # ~ one pixel squared
-    var_max = span ** 2 if max_var is None else float(max_var)
+    sigma2_min = (span / n) ** 2          # ~ one pixel squared
+    sigma2_max = span ** 2 if max_sigma2 is None else float(max_sigma2)
     # Broad initial guess / fallback; clamp inside the bounds so an explicit
-    # (tighter) max_var cannot leave p0 outside curve_fit's bounds.
-    var0 = min(max((span / 4.0) ** 2, 4.0 * var_min), 0.9 * var_max)
+    # (tighter) max_sigma2 cannot leave p0 outside curve_fit's bounds.
+    sigma2_0 = min(max((span / 4.0) ** 2, 4.0 * sigma2_min), 0.9 * sigma2_max)
 
     # Seed the centre from the peak within the central three fifths of the window.
     margin = 0.3 * span
@@ -199,25 +199,25 @@ def fit_variance(x: np.ndarray, y: np.ndarray,
     amp_max = float(np.max(np.abs(y))) or 1.0
     amp0 = amp_max
 
-    p0 = [mu0, var0, amp0]
-    lower = [x[0] + margin, var_min, 0.0]
-    upper = [x[-1] - margin, var_max, 2.0 * amp_max]
+    p0 = [mu0, sigma2_0, amp0]
+    lower = [x[0] + margin, sigma2_min, 0.0]
+    upper = [x[-1] - margin, sigma2_max, 2.0 * amp_max]
     try:
-        popt = _curve_fit_scaled(_gaussian_var, x, y, p0=p0, bounds=(lower, upper),
+        popt = _curve_fit_scaled(_gaussian_sigma2, x, y, p0=p0, bounds=(lower, upper),
                                  roles=("position", "length^2", "amplitude"),
                                  maxfev=5000)
-        var, amp = float(popt[1]), float(popt[2])
+        sigma2, amp = float(popt[1]), float(popt[2])
         ok = True
     except (RuntimeError, ValueError):
-        var, amp, ok = var0, amp0, False
+        sigma2, amp, ok = sigma2_0, amp0, False
 
-    at_wall = var <= 2.0 * var_min
-    return FrameFit(variance=var, amplitude=amp, at_wall=bool(at_wall), ok=ok)
+    at_wall = sigma2 <= 2.0 * sigma2_min
+    return FrameFit(sigma2=sigma2, amplitude=amp, at_wall=bool(at_wall), ok=ok)
 
 
-def fit_series_variance(x: np.ndarray, profiles: np.ndarray) -> list[FrameFit]:
+def fit_series_sigma2(x: np.ndarray, profiles: np.ndarray) -> list[FrameFit]:
     """Fit every frame in a profile sequence."""
-    return [fit_variance(x, row) for row in profiles]
+    return [fit_sigma2(x, row) for row in profiles]
 
 
 @dataclass(frozen=True)
@@ -274,3 +274,11 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     d_se = float(np.sqrt(var_slope) / 2.0) if var_slope > 0 else np.nan
     return DFit(D=float(slope / 2.0), intercept=float(intercept), ok=True,
                 D_se=d_se)
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_function, with_renamed_fields  # noqa: E402
+
+with_renamed_fields(FrameFit, {"variance": "sigma2"})
+fit_variance = renamed_function(fit_sigma2, "fit_variance", {"max_var": "max_sigma2"})
+fit_series_variance = renamed_function(fit_series_sigma2, "fit_series_variance")

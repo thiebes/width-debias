@@ -17,7 +17,7 @@ alone (measured, on real data, with the ``fft-cnr`` package).
 The class supports **two calibration modes** with the same API:
 
 * **1-D** (recommended when built at D = 0): built from :func:`frame_stats`
-  via :meth:`BiasLookup.from_stats`. Looks up ``var_bias`` and the
+  via :meth:`BiasLookup.from_stats`. Looks up ``sigma2_bias`` and the
   per-frame width variance from CNR alone.
   :func:`~width_debias.validate.calibrate_d_free` builds it at D = 0, so the
   lookup carries no reference to the application's D;
@@ -25,21 +25,21 @@ The class supports **two calibration modes** with the same API:
   D-aware) -- see ``docs/DERIVATION.md``.
 * **2-D, joint (CNR, sigma^2)** (experimental): built from a
   :class:`~width_debias.calibration.CalibrationGrid` via
-  :meth:`BiasLookup.from_calibration`. Looks up ``var_bias`` and
+  :meth:`BiasLookup.from_calibration`. Looks up ``sigma2_bias`` and
   per-frame ``rel_variance`` from (CNR, sigma^2) jointly. Its low-CNR
   cells need far more Monte Carlo runs than the 1-D path, and keying each frame
   on its own fitted width over-corrects when the width grows several-fold
-  (see :meth:`var_bias`); see :mod:`width_debias.calibration`.
+  (see :meth:`sigma2_bias`); see :mod:`width_debias.calibration`.
 
-The selection between the two is automatic: pass a ``variance`` argument to
-:meth:`var_bias` or :meth:`rel_variance` to trigger the 2-D lookup when the
+The selection between the two is automatic: pass a ``sigma2`` argument to
+:meth:`sigma2_bias` or :meth:`rel_variance` to trigger the 2-D lookup when the
 2-D table is present; otherwise the 1-D fallback runs. The two read
-``variance`` on different scales. :meth:`var_bias` (and :meth:`var_bias_se`,
-:meth:`var_bias_factor`) take an observed fitted variance, or another width
+``sigma2`` on different scales. :meth:`sigma2_bias` (and :meth:`sigma2_bias_se`,
+:meth:`sigma2_bias_factor`) take an observed fitted variance, or another width
 on that scale at which to read the lookup, and find the true width it implies
 by a fixed-point iteration;
 :meth:`rel_variance` and :meth:`frame_variance` take a true width, which
-:meth:`implied_true_variance` computes from an observed one.
+:meth:`implied_sigma2` computes from an observed one.
 """
 from __future__ import annotations
 
@@ -50,14 +50,26 @@ from pathlib import Path
 
 import numpy as np
 
+from ._deprecation import nominal_sigma2_of
 from .montecarlo import Ensemble
 
 # Version of the archive layout :meth:`BiasLookup.save` writes. Version 1 is the
 # first versioned layout; archives without the key predate it.
-LOOKUP_FORMAT_VERSION = 1
+LOOKUP_FORMAT_VERSION = 2
 
 # Archive keys from width-debias 0.4.0 that name a field since renamed.
-_RENAMED_FIELDS = {"cnr_floor": "lowest_calibrated_cnr"}
+# Field names an archive may hold from an earlier release, and their current
+# names: cnr_floor before 0.4.1, and the variance names before the rename to
+# the mean squared width (sigma2), in archives of format 1.
+_FORMER_LOOKUP_FIELDS = {
+    "varbias_grid": "sigma2_bias_grid", "variance_grid": "sigma2_grid",
+    "varbias_2d": "sigma2_bias_2d", "varbias_se_grid": "sigma2_bias_se_grid",
+    "varbias_se_2d": "sigma2_bias_se_2d",
+    "varbias_cov_factor": "sigma2_bias_cov_factor",
+    "width_variance_grid": "width_sigma2_grid",
+    "calibration_variance": "calibration_sigma2",
+}
+_RENAMED_FIELDS = {"cnr_floor": "lowest_calibrated_cnr", **_FORMER_LOOKUP_FIELDS}
 
 
 def _resolve_npz_path(path) -> Path:
@@ -79,9 +91,9 @@ class FrameStats:
     skew: np.ndarray             # sample skewness of MSD per frame
     mean_msd: np.ndarray         # mean fitted MSD per frame
     true_msd: np.ndarray         # ground-truth MSD per frame
-    var_bias: np.ndarray         # E[sigma_hat^2] - sigma^2_true per frame
+    sigma2_bias: np.ndarray         # E[sigma_hat^2] - sigma^2_true per frame
     #                              (the additive variance bias; see DERIVATION.md)
-    var_bias_se: np.ndarray | None = None  # Monte Carlo SE of var_bias per frame
+    sigma2_bias_se: np.ndarray | None = None  # Monte Carlo SE of sigma2_bias per frame
     frame_variance: np.ndarray | None = None  # Var(sigma_hat^2) per frame
 
 
@@ -103,10 +115,10 @@ def frame_stats(ens: Ensemble) -> FrameStats:
     rel_var = np.full(n_frames, np.nan)
     skew = np.full(n_frames, np.nan)
     mean_msd = np.full(n_frames, np.nan)
-    var_bias = np.full(n_frames, np.nan)
-    var_bias_se = np.full(n_frames, np.nan)
+    sigma2_bias = np.full(n_frames, np.nan)
+    sigma2_bias_se = np.full(n_frames, np.nan)
     frame_var = np.full(n_frames, np.nan)
-    true_variance = ens.exp.true_variance
+    nominal_sigma2 = nominal_sigma2_of(ens.exp)
 
     for f in range(n_frames):
         col = ens.msd[:, f]
@@ -117,14 +129,14 @@ def frame_stats(ens: Ensemble) -> FrameStats:
             skew[f] = _skew(col)
             mean_msd[f] = float(np.mean(col))
         # Additive variance bias E[sigma_hat^2] - sigma^2_true (DERIVATION.md s.2).
-        vcol = ens.variance[:, f]
+        vcol = ens.sigma2[:, f]
         vcol = vcol[np.isfinite(vcol)]
         if vcol.size:
-            var_bias[f] = float(np.mean(vcol)) - float(true_variance[f])
+            sigma2_bias[f] = float(np.mean(vcol)) - float(nominal_sigma2[f])
         if vcol.size > 1:
             # The lookup's own Monte Carlo error; propagated into D by
             # weights.calibration_D_se.
-            var_bias_se[f] = float(np.std(vcol, ddof=1) / np.sqrt(vcol.size))
+            sigma2_bias_se[f] = float(np.std(vcol, ddof=1) / np.sqrt(vcol.size))
             # The width variance of this frame alone, a function of its own
             # CNR. rel_variance above also carries this ensemble's t = 0 frame,
             # which belongs to the calibration's CNR_0, not the application's.
@@ -134,7 +146,7 @@ def frame_stats(ens: Ensemble) -> FrameStats:
     return FrameStats(cnr=ens.cnr_frame, trunc_fraction=trunc,
                       at_wall_fraction=at_wall_frac, rel_variance=rel_var,
                       skew=skew, mean_msd=mean_msd, true_msd=ens.exp.true_msd,
-                      var_bias=var_bias, var_bias_se=var_bias_se,
+                      sigma2_bias=sigma2_bias, sigma2_bias_se=sigma2_bias_se,
                       frame_variance=frame_var)
 
 
@@ -235,18 +247,18 @@ def _bilinear_se(x_grid: np.ndarray, y_grid: np.ndarray, se_table: np.ndarray,
 
 @dataclass
 class BiasLookup:
-    """Per-frame CNR (+ optional variance) -> (p, rel_variance, var_bias).
+    """Per-frame CNR (+ optional variance) -> (p, rel_variance, sigma2_bias).
 
     Two calibration modes share one API; see module docstring.
 
     Attributes
     ----------
-    cnr_grid, p_grid, relvar_grid, varbias_grid : the 1-D lookup arrays
+    cnr_grid, p_grid, relvar_grid, sigma2_bias_grid : the 1-D lookup arrays
         (always present; the 2-D path also fills them with the variance-grid
         mean of each row so 1-D queries still work).
-    variance_grid, varbias_2d, relvar_2d : the 2-D lookups (``None`` for a
+    sigma2_grid, sigma2_bias_2d, relvar_2d : the 2-D lookups (``None`` for a
         1-D calibration).
-    varbias_se_grid, varbias_se_2d : Monte Carlo SE of each var_bias point
+    sigma2_bias_se_grid, sigma2_bias_se_2d : Monte Carlo SE of each sigma2_bias point
         (``None`` for a model built or saved without it). They give the
         calibration's own error, which :func:`~width_debias.weights.calibration_D_se`
         propagates into D.
@@ -254,14 +266,14 @@ class BiasLookup:
         models from :meth:`from_stats`; ``None`` for models built or saved
         without it, which weight by the ``relvar_grid`` MSD-point variance).
         See :meth:`frame_variance`.
-    varbias_cov_factor : (n_grid, p) factor F of the covariance F F^T of the
-        smoothed ``varbias_grid`` (models from :meth:`from_cells`). Smoothed
+    sigma2_bias_cov_factor : (n_grid, p) factor F of the covariance F F^T of the
+        smoothed ``sigma2_bias_grid`` (models from :meth:`from_cells`). Smoothed
         values are correlated, so the calibration SE of D needs the full
         covariance, not per-point SEs.
-    width_variance_grid, width_scale_grid, calibration_variance : the
+    width_sigma2_grid, width_scale_grid, calibration_sigma2 : the
         leading-order bias at a true variance over its value at
-        ``calibration_variance`` and equal CNR (:meth:`from_cells` with a width
-        table). When present, a variance passed to :meth:`var_bias` rescales
+        ``calibration_sigma2`` and equal CNR (:meth:`from_cells` with a width
+        table). When present, a variance passed to :meth:`sigma2_bias` rescales
         the lookup to that width; see :meth:`_width_lookup_point`.
     lowest_calibrated_cnr : the lowest CNR the calibration covers, for
         provenance. Every lookup takes the edge value outside ``cnr_grid``.
@@ -281,19 +293,19 @@ class BiasLookup:
     cnr_grid: np.ndarray
     p_grid: np.ndarray
     relvar_grid: np.ndarray
-    varbias_grid: np.ndarray
+    sigma2_bias_grid: np.ndarray
     # Optional 2-D extensions, set by from_calibration().
-    variance_grid: np.ndarray | None = None
-    varbias_2d: np.ndarray | None = None
+    sigma2_grid: np.ndarray | None = None
+    sigma2_bias_2d: np.ndarray | None = None
     relvar_2d: np.ndarray | None = None
-    varbias_se_grid: np.ndarray | None = None
-    varbias_se_2d: np.ndarray | None = None
+    sigma2_bias_se_grid: np.ndarray | None = None
+    sigma2_bias_se_2d: np.ndarray | None = None
     framevar_grid: np.ndarray | None = None
     # Optional Fisher-anchored extensions, set by from_cells().
-    varbias_cov_factor: np.ndarray | None = None
-    width_variance_grid: np.ndarray | None = None
+    sigma2_bias_cov_factor: np.ndarray | None = None
+    width_sigma2_grid: np.ndarray | None = None
     width_scale_grid: np.ndarray | None = None
-    calibration_variance: float | None = None
+    calibration_sigma2: float | None = None
     lowest_calibrated_cnr: float | None = None
     pixel_x: np.ndarray | None = None
     model_spec: str | None = None
@@ -308,20 +320,20 @@ class BiasLookup:
         cnr = np.concatenate([s.cnr for s in stats_list])
         p = np.concatenate([s.trunc_fraction for s in stats_list])
         rv = np.concatenate([s.rel_variance for s in stats_list])
-        vb = np.concatenate([s.var_bias for s in stats_list])
+        vb = np.concatenate([s.sigma2_bias for s in stats_list])
         good = (np.isfinite(cnr) & np.isfinite(p) & np.isfinite(rv)
                 & np.isfinite(vb) & (cnr > 0))
         order = np.argsort(cnr[good])
         se = fv = None
-        if all(s.var_bias_se is not None for s in stats_list):
-            se = np.concatenate([s.var_bias_se for s in stats_list])[good][order]
+        if all(s.sigma2_bias_se is not None for s in stats_list):
+            se = np.concatenate([s.sigma2_bias_se for s in stats_list])[good][order]
         if all(s.frame_variance is not None for s in stats_list):
             fv = np.concatenate([s.frame_variance for s in stats_list])[good][order]
         return cls(cnr_grid=cnr[good][order],
                    p_grid=p[good][order],
                    relvar_grid=rv[good][order],
-                   varbias_grid=vb[good][order],
-                   varbias_se_grid=se,
+                   sigma2_bias_grid=vb[good][order],
+                   sigma2_bias_se_grid=se,
                    framevar_grid=fv)
 
     @classmethod
@@ -334,8 +346,8 @@ class BiasLookup:
         relic of the 1-D mode and is unused by ``subtract`` / ``mas``.
         """
         cnr = np.asarray(calib.cnr_grid, float)
-        var_g = np.asarray(calib.variance_grid, float)
-        vb2 = np.asarray(calib.var_bias, float)
+        var_g = np.asarray(calib.sigma2_grid, float)
+        vb2 = np.asarray(calib.sigma2_bias, float)
         rv2 = np.asarray(calib.rel_variance, float)
         # 1-D marginals: mean over the variance grid, for the no-variance path.
         vb_1d = np.nanmean(vb2, axis=1)
@@ -353,12 +365,12 @@ class BiasLookup:
             cnr_grid=cnr[order],
             p_grid=p_1d[order],
             relvar_grid=rv_1d[order],
-            varbias_grid=vb_1d[order],
-            variance_grid=var_g,
-            varbias_2d=vb2[order, :],
+            sigma2_bias_grid=vb_1d[order],
+            sigma2_grid=var_g,
+            sigma2_bias_2d=vb2[order, :],
             relvar_2d=rv2[order, :],
-            varbias_se_grid=se_1d[order],
-            varbias_se_2d=se2[order, :],
+            sigma2_bias_se_grid=se_1d[order],
+            sigma2_bias_se_2d=se2[order, :],
         )
 
     @classmethod
@@ -369,7 +381,7 @@ class BiasLookup:
 
         ``cells`` is a :class:`~width_debias.calibration.CalibrationCells`;
         ``terms`` the :class:`~width_debias.fisher.LeadingOrderTerms` of the
-        same model and pixel grid. The bias is written var_bias = L(CNR)
+        same model and pixel grid. The bias is written sigma2_bias = L(CNR)
         rho(CNR): L = ``terms.bias_coef`` / CNR^2 is the leading-order bias (the
         width's Fisher variance), and rho, the ratio of the Monte Carlo bias to
         L, is smoothed over every cell with a P-spline that equals
@@ -435,13 +447,13 @@ class BiasLookup:
         framevar = terms.framevar_coef / grid ** 2 * np.exp(framevar_fit.evaluate(grid_u))
         return cls(cnr_grid=grid, p_grid=np.zeros_like(grid),
                    relvar_grid=framevar,
-                   varbias_grid=grid_leading * (offset + design @ ratio_fit.coef),
-                   varbias_se_grid=np.linalg.norm(factor, axis=1),
+                   sigma2_bias_grid=grid_leading * (offset + design @ ratio_fit.coef),
+                   sigma2_bias_se_grid=np.linalg.norm(factor, axis=1),
                    framevar_grid=framevar,
-                   varbias_cov_factor=factor,
-                   width_variance_grid=terms.variance_grid,
+                   sigma2_bias_cov_factor=factor,
+                   width_sigma2_grid=terms.sigma2_grid,
                    width_scale_grid=terms.bias_scale,
-                   calibration_variance=terms.variance_cal,
+                   calibration_sigma2=terms.sigma2_cal,
                    lowest_calibrated_cnr=float(cnr.min()),
                    pixel_x=cells.pixel_x,
                    model_spec=cells.model_spec)
@@ -451,36 +463,36 @@ class BiasLookup:
     # ------------------------------------------------------------------
     @property
     def is_2d(self) -> bool:
-        return self.variance_grid is not None and self.varbias_2d is not None
+        return self.sigma2_grid is not None and self.sigma2_bias_2d is not None
 
     @property
     def is_width_scaled(self) -> bool:
         return (self.width_scale_grid is not None
-                and self.width_variance_grid is not None
-                and self.calibration_variance is not None)
+                and self.width_sigma2_grid is not None
+                and self.calibration_sigma2 is not None)
 
     @property
     def is_width_aware(self) -> bool:
         """Whether a width argument changes the lookup (2-D, or 1-D with a width table)."""
         return self.is_2d or self.is_width_scaled
 
-    def implied_true_variance(self, cnr, variance, n_iter: int = 4) -> np.ndarray:
+    def implied_sigma2(self, cnr, sigma2, n_iter: int = 4) -> np.ndarray:
         """The true width an observed fitted variance (or a reading width) implies.
 
-        ``variance - var_bias(cnr, variance)``, the point the fixed-point
-        iteration of :meth:`var_bias` reads the bias at. The weights
+        ``variance - sigma2_bias(cnr, variance)``, the point the fixed-point
+        iteration of :meth:`sigma2_bias` reads the bias at. The weights
         (:meth:`rel_variance`, :meth:`frame_variance`) and the calibration SE
         are read at the same point, so they take it from here.
         """
-        variance = np.asarray(variance, float)
-        return variance - self.var_bias(cnr, variance, n_iter)
+        sigma2 = np.asarray(sigma2, float)
+        return sigma2 - self.sigma2_bias(cnr, sigma2, n_iter)
 
     def p(self, cnr) -> np.ndarray:
         """Interpolated truncation fraction at the given per-frame CNR."""
         return np.interp(cnr, self.cnr_grid, self.p_grid,
                          left=self.p_grid[0], right=self.p_grid[-1])
 
-    def var_bias(self, cnr, variance=None, n_iter: int = 4):
+    def sigma2_bias(self, cnr, sigma2=None, n_iter: int = 4):
         """Interpolated additive variance bias.
 
         ``E[sigma_hat^2] - sigma^2_true``. To leading order it is the width's
@@ -488,7 +500,7 @@ class BiasLookup:
         :mod:`width_debias.fisher`); subtracting it per frame removes the bias
         the MSD slope would otherwise inherit.
 
-        With a 2-D calibration **and** a ``variance`` argument (the observed
+        With a 2-D calibration **and** a ``sigma2`` argument (the observed
         raw fitted variance), looks up the bias at (CNR, sigma^2_true)
         jointly; otherwise falls back to the 1-D lookup on CNR alone.
 
@@ -502,7 +514,7 @@ class BiasLookup:
         re-query. Three or four iterations suffice; the bias used for the
         correction is the lookup at the converged estimate.
 
-        **Choice of reading width.** ``variance`` is the width at which the
+        **Choice of reading width.** ``sigma2`` is the width at which the
         lookup is read, standing in for the unknown true sigma^2, and any
         array can be passed. Reading each frame at its own sigma_hat^2 (the
         usual call) over-corrects when sigma^2
@@ -520,30 +532,30 @@ class BiasLookup:
         ``smoothed_key`` in ``br_halide_highn_perframe.py`` for a worked
         example and its limits (below CNR_0 ~15 no reading width determined D).
 
-        With a width table (:meth:`from_cells`) and a ``variance``, the 1-D
+        With a width table (:meth:`from_cells`) and a ``sigma2``, the 1-D
         lookup is rescaled to that width (:meth:`_width_lookup_point`), with
         the same fixed-point iteration. Because the leading bias scales as
         sigma, not sigma^2, an error in the reading width moves it about half
-        as much as in the 2-D lookup. A model with neither ignores ``variance``.
+        as much as in the 2-D lookup. A model with neither ignores ``sigma2``.
         """
-        if variance is None or not self.is_width_aware:
-            return np.interp(cnr, self.cnr_grid, self.varbias_grid,
-                             left=self.varbias_grid[0],
-                             right=self.varbias_grid[-1])
+        if sigma2 is None or not self.is_width_aware:
+            return np.interp(cnr, self.cnr_grid, self.sigma2_bias_grid,
+                             left=self.sigma2_bias_grid[0],
+                             right=self.sigma2_bias_grid[-1])
         if self.is_2d:
             def bias_at(sigma2):
-                return _bilinear(self.cnr_grid, self.variance_grid,
-                                 self.varbias_2d, cnr, sigma2)
-            var_lo, var_hi = self.variance_grid[0], self.variance_grid[-1]
+                return _bilinear(self.cnr_grid, self.sigma2_grid,
+                                 self.sigma2_bias_2d, cnr, sigma2)
+            var_lo, var_hi = self.sigma2_grid[0], self.sigma2_grid[-1]
         else:
             def bias_at(sigma2):
                 scale, cnr_eq = self._width_lookup_point(cnr, sigma2)
-                return scale * np.interp(cnr_eq, self.cnr_grid, self.varbias_grid)
-            var_lo, var_hi = self.width_variance_grid[0], self.width_variance_grid[-1]
-        return _fixed_point_bias(np.asarray(variance, float), bias_at,
+                return scale * np.interp(cnr_eq, self.cnr_grid, self.sigma2_bias_grid)
+            var_lo, var_hi = self.width_sigma2_grid[0], self.width_sigma2_grid[-1]
+        return _fixed_point_bias(np.asarray(sigma2, float), bias_at,
                                  float(var_lo), float(var_hi), n_iter)
 
-    def _width_lookup_point(self, cnr, variance):
+    def _width_lookup_point(self, cnr, sigma2):
         """Scale q and equivalent CNR at which the calibration curve is read.
 
         The leading bias at true variance v is r(v) A_cal / CNR^2, with r the
@@ -551,42 +563,42 @@ class BiasLookup:
         q = v / v_cal, and multiplying by q reproduces that exactly, and puts
         the higher-order residual at the CNR of equal relative width precision,
         Var(sigma_hat) / sigma^2, which is what it depends on in the continuum
-        limit. ``variance`` is clipped to the table.
+        limit. ``sigma2`` is clipped to the table.
         """
-        variance = np.clip(np.asarray(variance, float), self.width_variance_grid[0],
-                           self.width_variance_grid[-1])
-        ratio = np.interp(variance, self.width_variance_grid, self.width_scale_grid)
-        scale = variance / self.calibration_variance
+        sigma2 = np.clip(np.asarray(sigma2, float), self.width_sigma2_grid[0],
+                           self.width_sigma2_grid[-1])
+        ratio = np.interp(sigma2, self.width_sigma2_grid, self.width_scale_grid)
+        scale = sigma2 / self.calibration_sigma2
         return scale, np.asarray(cnr, float) * np.sqrt(scale / ratio)
 
-    def var_bias_factor(self, cnr, variance=None, n_iter: int = 4) -> np.ndarray:
-        """Rows M with Cov(looked-up var_bias) = M M^T (needs ``varbias_cov_factor``).
+    def sigma2_bias_factor(self, cnr, sigma2=None, n_iter: int = 4) -> np.ndarray:
+        """Rows M with Cov(looked-up sigma2_bias) = M M^T (needs ``sigma2_bias_cov_factor``).
 
         The interpolation weights of the lookup applied to the grid's
         covariance factor, rescaled by the width table when one is used.
         """
         cnr_arr = np.atleast_1d(np.asarray(cnr, float))
-        if variance is None or not self.is_width_scaled:
-            return _interp_matrix(cnr_arr, self.cnr_grid) @ self.varbias_cov_factor
-        sigma2_true = self.implied_true_variance(
-            cnr_arr, np.atleast_1d(np.asarray(variance, float)), n_iter)
+        if sigma2 is None or not self.is_width_scaled:
+            return _interp_matrix(cnr_arr, self.cnr_grid) @ self.sigma2_bias_cov_factor
+        sigma2_true = self.implied_sigma2(
+            cnr_arr, np.atleast_1d(np.asarray(sigma2, float)), n_iter)
         scale, cnr_eq = self._width_lookup_point(cnr_arr, sigma2_true)
         return scale[:, None] * (_interp_matrix(cnr_eq, self.cnr_grid)
-                                 @ self.varbias_cov_factor)
+                                 @ self.sigma2_bias_cov_factor)
 
-    def var_bias_cov(self, cnr, variance=None, n_iter: int = 4) -> np.ndarray:
+    def sigma2_bias_cov(self, cnr, sigma2=None, n_iter: int = 4) -> np.ndarray:
         """Covariance of the looked-up biases at several frames.
 
         Smoothed calibrations correlate neighbouring lookups; a raw per-cell
         lookup does not, so without a covariance factor this is diagonal.
         """
-        if self.varbias_cov_factor is None:
-            return np.diag(np.atleast_1d(self.var_bias_se(cnr, variance, n_iter)) ** 2)
-        rows = self.var_bias_factor(cnr, variance, n_iter)
+        if self.sigma2_bias_cov_factor is None:
+            return np.diag(np.atleast_1d(self.sigma2_bias_se(cnr, sigma2, n_iter)) ** 2)
+        rows = self.sigma2_bias_factor(cnr, sigma2, n_iter)
         return rows @ rows.T
 
-    def var_bias_se(self, cnr, variance=None, n_iter: int = 4):
-        """Monte Carlo SE of the looked-up :meth:`var_bias`.
+    def sigma2_bias_se(self, cnr, sigma2=None, n_iter: int = 4):
+        """Monte Carlo SE of the looked-up :meth:`sigma2_bias`.
 
         The calibration is a finite Monte Carlo, so every subtracted bias
         carries an error the measurement's own SE does not see. At low CNR it
@@ -597,33 +609,33 @@ class BiasLookup:
         the D-free 1-D grid each point is its own ensemble frame, the frames of
         one ensemble are uncorrelated, and the per-point SE matches the spread
         over 16 independent calibrations). With
-        a 2-D model and a ``variance``, it is evaluated at the same
-        fixed-point estimate of sigma^2_true that :meth:`var_bias` uses.
+        a 2-D model and a ``sigma2``, it is evaluated at the same
+        fixed-point estimate of sigma^2_true that :meth:`sigma2_bias` uses.
         A smoothed model (:meth:`from_cells`) takes the SE from its covariance
         factor, which also covers the correlation between grid neighbours.
         Returns NaN when the model carries no SE (a model built or saved
         without it).
         """
         cnr_arr = np.asarray(cnr, float)
-        if self.varbias_cov_factor is not None:
-            se = np.linalg.norm(self.var_bias_factor(cnr_arr, variance, n_iter), axis=1)
+        if self.sigma2_bias_cov_factor is not None:
+            se = np.linalg.norm(self.sigma2_bias_factor(cnr_arr, sigma2, n_iter), axis=1)
             return float(se[0]) if np.ndim(cnr_arr) == 0 else se
-        if variance is None or not self.is_2d:
-            if self.varbias_se_grid is None:
+        if sigma2 is None or not self.is_2d:
+            if self.sigma2_bias_se_grid is None:
                 return np.full(np.shape(cnr_arr), np.nan) if np.ndim(cnr_arr) else np.nan
-            return _interp_se(cnr_arr, self.cnr_grid, self.varbias_se_grid)
-        if self.varbias_se_2d is None:
+            return _interp_se(cnr_arr, self.cnr_grid, self.sigma2_bias_se_grid)
+        if self.sigma2_bias_se_2d is None:
             return np.full(np.shape(cnr_arr), np.nan) if np.ndim(cnr_arr) else np.nan
-        sigma2_true = np.clip(self.implied_true_variance(cnr_arr, variance, n_iter),
-                              float(self.variance_grid[0]),
-                              float(self.variance_grid[-1]))
-        return _bilinear_se(self.cnr_grid, self.variance_grid,
-                            self.varbias_se_2d, cnr_arr, sigma2_true)
+        sigma2_true = np.clip(self.implied_sigma2(cnr_arr, sigma2, n_iter),
+                              float(self.sigma2_grid[0]),
+                              float(self.sigma2_grid[-1]))
+        return _bilinear_se(self.cnr_grid, self.sigma2_grid,
+                            self.sigma2_bias_se_2d, cnr_arr, sigma2_true)
 
-    def frame_variance(self, cnr, variance=None):
+    def frame_variance(self, cnr, sigma2=None):
         """Interpolated per-frame ``Var(sigma_hat^2)`` at the given CNR (1-D).
 
-        With a width table and an explicit ``variance`` (a true width), the
+        With a width table and an explicit ``sigma2`` (a true width), the
         lookup is rescaled to that width (Var(sigma_hat^2) = 4 v Var(sigma_hat)
         to leading order, so the same table serves).
         :func:`~width_debias.weights.msd_and_weights` passes the true width a
@@ -644,31 +656,31 @@ class BiasLookup:
         """
         if self.framevar_grid is None:
             return None
-        if variance is None or not self.is_width_scaled:
+        if sigma2 is None or not self.is_width_scaled:
             return np.interp(cnr, self.cnr_grid, self.framevar_grid,
                              left=self.framevar_grid[0], right=self.framevar_grid[-1])
-        scale, cnr_eq = self._width_lookup_point(cnr, variance)
+        scale, cnr_eq = self._width_lookup_point(cnr, sigma2)
         return scale ** 2 * np.interp(cnr_eq, self.cnr_grid, self.framevar_grid)
 
-    def rel_variance(self, cnr, variance=None):
+    def rel_variance(self, cnr, sigma2=None):
         """Interpolated variance of the (fitted-variance) point.
 
         With a 1-D calibration from :meth:`from_stats` this is the MSD-point
         variance ``Var(sigma_hat^2(t) - sigma_hat^2(0))`` empirically measured
         per CNR; from :meth:`from_cells` it is the per-frame ``Var(sigma_hat^2)``
         (a copy of ``framevar_grid``). With a 2-D calibration and a
-        ``variance`` (a true width) it is the per-frame ``Var(sigma_hat^2)`` at
+        ``sigma2`` (a true width) it is the per-frame ``Var(sigma_hat^2)`` at
         that width; without one, its average over the variance grid.
         :func:`~width_debias.weights.msd_and_weights` weights by it, read at the
         true width a reading width implies, or averaged, never at a frame's
         own fitted variance.
         """
-        if variance is None or not self.is_2d:
+        if sigma2 is None or not self.is_2d:
             return np.interp(cnr, self.cnr_grid, self.relvar_grid,
                              left=self.relvar_grid[0],
                              right=self.relvar_grid[-1])
-        return _bilinear(self.cnr_grid, self.variance_grid, self.relvar_2d,
-                         cnr, variance)
+        return _bilinear(self.cnr_grid, self.sigma2_grid, self.relvar_2d,
+                         cnr, sigma2)
 
     # ------------------------------------------------------------------
     # Persistence
@@ -677,7 +689,7 @@ class BiasLookup:
         """Save every field that is set to one ``.npz`` archive.
 
         Unset fields are omitted rather than written empty: an empty
-        ``variance_grid`` would read back as a 2-D model, and scripts that pass
+        ``sigma2_grid`` would read back as a 2-D model, and scripts that pass
         an archive's keys straight to the constructor keep working. Like
         ``np.savez``, a path without the ``.npz`` suffix gets one; :meth:`load`
         accepts the path as given here.
@@ -713,3 +725,17 @@ class BiasLookup:
                           "MSD-point weights (frame 0 at weight 0) for this lookup",
                           stacklevel=2)
         return model
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_kwargs, renamed_method, with_renamed_fields  # noqa: E402
+
+with_renamed_fields(FrameStats, {"var_bias": "sigma2_bias", "var_bias_se": "sigma2_bias_se"})
+with_renamed_fields(BiasLookup, _FORMER_LOOKUP_FIELDS)
+for _old, _new in (("var_bias", "sigma2_bias"), ("var_bias_se", "sigma2_bias_se"),
+                   ("var_bias_cov", "sigma2_bias_cov"), ("var_bias_factor", "sigma2_bias_factor"),
+                   ("implied_true_variance", "implied_sigma2")):
+    setattr(BiasLookup, _old, renamed_method(_old, _new, {"variance": "sigma2"}))
+del _old, _new
+BiasLookup.frame_variance = renamed_kwargs({"variance": "sigma2"})(BiasLookup.frame_variance)
+BiasLookup.rel_variance = renamed_kwargs({"variance": "sigma2"})(BiasLookup.rel_variance)

@@ -20,7 +20,7 @@ run for each of:
 Every model exposes the same two-method interface used by ``montecarlo``:
 
 * ``noise_free_series(exp)`` -- the clean profile stack for an Experiment.
-* ``fit_variance(x, y)``     -- fit one noisy profile, return its diffusive
+* ``fit_sigma2(x, y)``     -- fit one noisy profile, return its diffusive
   variance as a :class:`~width_debias.fit.FrameFit`.
 
 For every model the *diffusive variance* (the quantity that grows as
@@ -35,8 +35,9 @@ import numpy as np
 from scipy.special import gamma as _gamma
 from scipy.special import voigt_profile as _voigt
 
+from ._deprecation import nominal_sigma2_of
 from .fit import (FrameFit, _curve_fit_scaled, _unusable_frame,
-                  fit_variance as _fit_gaussian_variance)
+                  fit_sigma2 as _fit_gaussian_sigma2)
 from .simulate import Experiment, _require_psf_hwhm, gaussian, noise_free_series as _gaussian_series
 
 
@@ -46,24 +47,24 @@ from .simulate import Experiment, _require_psf_hwhm, gaussian, noise_free_series
 class GaussianModel:
     """Pure Gaussian profile; the baseline model.
 
-    ``max_var`` is the optional upper bound on the fitted variance, forwarded to
-    :func:`width_debias.fit.fit_variance`. The default (``None``) uses the
+    ``max_sigma2`` is the optional upper bound on the fitted variance, forwarded to
+    :func:`width_debias.fit.fit_sigma2`. The default (``None``) uses the
     ``span^2`` bound (the full field of view); pass a physical cap ``(G * sigma0) ** 2`` when
     the output window is far wider than the spot, so the low-CNR fit cannot
     wander out to the window scale. It must match between calibration and
-    application (see :func:`width_debias.fit.fit_variance`).
+    application (see :func:`width_debias.fit.fit_sigma2`).
     """
 
     name = "gaussian"
 
-    def __init__(self, max_var: float | None = None):
-        self.max_var = max_var
+    def __init__(self, max_sigma2: float | None = None):
+        self.max_sigma2 = max_sigma2
 
     def noise_free_series(self, exp: Experiment) -> np.ndarray:
         return _gaussian_series(exp)
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
-        return _fit_gaussian_variance(x, y, max_var=self.max_var)
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+        return _fit_gaussian_sigma2(x, y, max_sigma2=self.max_sigma2)
 
 
 # --------------------------------------------------------------------------
@@ -96,10 +97,10 @@ class VoigtModel:
         x = exp.x
         return np.array([
             _voigt_peaknorm(x, a, exp.mean, np.sqrt(v), self.gamma)
-            for a, v in zip(exp.amplitude, exp.true_variance)
+            for a, v in zip(exp.amplitude, nominal_sigma2_of(exp))
         ])
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         if (unusable := _unusable_frame(x, y)) is not None:
@@ -136,7 +137,7 @@ class VoigtModel:
             sigma_g, amp, ok = sg0, amp0, False
 
         at_wall = sigma_g <= 2 * sg_min
-        return FrameFit(variance=sigma_g ** 2, amplitude=amp,
+        return FrameFit(sigma2=sigma_g ** 2, amplitude=amp,
                         at_wall=bool(at_wall), ok=ok)
 
 
@@ -174,22 +175,22 @@ class GeneralizedGaussianModel:
     name: str = "generalized_gaussian"
 
     @property
-    def var_factor(self) -> float:
+    def sigma2_factor(self) -> float:
         return _genstd_var_factor(self.shape)
 
-    def _scale_for_variance(self, variance: np.ndarray) -> np.ndarray:
-        return np.sqrt(np.asarray(variance, float) / self.var_factor)
+    def _scale_for_sigma2(self, sigma2: np.ndarray) -> np.ndarray:
+        return np.sqrt(np.asarray(sigma2, float) / self.sigma2_factor)
 
     def noise_free_series(self, exp: Experiment) -> np.ndarray:
         check_spreading_peak(exp, self)
         x = exp.x
-        scales = self._scale_for_variance(exp.true_variance)
+        scales = self._scale_for_sigma2(nominal_sigma2_of(exp))
         return np.array([
             _gen_gaussian(x, a, exp.mean, s, self.shape)
             for a, s in zip(exp.amplitude, scales)
         ])
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         if (unusable := _unusable_frame(x, y)) is not None:
@@ -218,8 +219,8 @@ class GeneralizedGaussianModel:
             scale, amp, ok = s0, amp0, False
 
         at_wall = scale <= 2 * s_min
-        variance = scale ** 2 * self.var_factor
-        return FrameFit(variance=variance, amplitude=amp,
+        sigma2 = scale ** 2 * self.sigma2_factor
+        return FrameFit(sigma2=sigma2, amplitude=amp,
                         at_wall=bool(at_wall), ok=ok)
 
 
@@ -256,7 +257,7 @@ class MomentModel:
     def noise_free_series(self, exp: Experiment) -> np.ndarray:
         return _gaussian_series(exp)
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         if (unusable := _unusable_frame(x, y)) is not None:
@@ -270,13 +271,13 @@ class MomentModel:
         amp = float(np.nanmax(y))
         if not np.isfinite(total) or total <= 0.0:
             # Negative/zero total signal: a noise-dominated frame, unusable.
-            return FrameFit(variance=np.nan, amplitude=amp,
+            return FrameFit(sigma2=np.nan, amplitude=amp,
                             at_wall=False, ok=False)
 
         mean = float(np.sum(ys * x) / total)
-        variance = float(np.sum(ys * (x - mean) ** 2) / total)
+        sigma2 = float(np.sum(ys * (x - mean) ** 2) / total)
         # The moment estimator is not bounded below.
-        return FrameFit(variance=variance, amplitude=amp,
+        return FrameFit(sigma2=sigma2, amplitude=amp,
                         at_wall=False, ok=True)
 
 
@@ -308,7 +309,7 @@ class UnboundedGaussianModel:
     standard premise behind "an unconstrained fit needs no bias correction".
     The question it answers is "is the correction even needed?".
 
-    The precision is bounded symmetrically to ``+/- 1 / var_min`` (var_min ~ one
+    The precision is bounded symmetrically to ``+/- 1 / sigma2_min`` (sigma2_min ~ one
     pixel squared), with the reported variance ``1 / b`` clipped to ``+/-
     span^2`` near ``b = 0``. The variance parameterisation is deliberately
     avoided: ``sigma^2 = 0`` is an essential singularity of the profile, an
@@ -340,16 +341,16 @@ class UnboundedGaussianModel:
     def noise_free_series(self, exp: Experiment) -> np.ndarray:
         return _gaussian_series(exp)
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
         x = np.asarray(x, float)
         y = np.asarray(y, float)
         if (unusable := _unusable_frame(x, y)) is not None:
             return unusable
         span = float(x[-1] - x[0])
 
-        var_max = span ** 2
-        var_min = (span / x.size) ** 2
-        b_max = 1.0 / var_min               # ~ a one-pixel spike
+        sigma2_max = span ** 2
+        sigma2_min = (span / x.size) ** 2
+        b_max = 1.0 / sigma2_min               # ~ a one-pixel spike
         b0 = 1.0 / (span / 4.0) ** 2        # precision of the broad guess
 
         margin = 0.3 * span
@@ -371,14 +372,14 @@ class UnboundedGaussianModel:
                                      maxfev=5000)
             b, amp = float(popt[1]), float(popt[2])
             ok = True
-            var = float(np.clip(1.0 / b, -var_max, var_max)) if b != 0.0 \
-                else var_max
+            sigma2 = float(np.clip(1.0 / b, -sigma2_max, sigma2_max)) if b != 0.0 \
+                else sigma2_max
         except (RuntimeError, ValueError):
-            var, amp, ok = (span / 4.0) ** 2, amp_max, False
+            sigma2, amp, ok = (span / 4.0) ** 2, amp_max, False
 
         # No wall: the precision passes smoothly through zero, so there is no
         # lower bound to be pinned against.
-        return FrameFit(variance=var, amplitude=amp, at_wall=False, ok=ok)
+        return FrameFit(sigma2=sigma2, amplitude=amp, at_wall=False, ok=ok)
 
 
 # --------------------------------------------------------------------------
@@ -437,16 +438,16 @@ class ConstantBaselineModel:
     would move where the optimiser's step-size test stops it on the flat
     objectives of low-CNR frames.)
 
-    Supported bases: :class:`GaussianModel` (with or without ``max_var``),
+    Supported bases: :class:`GaussianModel` (with or without ``max_sigma2``),
     :class:`VoigtModel` with a fixed ``gamma``, and
     :class:`GeneralizedGaussianModel`. The noise-free series is the base
     model's, at zero baseline.
 
-    The fitted constant is a nuisance parameter: ``fit_variance`` returns a
+    The fitted constant is a nuisance parameter: ``fit_sigma2`` returns a
     :class:`~width_debias.fit.FrameFit` like every other model and discards
     it. A caller who needs it calls :meth:`fit_with_constant`, which returns
     ``(FrameFit, constant)`` from the same fit; the rest of the package uses
-    only ``fit_variance``.
+    only ``fit_sigma2``.
 
     When to use it: only where the data carry a background that cannot be
     removed beforehand, on wide records (see below), and then with a higher
@@ -511,7 +512,7 @@ class ConstantBaselineModel:
     def noise_free_series(self, exp: Experiment) -> np.ndarray:
         return self.base.noise_free_series(exp)
 
-    def fit_variance(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
+    def fit_sigma2(self, x: np.ndarray, y: np.ndarray) -> FrameFit:
         return self.fit_with_constant(x, y)[0]
 
     def fit_with_constant(self, x: np.ndarray, y: np.ndarray) -> tuple[FrameFit, float]:
@@ -529,7 +530,7 @@ class ConstantBaselineModel:
         residual = y - median
         amp_hi = _constant_fit_amplitude_bound(y)
         if isinstance(self.base, GaussianModel):
-            fit, constant = _fit_gaussian_constant(x, residual, self.base.max_var, amp_hi)
+            fit, constant = _fit_gaussian_constant(x, residual, self.base.max_sigma2, amp_hi)
         elif isinstance(self.base, VoigtModel):
             fit, constant = _fit_shape_constant(
                 x, residual, lambda xx, amp, mean, s: _voigt_peaknorm(
@@ -537,7 +538,7 @@ class ConstantBaselineModel:
         else:
             fit, constant = _fit_shape_constant(
                 x, residual, lambda xx, amp, mean, s: _gen_gaussian(
-                    xx, amp, mean, s, self.base.shape), self.base.var_factor, amp_hi)
+                    xx, amp, mean, s, self.base.shape), self.base.sigma2_factor, amp_hi)
         return fit, constant + median
 
 
@@ -569,42 +570,42 @@ _GAUSSIAN_CONSTANT_ROLES = ("position", "length^2", "amplitude", "amplitude")
 _SHAPE_CONSTANT_ROLES = ("amplitude", "position", "length", "amplitude")
 
 
-def _fit_gaussian_constant(x: np.ndarray, r: np.ndarray, max_var: float | None,
+def _fit_gaussian_constant(x: np.ndarray, r: np.ndarray, max_sigma2: float | None,
                            amp_hi: float) -> tuple[FrameFit, float]:
-    """:func:`~width_debias.fit.fit_variance` plus a constant, on a median-subtracted profile."""
+    """:func:`~width_debias.fit.fit_sigma2` plus a constant, on a median-subtracted profile."""
     n = x.size
     span = float(x[-1] - x[0])
-    var_min = (span / n) ** 2
-    var_max = span ** 2 if max_var is None else float(max_var)
-    var0 = min(max((span / 4.0) ** 2, 4.0 * var_min), 0.9 * var_max)
+    sigma2_min = (span / n) ** 2
+    sigma2_max = span ** 2 if max_sigma2 is None else float(max_sigma2)
+    sigma2_0 = min(max((span / 4.0) ** 2, 4.0 * sigma2_min), 0.9 * sigma2_max)
     margin = 0.3 * span
     idx = np.where((x >= x[0] + margin) & (x <= x[-1] - margin))[0]
     mu0 = (float(x[idx][int(np.argmax(np.abs(r[idx])))]) if idx.size
            else float(x[int(np.argmax(np.abs(r)))]))
     amp_max = float(np.max(np.abs(r))) or 1.0
 
-    def model(xx, mu, var, amp, base):
-        return amp * np.exp(-0.5 * (xx - mu) ** 2 / var) + base
+    def model(xx, mu, sigma2, amp, base):
+        return amp * np.exp(-0.5 * (xx - mu) ** 2 / sigma2) + base
 
     try:
-        popt = _curve_fit_scaled(model, x, r, p0=[mu0, var0, amp_max, 0.0],
-                                 bounds=([x[0] + margin, var_min, 0.0, -np.inf],
-                                         [x[-1] - margin, var_max, amp_hi, np.inf]),
+        popt = _curve_fit_scaled(model, x, r, p0=[mu0, sigma2_0, amp_max, 0.0],
+                                 bounds=([x[0] + margin, sigma2_min, 0.0, -np.inf],
+                                         [x[-1] - margin, sigma2_max, amp_hi, np.inf]),
                                  roles=_GAUSSIAN_CONSTANT_ROLES, maxfev=5000)
-        var, amp, constant, ok = float(popt[1]), float(popt[2]), float(popt[3]), True
+        sigma2, amp, constant, ok = float(popt[1]), float(popt[2]), float(popt[3]), True
     except (RuntimeError, ValueError):
-        var, amp, constant, ok = var0, amp_max, 0.0, False
-    return (FrameFit(variance=var, amplitude=amp, at_wall=bool(var <= 2.0 * var_min), ok=ok),
+        sigma2, amp, constant, ok = sigma2_0, amp_max, 0.0, False
+    return (FrameFit(sigma2=sigma2, amplitude=amp, at_wall=bool(sigma2 <= 2.0 * sigma2_min), ok=ok),
             constant)
 
 
-def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, var_factor: float,
+def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, sigma2_factor: float,
                         amp_hi: float) -> tuple[FrameFit, float]:
     """The Voigt or generalized-Gaussian fit (fixed shape) plus a constant.
 
     ``profile(x, amp, mean, s)`` is the peak-normalised shape at width
     parameter ``s`` (sigma_G for Voigt, the scale for the generalized
-    Gaussian); the variance is ``s**2 * var_factor``.
+    Gaussian); the variance is ``s**2 * sigma2_factor``.
     """
     span = float(x[-1] - x[0])
     s_min = span / x.size
@@ -624,7 +625,7 @@ def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, var_factor: float
         s, amp, constant, ok = float(popt[2]), float(popt[0]), float(popt[3]), True
     except (RuntimeError, ValueError):
         s, amp, constant, ok = s0, amp0, 0.0, False
-    return (FrameFit(variance=s ** 2 * var_factor, amplitude=amp,
+    return (FrameFit(sigma2=s ** 2 * sigma2_factor, amplitude=amp,
                      at_wall=bool(s <= 2 * s_min), ok=ok), constant)
 
 
@@ -709,3 +710,15 @@ def spec_tag(spec: str) -> str:
         return spec_tag(spec[:-len(_CONSTANT_SUFFIX)]) + "_constant"
     name, _, shape = spec.partition(":")
     return f"{name}_p{float(shape):g}" if shape else name
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_attribute, renamed_kwargs, renamed_method  # noqa: E402
+
+for _model in (GaussianModel, VoigtModel, GeneralizedGaussianModel, MomentModel,
+               UnboundedGaussianModel, ConstantBaselineModel):
+    _model.fit_variance = renamed_method("fit_variance", "fit_sigma2")
+del _model
+GaussianModel.__init__ = renamed_kwargs({"max_var": "max_sigma2"})(GaussianModel.__init__)
+GaussianModel.max_var = renamed_attribute("max_var", "max_sigma2")
+GeneralizedGaussianModel.var_factor = renamed_attribute("var_factor", "sigma2_factor")

@@ -20,7 +20,7 @@ approximation breaks down.
 noise per cell dominates the per-cell bias estimate and the resulting lookup
 is too noisy to use without substantial additional sample budget (n_runs
 >~ 5000 per cell, plus post-hoc smoothing). The fixed-point inversion in
-:meth:`BiasLookup.var_bias` compensates for the lookup-at-biased-sigma^2
+:meth:`BiasLookup.sigma2_bias` compensates for the lookup-at-biased-sigma^2
 issue but cannot rescue the underlying MC noise.
 """
 from __future__ import annotations
@@ -33,6 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ._deprecation import call_fit_sigma2
 from .bias_lookup import _resolve_npz_path
 from .models import MODELS, ConstantBaselineModel, GaussianModel
 from .montecarlo import _resolve_workers
@@ -41,11 +42,11 @@ from .simulate import Experiment
 
 @dataclass
 class CalibrationGrid:
-    """A 2-D lookup of ``var_bias`` and ``rel_variance`` over (CNR, variance).
+    """A 2-D lookup of ``sigma2_bias`` and ``rel_variance`` over (CNR, variance).
 
-    Built by :func:`calibrate_cnr_sigma2`. ``var_bias[i, j]`` is the empirical
+    Built by :func:`calibrate_cnr_sigma2`. ``sigma2_bias[i, j]`` is the empirical
     ``E[sigma_hat^2] - sigma^2_true`` from ``n_runs`` fits at
-    ``cnr_grid[i]`` and ``variance_grid[j]``. ``rel_variance[i, j]`` is the
+    ``cnr_grid[i]`` and ``sigma2_grid[j]``. ``rel_variance[i, j]`` is the
     sample variance of those fits -- the per-frame ``Var(sigma_hat^2)``.
 
     The grids are 1-D and ascending; bilinear interpolation between cells is
@@ -58,8 +59,8 @@ class CalibrationGrid:
     """
 
     cnr_grid: np.ndarray         # (n_cnr,), ascending
-    variance_grid: np.ndarray    # (n_var,), ascending
-    var_bias: np.ndarray         # (n_cnr, n_var)
+    sigma2_grid: np.ndarray    # (n_var,), ascending
+    sigma2_bias: np.ndarray         # (n_cnr, n_var)
     rel_variance: np.ndarray     # (n_cnr, n_var)
     n_runs: int
     model_name: str
@@ -75,8 +76,8 @@ class CalibrationGrid:
         np.savez_compressed(
             str(path),
             cnr_grid=self.cnr_grid,
-            variance_grid=self.variance_grid,
-            var_bias=self.var_bias,
+            sigma2_grid=self.sigma2_grid,
+            sigma2_bias=self.sigma2_bias,
             rel_variance=self.rel_variance,
             pixel_x=(np.asarray(self.pixel_x, float)
                      if self.pixel_x is not None else np.array([])),
@@ -96,8 +97,8 @@ class CalibrationGrid:
             px = z["pixel_x"]
             return cls(
                 cnr_grid=z["cnr_grid"],
-                variance_grid=z["variance_grid"],
-                var_bias=z["var_bias"],
+                sigma2_grid=z["sigma2_grid" if "sigma2_grid" in z.files else "variance_grid"],
+                sigma2_bias=z["sigma2_bias" if "sigma2_bias" in z.files else "var_bias"],
                 rel_variance=z["rel_variance"],
                 n_runs=int(z["n_runs"][0]),
                 model_name=str(z["model_name"][0]),
@@ -128,9 +129,9 @@ def _check_noise_model(noise_model) -> str:
     return noise_model
 
 
-def _single_frame_profile(model, pixel_x: np.ndarray, variance: float,
+def _single_frame_profile(model, pixel_x: np.ndarray, sigma2: float,
                           amplitude: float) -> np.ndarray:
-    """A noise-free single-frame profile of true variance ``variance`` on ``pixel_x``.
+    """A noise-free single-frame profile of true variance ``sigma2`` on ``pixel_x``.
 
     The profile is evaluated on the given pixels and centred on the grid's
     midpoint, so a grid that does not start at minus its end (one from 0 to 12,
@@ -140,11 +141,11 @@ def _single_frame_profile(model, pixel_x: np.ndarray, variance: float,
     from .fisher import _profile_stack
 
     centre = 0.5 * float(pixel_x[0] + pixel_x[-1])
-    return _profile_stack(model, pixel_x, np.array([float(variance)]),
+    return _profile_stack(model, pixel_x, np.array([float(sigma2)]),
                           np.array([float(amplitude)]), centre)[0]
 
 
-def _cell_fits(model, pixel_x: np.ndarray, cnr: float, variance: float,
+def _cell_fits(model, pixel_x: np.ndarray, cnr: float, sigma2: float,
                amplitude: float, n_runs: int, seed, noise_model: str,
                background: float, read_noise: float, gain: float) -> np.ndarray:
     """Fitted variances of ``n_runs`` noisy single-frame profiles at one cell.
@@ -160,22 +161,22 @@ def _cell_fits(model, pixel_x: np.ndarray, cnr: float, variance: float,
         g = float(gain)
         base_noise = np.sqrt(g * b + rn * rn)   # shot(gain*signal) + read noise
         peak = float(cnr) * base_noise          # CNR = peak / baseline noise
-        clean = _single_frame_profile(model, pixel_x, variance, peak)
+        clean = _single_frame_profile(model, pixel_x, sigma2, peak)
         edge = max(3, pixel_x.size // 8)
         for k in range(n_runs):
             noisy = g * rng.poisson((clean + b) / g).astype(float)  # var = g*signal
             if rn > 0:
                 noisy += rng.normal(0.0, rn, size=clean.shape)
             base = np.median(np.concatenate([noisy[:edge], noisy[-edge:]]))
-            ff = model.fit_variance(pixel_x, noisy - base)
-            fits[k] = ff.variance
+            ff = call_fit_sigma2(model, pixel_x, noisy - base)
+            fits[k] = ff.sigma2
     else:
-        clean = _single_frame_profile(model, pixel_x, variance, amplitude)
+        clean = _single_frame_profile(model, pixel_x, sigma2, amplitude)
         noise_sigma = float(amplitude) / float(cnr)
         for r in range(n_runs):
             noise = rng.normal(0.0, noise_sigma, size=clean.shape)
-            ff = model.fit_variance(pixel_x, clean + noise)
-            fits[r] = ff.variance
+            ff = call_fit_sigma2(model, pixel_x, clean + noise)
+            fits[r] = ff.sigma2
     return fits
 
 
@@ -208,9 +209,9 @@ def _cell_worker(args):
     before the fit, exactly as the application does, so the bias the lookup
     records matches the data's.
     """
-    (i, j, cnr, variance, pixel_x, amplitude, n_runs, seed,
+    (i, j, cnr, sigma2, pixel_x, amplitude, n_runs, seed,
      model, filter_threshold, noise_model, background, read_noise, gain) = args
-    fits = _cell_fits(model, pixel_x, cnr, variance, amplitude, n_runs, seed,
+    fits = _cell_fits(model, pixel_x, cnr, sigma2, amplitude, n_runs, seed,
                       noise_model, background, read_noise, gain)
     good = np.isfinite(fits)
     if good.sum() > 1:
@@ -218,7 +219,7 @@ def _cell_worker(args):
         rv = float(np.var(fits[good], ddof=1))
         keep = good if filter_threshold is None else good & (fits < filter_threshold)
         if keep.sum() > 1:
-            vb = float(fits[keep].mean() - variance)
+            vb = float(fits[keep].mean() - sigma2)
         else:
             vb = float("nan")
     else:
@@ -228,7 +229,7 @@ def _cell_worker(args):
 
 
 def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
-                         variance_grid: np.ndarray | None = None,
+                         sigma2_grid: np.ndarray | None = None,
                          sigma_grid: np.ndarray | None = None,
                          cnr_grid: np.ndarray | None = None,
                          amplitude: float = 1.0, n_runs: int = 300,
@@ -253,7 +254,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     The lookup must be read at a width that stands in for the unknown true
     sigma^2. Reading each frame at its own fitted sigma_hat^2 over-corrects
     when sigma^2 grows several-fold over the measurement; see
-    :meth:`BiasLookup.var_bias` ("Choice of reading width") before applying
+    :meth:`BiasLookup.sigma2_bias` ("Choice of reading width") before applying
     this calibration to fast-spreading data.
 
     Cells can run in parallel (``n_workers``). Each cell's RNG is seeded from
@@ -266,19 +267,19 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
         Defaults to :class:`~width_debias.models.GaussianModel`. Every cell
         fits with this instance as passed, so its settings (the shape exponent
         of :class:`GeneralizedGaussianModel`, the Voigt ``gamma``,
-        ``max_var``) are the ones calibrated. The grid records the model's
+        ``max_sigma2``) are the ones calibrated. The grid records the model's
         name only.
     pixel_x : the spatial axis on which the fit will run. Must match the
         application's pixel grid for the calibration to apply. Defaults to
         the standard :class:`Experiment` grid.
-    variance_grid : the true sigma^2 values to span. Mutually exclusive with
+    sigma2_grid : the true sigma^2 values to span. Mutually exclusive with
         ``sigma_grid``. Defaults to ``np.linspace(0.6, 3.5, 12)`` (in units
         consistent with ``pixel_x``).
     sigma_grid : alternative way to specify the variance axis -- linear-in-
         sigma spacing, which gives denser sampling at small sigma^2 (where
         the bias changes fastest with sigma^2). Internally
-        converted to ``variance_grid = sigma_grid ** 2``. Pass either this
-        or ``variance_grid``, not both.
+        converted to ``sigma2_grid = sigma_grid ** 2``. Pass either this
+        or ``sigma2_grid``, not both.
     cnr_grid : the per-frame CNR values to span. Defaults to log-spaced
         ``np.logspace(np.log10(0.15), np.log10(120), 22)``.
     amplitude : the noise-free peak amplitude. Only its ratio to noise (=
@@ -299,7 +300,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
         failed fits' fallback values included, because the application keeps
         them: dropping the high fits removes the upper tail that carries the
         bias. To reproduce a grid built with a filter, pass the threshold it
-        used (the committed grids used ``5 * variance_grid.max()``).
+        used (the committed grids used ``5 * sigma2_grid.max()``).
         rel_variance is computed over every finite fit either way.
     noise_model : ``"gaussian"`` (additive white noise of standard deviation
         ``amplitude / cnr``) or ``"poisson"`` (the photon-transfer model of
@@ -313,19 +314,19 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     Returns
     -------
     :class:`CalibrationGrid`
-        The 2-D ``var_bias`` and ``rel_variance`` lookups plus the
+        The 2-D ``sigma2_bias`` and ``rel_variance`` lookups plus the
         calibration's geometry (``pixel_x``, ``amplitude``) and metadata.
     """
     if model is None:
         model = GaussianModel()
     if pixel_x is None:
         pixel_x = Experiment().x
-    if variance_grid is not None and sigma_grid is not None:
+    if sigma2_grid is not None and sigma_grid is not None:
         raise ValueError("pass either variance_grid or sigma_grid, not both")
     if sigma_grid is not None:
-        variance_grid = np.asarray(sigma_grid, float) ** 2
-    elif variance_grid is None:
-        variance_grid = np.linspace(0.6, 3.5, 12)
+        sigma2_grid = np.asarray(sigma_grid, float) ** 2
+    elif sigma2_grid is None:
+        sigma2_grid = np.linspace(0.6, 3.5, 12)
     if cnr_grid is None:
         cnr_grid = np.logspace(np.log10(0.15), np.log10(120.0), 22)
     if model_kwargs is not None:
@@ -338,11 +339,11 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
 
     pixel_x = np.asarray(pixel_x, float)
     cnr_grid = np.asarray(cnr_grid, float)
-    variance_grid = np.asarray(variance_grid, float)
+    sigma2_grid = np.asarray(sigma2_grid, float)
 
     n_cnr = cnr_grid.size
-    n_var = variance_grid.size
-    var_bias = np.full((n_cnr, n_var), np.nan)
+    n_var = sigma2_grid.size
+    sigma2_bias = np.full((n_cnr, n_var), np.nan)
     rel_var = np.full((n_cnr, n_var), np.nan)
 
     seed_seq = np.random.SeedSequence(seed)
@@ -350,9 +351,9 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
 
     args_list = []
     for i, cnr in enumerate(cnr_grid):
-        for j, variance in enumerate(variance_grid):
+        for j, sigma2 in enumerate(sigma2_grid):
             args_list.append((
-                i, j, float(cnr), float(variance), pixel_x,
+                i, j, float(cnr), float(sigma2), pixel_x,
                 float(amplitude), int(n_runs), child_seeds[i * n_var + j],
                 model, None if filter_threshold is None else float(filter_threshold),
                 noise_model, float(background), float(read_noise), float(gain),
@@ -367,7 +368,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     if n_workers == 1:
         for args in args_list:
             i, j, vb, rv = _cell_worker(args)
-            var_bias[i, j] = vb
+            sigma2_bias[i, j] = vb
             rel_var[i, j] = rv
             done += 1
             if verbose and (done % milestones == 0 or done == total):
@@ -377,15 +378,15 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
             futures = [ex.submit(_cell_worker, args) for args in args_list]
             for fut in as_completed(futures):
                 i, j, vb, rv = fut.result()
-                var_bias[i, j] = vb
+                sigma2_bias[i, j] = vb
                 rel_var[i, j] = rv
                 done += 1
                 if verbose and (done % milestones == 0 or done == total):
                     _progress(done, total, t0)
 
     return CalibrationGrid(
-        cnr_grid=cnr_grid, variance_grid=variance_grid,
-        var_bias=var_bias, rel_variance=rel_var,
+        cnr_grid=cnr_grid, sigma2_grid=sigma2_grid,
+        sigma2_bias=sigma2_bias, rel_variance=rel_var,
         n_runs=int(n_runs), model_name=model.name,
         pixel_x=pixel_x, amplitude=float(amplitude),
         noise_model=noise_model, background=float(background),
@@ -398,7 +399,7 @@ class CalibrationCells:
     """Single-frame Monte Carlo cells at one true width, over per-frame CNR.
 
     Built by :func:`calibrate_cells`. ``mean_bias[k]`` is the unfiltered
-    ``E[sigma_hat^2] - variance_cal`` over the finite fits of cell k and
+    ``E[sigma_hat^2] - sigma2_cal`` over the finite fits of cell k and
     ``bias_sd[k]`` their standard deviation, so ``bias_sd**2`` is the frame's
     ``Var(sigma_hat^2)``. The cells are the raw material that
     :meth:`~width_debias.bias_lookup.BiasLookup.from_cells` smooths.
@@ -409,7 +410,7 @@ class CalibrationCells:
     bias_sd: np.ndarray
     n_finite: np.ndarray
     n_runs: np.ndarray
-    variance_cal: float
+    sigma2_cal: float
     pixel_x: np.ndarray
     model_spec: str
     noise_model: str = "gaussian"
@@ -420,7 +421,7 @@ class CalibrationCells:
         np.savez_compressed(
             str(path), cnr=self.cnr, mean_bias=self.mean_bias,
             bias_sd=self.bias_sd, n_finite=self.n_finite, n_runs=self.n_runs,
-            variance_cal=np.array([self.variance_cal]), pixel_x=self.pixel_x,
+            sigma2_cal=np.array([self.sigma2_cal]), pixel_x=self.pixel_x,
             model_spec=np.array([self.model_spec]),
             noise_model=np.array([self.noise_model]),
             seed=np.array([self.seed]))
@@ -431,7 +432,8 @@ class CalibrationCells:
         with np.load(_resolve_npz_path(path)) as z:
             return cls(cnr=z["cnr"], mean_bias=z["mean_bias"], bias_sd=z["bias_sd"],
                        n_finite=z["n_finite"], n_runs=z["n_runs"],
-                       variance_cal=float(z["variance_cal"][0]),
+                       sigma2_cal=float(z["sigma2_cal" if "sigma2_cal" in z.files
+                                          else "variance_cal"][0]),
                        pixel_x=z["pixel_x"], model_spec=str(z["model_spec"][0]),
                        noise_model=str(z["noise_model"][0]), seed=int(z["seed"][0]))
 
@@ -458,18 +460,18 @@ def _describe_model(model) -> str:
 
 def _cells_worker(args):
     """Top-level worker (picklable): reduce one cell's fits to its moments."""
-    k, model, pixel_x, cnr, variance, n_runs, seed = args
-    fits = _cell_fits(model, pixel_x, cnr, variance, 1.0, n_runs, seed,
+    k, model, pixel_x, cnr, sigma2, n_runs, seed = args
+    fits = _cell_fits(model, pixel_x, cnr, sigma2, 1.0, n_runs, seed,
                       "gaussian", 0.0, 0.0, 1.0)
     good = fits[np.isfinite(fits)]
     if good.size < 2:
         return k, float("nan"), float("nan"), int(good.size)
-    return k, float(good.mean() - variance), float(good.std(ddof=1)), int(good.size)
+    return k, float(good.mean() - sigma2), float(good.std(ddof=1)), int(good.size)
 
 
 def calibrate_cells(cnr_grid: np.ndarray, *, model=None,
                     pixel_x: np.ndarray | None = None,
-                    variance_cal: float = 1.0,
+                    sigma2_cal: float = 1.0,
                     n_runs: int | np.ndarray = 300, seed: int = 0,
                     workers: int | None = None,
                     verbose: bool = False) -> CalibrationCells:
@@ -477,7 +479,7 @@ def calibrate_cells(cnr_grid: np.ndarray, *, model=None,
 
     Each cell fits ``n_runs`` (a scalar, or one count per cell to spend more
     runs where the bias is noisiest) white-noise profiles at the true variance
-    ``variance_cal`` and peak CNR ``cnr_grid[k]``. As in the default of
+    ``sigma2_cal`` and peak CNR ``cnr_grid[k]``. As in the default of
     :func:`calibrate_cnr_sigma2`, no outlier filter is applied: the mean is the
     raw mean the application's subtraction must match, as in
     :func:`~width_debias.validate.calibrate_d_free`. Cells are seeded from one
@@ -493,7 +495,7 @@ def calibrate_cells(cnr_grid: np.ndarray, *, model=None,
     cnr_grid = np.asarray(cnr_grid, float)
     runs_per_cell = np.broadcast_to(np.asarray(n_runs, int), cnr_grid.shape).copy()
     child_seeds = np.random.SeedSequence(seed).spawn(cnr_grid.size)
-    tasks = [(k, model, pixel_x, float(c), float(variance_cal),
+    tasks = [(k, model, pixel_x, float(c), float(sigma2_cal),
               int(runs_per_cell[k]), child_seeds[k])
              for k, c in enumerate(cnr_grid)]
 
@@ -511,7 +513,7 @@ def calibrate_cells(cnr_grid: np.ndarray, *, model=None,
     _, mean_bias, bias_sd, n_finite = (np.array(column) for column in zip(*results))
     return CalibrationCells(cnr=cnr_grid, mean_bias=mean_bias, bias_sd=bias_sd,
                             n_finite=n_finite, n_runs=runs_per_cell,
-                            variance_cal=float(variance_cal), pixel_x=pixel_x,
+                            sigma2_cal=float(sigma2_cal), pixel_x=pixel_x,
                             model_spec=_describe_model(model), seed=int(seed))
 
 
@@ -522,3 +524,12 @@ def _progress(done: int, total: int, t0: float) -> None:
     eta = dt * (total - done) / max(done, 1)
     print(f"    [calibrate_cnr_sigma2] {done}/{total} ({pct:3.0f}%)  "
           f"elapsed {dt:6.0f}s  ETA {eta:6.0f}s", flush=True)
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_kwargs, with_renamed_fields  # noqa: E402
+
+with_renamed_fields(CalibrationGrid, {"variance_grid": "sigma2_grid", "var_bias": "sigma2_bias"})
+with_renamed_fields(CalibrationCells, {"variance_cal": "sigma2_cal"})
+calibrate_cnr_sigma2 = renamed_kwargs({"variance_grid": "sigma2_grid"})(calibrate_cnr_sigma2)
+calibrate_cells = renamed_kwargs({"variance_cal": "sigma2_cal"})(calibrate_cells)

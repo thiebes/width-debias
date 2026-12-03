@@ -8,7 +8,7 @@ and inflates the extracted diffusion coefficient D. Standard inverse-variance
 weighting corrects the unequal noise across frames but cannot remove a mean
 bias from a slope fit.
 
-The package subtracts a calibrated bias ``var_bias(CNR)`` from each frame's
+The package subtracts a calibrated bias ``sigma2_bias(CNR)`` from each frame's
 fitted variance, then weights by inverse variance; the MSD and D corrections
 follow from the corrected widths. ``docs/DERIVATION.md`` derives the additive
 form from the scatter of the fitted width (its estimation variance). The
@@ -24,7 +24,7 @@ Typical use::
                               evaluate, fit_D, msd_and_weights, series_cnr)
 
     cnr0 = np.array([5, 8, 13, 21, 34, 55, 90])
-    lookup = calibrate_d_free(cnr0)          # D-free lookup var_bias(CNR)
+    lookup = calibrate_d_free(cnr0)          # D-free lookup sigma2_bias(CNR)
 
     # Monte Carlo bias curves <D_est>/D_ref for ols, inverse_variance,
     # subtract, and mas
@@ -53,7 +53,8 @@ from .fit import DFit, FitStalledWarning, fit_D
 from .montecarlo import Ensemble, run_ensemble
 from .bias_lookup import FrameStats, BiasLookup, frame_stats
 from .weights import (SCHEMES, CalibrationRangeWarning, calibration_D_se,
-                      corrected_variance, msd_and_weights)
+                      corrected_sigma2, corrected_variance,
+                      msd_and_weights)
 from .validate import (FrameDiagnostic, SchemeResult, calibrate,
                        calibrate_d_free, calibrate_fisher, evaluate,
                        per_frame_diagnostic, sweep_stats)
@@ -73,7 +74,8 @@ __all__ = [
     "Ensemble", "run_ensemble", "fit_D", "DFit", "per_frame_cnr",
     "series_cnr", "SeriesCNR",
     "FrameStats", "BiasLookup", "frame_stats",
-    "SCHEMES", "msd_and_weights", "corrected_variance", "calibration_D_se",
+    "SCHEMES", "msd_and_weights", "corrected_sigma2",
+    "corrected_variance", "calibration_D_se",
     "CalibrationRangeWarning", "FitStalledWarning",
     "SchemeResult", "calibrate", "calibrate_d_free", "calibrate_fisher",
     "evaluate", "sweep_stats",

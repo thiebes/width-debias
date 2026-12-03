@@ -815,13 +815,13 @@ def _constant_fisher_ratio_range() -> tuple[str, ...]:
     from the library's Fisher information, so it needs no table."""
     from width_debias import (ConstantBaselineModel, Experiment, GaussianModel,
                               GeneralizedGaussianModel, VoigtModel)
-    from width_debias.fisher import var_of_fitted_variance
+    from width_debias.fisher import var_of_fitted_sigma2
 
     x = Experiment().x
     bases = (GaussianModel(), VoigtModel(), GeneralizedGaussianModel(shape=1.5),
              GeneralizedGaussianModel(shape=4.0))
-    ratios = [Decimal(repr(var_of_fitted_variance(ConstantBaselineModel(base), x, 1.0, 1e-4)
-                           / var_of_fitted_variance(base, x, 1.0, 1e-4))) for base in bases]
+    ratios = [Decimal(repr(var_of_fitted_sigma2(ConstantBaselineModel(base), x, 1.0, 1e-4)
+                           / var_of_fitted_sigma2(base, x, 1.0, 1e-4))) for base in bases]
     return _rounded(min(ratios), 2), _rounded(max(ratios), 2)
 
 

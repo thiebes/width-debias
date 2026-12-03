@@ -44,6 +44,7 @@ import warnings
 
 import numpy as np
 
+from ._deprecation import renamed_value
 from .bias_lookup import BiasLookup
 
 SCHEMES = ("ols", "inverse_variance", "subtract", "mas")
@@ -69,16 +70,16 @@ def _warn_outside_calibration(cnr: np.ndarray, model: BiasLookup) -> None:
             "the lookup takes its edge value there"), stacklevel=3)
 
 
-def corrected_variance(scheme: str, variance_row: np.ndarray,
+def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
                        cnr_frame: np.ndarray,
                        model: BiasLookup,
-                       key_variance: np.ndarray | None = None) -> np.ndarray:
+                       key_sigma2: np.ndarray | None = None) -> np.ndarray:
     """Apply a scheme's per-frame bias correction to the fitted variances.
 
     Returns the corrected per-frame variances sigma_tilde^2(t). For ``ols``
     and ``inverse_variance`` this is the input unchanged -- those schemes do
     not correct the points, only the weights. For ``subtract`` it is the
-    hard subtraction ``sigma_hat^2 - var_bias(CNR)``; for ``mas`` the smoothly
+    hard subtraction ``sigma_hat^2 - sigma2_bias(CNR)``; for ``mas`` the smoothly
     gated subtraction (see module docstring).
 
     This is the single place the bias correction is applied.
@@ -89,49 +90,49 @@ def corrected_variance(scheme: str, variance_row: np.ndarray,
     per-frame residual ``E[sigma_tilde^2] - sigma^2_true`` fully determines
     the bias in the final D (see ``docs/DERIVATION.md``).
 
-    ``key_variance`` is the width at which a width-aware model (2-D, or 1-D
+    ``key_sigma2`` is the width at which a width-aware model (2-D, or 1-D
     with a width table) reads the bias; by default each frame's own fitted
     variance, refined by the lookup's fixed-point iteration. A model with no
     width dependence ignores it.
     """
-    variance_row = np.asarray(variance_row, float)
+    sigma2_row = np.asarray(sigma2_row, float)
     cnr = np.asarray(cnr_frame, float)
-    key = variance_row if key_variance is None else np.asarray(key_variance, float)
+    key = sigma2_row if key_sigma2 is None else np.asarray(key_sigma2, float)
     if scheme in ("ols", "inverse_variance"):
-        return variance_row
+        return sigma2_row
     if scheme == "subtract":
-        return variance_row - model.var_bias(cnr, key)
+        return sigma2_row - renamed_value(model, "sigma2_bias", "var_bias")(cnr, key)
     if scheme == "mas":
         # Plaszczynski-MAS-style gated subtraction. The gate (1 - exp(-u)),
         # u = sigma_hat^2 / s^2, is ~1 when the frame is well above the noise
         # (full s^2 subtraction, matching subtract) and ~0 when it is
         # noise dominated (no subtraction). corrected = s^2 * (u - 1 + e^-u)
         # is >= 0 for all u >= 0 -- the correction can never overshoot.
-        s2 = model.var_bias(cnr, key)
+        s2 = renamed_value(model, "sigma2_bias", "var_bias")(cnr, key)
         hi = np.nanmax(s2)
         floor = hi * 1e-6 if np.isfinite(hi) and hi > 0 else 1e-12
         s2 = np.clip(s2, floor, None)
-        u = np.clip(variance_row, 0.0, None) / s2
-        return variance_row - s2 * (1.0 - np.exp(-u))
+        u = np.clip(sigma2_row, 0.0, None) / s2
+        return sigma2_row - s2 * (1.0 - np.exp(-u))
     raise ValueError(f"unknown scheme {scheme!r}; expected one of {SCHEMES}")
 
 
-def msd_and_weights(scheme: str, variance_row: np.ndarray,
+def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
                     cnr_frame: np.ndarray, model: BiasLookup,
-                    key_variance: np.ndarray | None = None,
+                    key_sigma2: np.ndarray | None = None,
                     min_cnr: float | None = None):
     """Return ``(msd, weights)`` for one realisation's MSD-vs-t fit.
 
     Parameters
     ----------
     scheme : one of :data:`SCHEMES`.
-    variance_row : array, shape (n_frames,)
+    sigma2_row : array, shape (n_frames,)
         The fitted variances sigma_hat^2(t) for a single realisation.
     cnr_frame : array, shape (n_frames,)
         Per-frame CNR (known in Monte Carlo; measured with ``fft-cnr`` on real
         data).
     model : calibrated :class:`~width_debias.bias_lookup.BiasLookup`.
-    key_variance : optional array, shape (n_frames,)
+    key_sigma2 : optional array, shape (n_frames,)
         A measurement-level width at which to read the lookup, on the scale
         of the fitted variances, for
         a width-aware lookup; see Notes.
@@ -148,7 +149,7 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     Notes
     -----
     ``subtract`` subtracts the calibrated additive variance bias
-    ``model.var_bias(CNR, sigma_hat^2)`` from each frame before differencing.
+    ``model.sigma2_bias(CNR, sigma_hat^2)`` from each frame before differencing.
     ``mas`` subtracts the same bias through a smooth gate that switches the
     correction off in deep noise (so the corrected variance never crosses
     zero). ``ols`` and ``inverse_variance`` leave the variances uncorrected.
@@ -168,11 +169,11 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     0 at weight 0, and a 1-D model saved without a ``framevar_grid`` uses the
     MSD-point weights (it has no per-frame variance to weight by).
 
-    ``key_variance`` is a measurement-level stand-in for each frame's fitted
+    ``key_sigma2`` is a measurement-level stand-in for each frame's fitted
     width, smoothed across the measurement (for example a robust line through
     sigma_hat^2(t)). For a width-aware lookup (2-D, or 1-D with a width table)
     the bias is read at it, and the weights at the true width it implies,
-    ``key_variance - var_bias(CNR, key_variance)``, the point the bias is read
+    ``key_sigma2 - sigma2_bias(CNR, key_sigma2)``, the point the bias is read
     at. Without it the bias is read at each frame's own fitted variance and
     the weights do
     not depend on width (a 2-D lookup uses its width-averaged 1-D
@@ -184,26 +185,26 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
     (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
     at the frame's own width errs only at O(1/CNR^4).
     """
-    variance_row = np.asarray(variance_row, float)
+    sigma2_row = np.asarray(sigma2_row, float)
     cnr = np.asarray(cnr_frame, float)
-    if variance_row.ndim != 1 or cnr.shape != variance_row.shape:
+    if sigma2_row.ndim != 1 or cnr.shape != sigma2_row.shape:
         # A 2-D batch would be differenced against its first row, not each
         # realisation's own t = 0 frame.
-        raise ValueError("msd_and_weights takes one realisation: variance_row and "
-                         f"cnr_frame of shape (n_frames,), got {variance_row.shape} "
+        raise ValueError("msd_and_weights takes one realisation: sigma2_row and "
+                         f"cnr_frame of shape (n_frames,), got {sigma2_row.shape} "
                          f"and {cnr.shape}")
-    if key_variance is not None and np.shape(key_variance) != variance_row.shape:
-        raise ValueError("key_variance must match variance_row, shape "
-                         f"{variance_row.shape}; got {np.shape(key_variance)}")
+    if key_sigma2 is not None and np.shape(key_sigma2) != sigma2_row.shape:
+        raise ValueError("key_sigma2 must match sigma2_row, shape "
+                         f"{sigma2_row.shape}; got {np.shape(key_sigma2)}")
 
     # --- bias correction ------------------------------------------------
-    corrected = corrected_variance(scheme, variance_row, cnr, model, key_variance)
+    corrected = corrected_sigma2(scheme, sigma2_row, cnr, model, key_sigma2)
     msd = corrected - corrected[0]
 
     # --- weights --------------------------------------------------------
     # 1 / Var(sigma_hat_i^2), looked up at this measurement's own frame CNR:
     # the 2-D calibration's rel_variance or the 1-D frame_variance, at the
-    # true width key_variance implies, when a width-aware lookup is given
+    # true width key_sigma2 implies, when a width-aware lookup is given
     # one. A 1-D model
     # without a frame_variance grid falls back to rel_variance, the MSD-point
     # variance measured inside each calibration ensemble (jagged in CNR; see
@@ -213,8 +214,8 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
         per_frame = False
     else:
         width = None
-        if key_variance is not None and model.is_width_aware:
-            width = model.implied_true_variance(cnr, key_variance)
+        if key_sigma2 is not None and model.is_width_aware:
+            width = renamed_value(model, "implied_sigma2", "implied_true_variance")(cnr, key_sigma2)
         per_frame = model.is_2d or model.framevar_grid is not None
         if model.is_2d:
             rv = model.rel_variance(cnr, width)
@@ -238,8 +239,8 @@ def msd_and_weights(scheme: str, variance_row: np.ndarray,
 
 def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
                      cnr_frame: np.ndarray, model: BiasLookup,
-                     variance_row: np.ndarray | None = None,
-                     key_variance: np.ndarray | None = None) -> float:
+                     sigma2_row: np.ndarray | None = None,
+                     key_sigma2: np.ndarray | None = None) -> float:
     """SE of a corrected D from the calibration's own Monte Carlo error.
 
     :func:`~width_debias.fit.fit_D` is a weighted straight-line fit, so its
@@ -251,10 +252,10 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     enters through ``c_0`` when frame 0 is fitted. With independent
     calibration cells, summing over the fitted frames,
 
-        Var_cal(D) = (1/4) sum_i c_i^2 s_i^2,   s_i = model.var_bias_se(CNR_i).
+        Var_cal(D) = (1/4) sum_i c_i^2 s_i^2,   s_i = model.sigma2_bias_se(CNR_i).
 
     Pass the same ``times``, ``msd``, and ``weights`` given to ``fit_D`` so the
-    frame set matches, and ``variance_row`` (the raw fitted variances) when the
+    frame set matches, and ``sigma2_row`` (the raw fitted variances) when the
     model is a joint (CNR, sigma^2) calibration. Combine with the fit's own SE
     as ``sqrt(D_se**2 + calibration_D_se**2)``. The calibration error is
     shared by every measurement made with the lookup, so for a mean of N
@@ -273,20 +274,20 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     A smoothed model (:meth:`~width_debias.bias_lookup.BiasLookup.from_cells`)
     correlates the biases of neighbouring frames, so the sum uses the full
     covariance, ``Var_cal(D) = (1/4) c^T M M^T c`` with M from
-    :meth:`~width_debias.bias_lookup.BiasLookup.var_bias_factor`.
-    ``key_variance`` is the reading width passed to ``msd_and_weights``, if any.
+    :meth:`~width_debias.bias_lookup.BiasLookup.sigma2_bias_factor`.
+    ``key_sigma2`` is the reading width passed to ``msd_and_weights``, if any.
     A width-aware lookup (2-D, or 1-D with a width table) needs
-    ``variance_row`` or ``key_variance``, and raises when neither is given.
+    ``sigma2_row`` or ``key_sigma2``, and raises when neither is given.
     """
     t = np.asarray(times, float)
     m = np.asarray(msd, float)
     w = np.asarray(weights, float)
     cnr = np.asarray(cnr_frame, float)
-    if variance_row is None and key_variance is None and model.is_width_aware:
+    if sigma2_row is None and key_sigma2 is None and model.is_width_aware:
         # The correction read this lookup at each frame's width; without it the
         # SE would come from the width-averaged grid and understate the error.
-        raise ValueError("a width-aware lookup needs variance_row (or the "
-                         "key_variance given to msd_and_weights)")
+        raise ValueError("a width-aware lookup needs sigma2_row (or the "
+                         "key_sigma2 given to msd_and_weights)")
     good = np.isfinite(t) & np.isfinite(m) & np.isfinite(w) & (w > 0)
     if good.sum() < 2:
         return np.nan
@@ -296,13 +297,23 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     if denom == 0:
         return np.nan
     c = wg * (sw * tg - swt) / denom
-    key = variance_row if key_variance is None else key_variance
+    key = sigma2_row if key_sigma2 is None else key_sigma2
     key = None if key is None else np.asarray(key, float)[good]
-    if model.varbias_cov_factor is not None:
+    if model.sigma2_bias_cov_factor is not None:
         # Smoothed lookups are correlated: Var_cal(D) = (1/4) c^T M M^T c.
-        rows = model.var_bias_factor(cnr[good], key)
+        rows = renamed_value(model, "sigma2_bias_factor", "var_bias_factor")(cnr[good], key)
         return float(np.linalg.norm(c @ rows) / 2.0)
-    s = np.asarray(model.var_bias_se(cnr[good], key), float)
+    s = np.asarray(renamed_value(model, "sigma2_bias_se", "var_bias_se")(cnr[good], key), float)
     if not np.all(np.isfinite(s)):
         return np.nan
     return float(np.sqrt(np.sum(c ** 2 * s ** 2)) / 2.0)
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_function, renamed_kwargs  # noqa: E402
+
+_FORMER_KWARGS = {"variance_row": "sigma2_row", "key_variance": "key_sigma2"}
+corrected_sigma2 = renamed_kwargs(_FORMER_KWARGS)(corrected_sigma2)
+msd_and_weights = renamed_kwargs(_FORMER_KWARGS)(msd_and_weights)
+calibration_D_se = renamed_kwargs(_FORMER_KWARGS)(calibration_D_se)
+corrected_variance = renamed_function(corrected_sigma2, "corrected_variance")

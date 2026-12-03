@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from ._deprecation import nominal_sigma2_of
 from scipy.special import voigt_profile
 
 
@@ -68,13 +70,13 @@ class Experiment:
         amplitude(t) = decay_amplitude(t) * h(sigma_x(t)) / h(sigma0)
                        * [h(sigma_y(t)) / h(sigma0)] ** (spread_dims - 1)
 
-    with ``sigma_x(t) ** 2`` the ``true_variance`` and h(s) the peak height of
+    with ``sigma_x(t) ** 2`` the ``nominal_sigma2`` and h(s) the peak height of
     the unit-area profile of width s. ``spread_dims=1`` is a profile summed over
     the other axis, whose integral is conserved apart from the decay.
     ``spread_dims=2`` is a cut through the centre of a spot that also spreads
     along y, with
     ``sigma_y(t) ** 2 = sigma0 ** 2 + (sigma_x(t) ** 2 - sigma0 ** 2) * D_y / D``:
-    the y width follows the bed's own law (``true_variance``, so the exponent of
+    the y width follows the bed's own law (``nominal_sigma2``, so the exponent of
     :class:`AnomalousExperiment` too), scaled by D_y / D, and with D = 0 neither
     axis spreads. The product of the two factors assumes a profile that
     separates into x and y parts. The Gaussian does; the Voigt and
@@ -146,7 +148,7 @@ class Experiment:
         return np.linspace(0.0, self.t_max * self.tau, self.n_frames)
 
     @property
-    def true_variance(self) -> np.ndarray:
+    def nominal_sigma2(self) -> np.ndarray:
         """Ground-truth profile variance at each frame: sigma0^2 + 2 D t."""
         return self.sigma0 ** 2 + 2.0 * self.D * self.times
 
@@ -169,7 +171,7 @@ class Experiment:
         """Factor by which spreading lowers the peak at each frame; ones without ``spread_dims``."""
         if self.spread_dims is None:
             return np.ones(self.n_frames)
-        var_x = np.asarray(self.true_variance, float)
+        var_x = np.asarray(self.nominal_sigma2, float)
         h0 = _unit_area_peak(self.sigma0, self.psf_hwhm)
         factor = _unit_area_peak(np.sqrt(var_x), self.psf_hwhm) / h0
         if self.spread_dims == 2:
@@ -209,7 +211,7 @@ class AnomalousExperiment(Experiment):
     single-exponential decay (``decay_amplitude``), and the CNR bookkeeping are
     inherited unchanged, so the whole Monte Carlo / fit / weighting pipeline
     runs on this bed with no other change. A spreading peak (``spread_dims``)
-    follows this bed's ``true_variance``. The noise bias lifts the
+    follows this bed's ``nominal_sigma2``. The noise bias lifts the
     low-CNR late frames more than the high-CNR early ones, which tilts the MSD
     curve toward a steeper apparent exponent -- so the bias contaminates alpha,
     not only D, and this bed is how the correction's recovery of alpha is
@@ -226,7 +228,7 @@ class AnomalousExperiment(Experiment):
     alpha: float = 1.0           # MSD ~ t^alpha; 1 = Fickian, <1 subdiffusive
 
     @property
-    def true_variance(self) -> np.ndarray:
+    def nominal_sigma2(self) -> np.ndarray:
         """Ground-truth profile variance: sigma0^2 + 2 D t^alpha."""
         return self.sigma0 ** 2 + 2.0 * self.D * self.times ** self.alpha
 
@@ -303,11 +305,11 @@ def cnr_per_frame(exp: Experiment, noise_sigma: float) -> np.ndarray:
     whose peak falls also as ``sigma0 / sigma(t)``: the CNR of the frames that
     ``spread_dims=1`` would simulate, not of the frames ``exp`` simulates. An
     object without ``spread_dims`` takes this default branch and needs only
-    ``amplitude``, ``sigma0`` and ``true_variance``.
+    ``amplitude``, ``sigma0`` and ``nominal_sigma2``.
     """
     if getattr(exp, "spread_dims", None) is not None:
         return exp.amplitude / noise_sigma
-    peak = exp.amplitude * (exp.sigma0 / np.sqrt(exp.true_variance))
+    peak = exp.amplitude * (exp.sigma0 / np.sqrt(nominal_sigma2_of(exp)))
     return peak / noise_sigma
 
 
@@ -323,7 +325,7 @@ def noise_free_series(exp: Experiment) -> np.ndarray:
     x = exp.x
     return np.array([
         gaussian(x, a, exp.mean, np.sqrt(v))
-        for a, v in zip(exp.amplitude, exp.true_variance)
+        for a, v in zip(exp.amplitude, nominal_sigma2_of(exp))
     ])
 
 
@@ -332,3 +334,9 @@ def noisy_series(exp: Experiment, noise_sigma: float,
     """One noisy realisation of the full profile sequence."""
     clean = noise_free_series(exp)
     return clean + rng.normal(0.0, noise_sigma, size=clean.shape)
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import renamed_attribute  # noqa: E402
+
+Experiment.true_variance = renamed_attribute("true_variance", "nominal_sigma2")

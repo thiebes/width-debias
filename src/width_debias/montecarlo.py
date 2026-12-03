@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._deprecation import call_fit_sigma2
 from .models import GaussianModel, check_spreading_peak
 from .simulate import Experiment, noise_sigma_for_cnr0
 
@@ -37,7 +38,7 @@ class Ensemble:
     cnr0: float
     noise_sigma: float
     cnr_frame: np.ndarray        # per-frame CNR (peak / noise RMS), shape (n_frames,)
-    variance: np.ndarray         # fitted variances, shape (n_runs, n_frames)
+    sigma2: np.ndarray         # fitted variances, shape (n_runs, n_frames)
     msd: np.ndarray              # MSD curves, shape (n_runs, n_frames)
     at_wall: np.ndarray          # width-pinned flag, shape (n_runs, n_frames)
     ok: np.ndarray               # fit-converged flag, shape (n_runs, n_frames)
@@ -49,16 +50,16 @@ class Ensemble:
 
     @property
     def n_runs(self) -> int:
-        return self.variance.shape[0]
+        return self.sigma2.shape[0]
 
 
-def _msd_from_variance(variance: np.ndarray) -> np.ndarray:
+def _msd_from_sigma2(sigma2: np.ndarray) -> np.ndarray:
     """MSD(t) = sigma^2(t) - sigma^2(0), using the fitted t=0 frame.
 
     A real measurement never knows the true initial width; it subtracts the
     fitted one.  Doing the same here keeps the simulated bias honest.
     """
-    return variance - variance[:, [0]]
+    return sigma2 - sigma2[:, [0]]
 
 
 def _fit_realisation(model, x: np.ndarray, clean: np.ndarray,
@@ -69,7 +70,7 @@ def _fit_realisation(model, x: np.ndarray, clean: np.ndarray,
 
     This is the single source of truth for per-realisation work, shared by the
     serial and parallel paths so they are guaranteed to behave identically --
-    including the per-frame fallback in ``model.fit_variance`` that keeps a
+    including the per-frame fallback in ``model.fit_sigma2`` that keeps a
     failed fit's broad guess rather than dropping it (dropping would delete the
     heavy right tail that carries the bias).
 
@@ -80,15 +81,15 @@ def _fit_realisation(model, x: np.ndarray, clean: np.ndarray,
         noisy = clean + rng.normal(0.0, noise_sigma, size=clean.shape)
     else:
         noisy = noise_model.sample(clean, cnr0, rng)
-    variance = np.full(n_frames, np.nan)
+    sigma2 = np.full(n_frames, np.nan)
     at_wall = np.zeros(n_frames, dtype=bool)
     ok = np.zeros(n_frames, dtype=bool)
     for f in range(n_frames):
-        ff = model.fit_variance(x, noisy[f])
-        variance[f] = ff.variance
+        ff = call_fit_sigma2(model, x, noisy[f])
+        sigma2[f] = ff.sigma2
         at_wall[f] = ff.at_wall
         ok[f] = ff.ok
-    return variance, at_wall, ok
+    return sigma2, at_wall, ok
 
 
 # --------------------------------------------------------------------------
@@ -109,12 +110,12 @@ def _init_worker(model, x, clean, noise_sigma, n_frames,
 def _run_one(task):
     run_index, seed_seq = task
     rng = np.random.default_rng(seed_seq)
-    variance, at_wall, ok = _fit_realisation(
+    sigma2, at_wall, ok = _fit_realisation(
         _WORKER["model"], _WORKER["x"], _WORKER["clean"],
         _WORKER["noise_sigma"], _WORKER["n_frames"], rng,
         _WORKER["noise_model"], _WORKER["cnr0"],
     )
-    return run_index, variance, at_wall, ok
+    return run_index, sigma2, at_wall, ok
 
 
 def _resolve_workers(workers, n_runs: int) -> int:
@@ -176,7 +177,7 @@ def run_ensemble(exp: Experiment, cnr0: float, n_runs: int = 600,
     # order-independent -- so serial and parallel runs agree bit for bit.
     child_seeds = np.random.SeedSequence(seed).spawn(n_runs)
 
-    variance = np.full((n_runs, n_frames), np.nan)
+    sigma2 = np.full((n_runs, n_frames), np.nan)
     at_wall = np.zeros((n_runs, n_frames), dtype=bool)
     ok = np.zeros((n_runs, n_frames), dtype=bool)
 
@@ -184,7 +185,7 @@ def run_ensemble(exp: Experiment, cnr0: float, n_runs: int = 600,
     if n_workers == 1:
         for r in range(n_runs):
             rng = np.random.default_rng(child_seeds[r])
-            variance[r], at_wall[r], ok[r] = _fit_realisation(
+            sigma2[r], at_wall[r], ok[r] = _fit_realisation(
                 model, x, clean, noise_sigma, n_frames, rng,
                 noise_model, cnr0)
     else:
@@ -199,11 +200,17 @@ def run_ensemble(exp: Experiment, cnr0: float, n_runs: int = 600,
         ) as pool:
             for r, v_row, w_row, o_row in pool.map(
                     _run_one, list(enumerate(child_seeds)), chunksize=chunksize):
-                variance[r] = v_row
+                sigma2[r] = v_row
                 at_wall[r] = w_row
                 ok[r] = o_row
 
-    msd = _msd_from_variance(variance)
+    msd = _msd_from_sigma2(sigma2)
     return Ensemble(exp=exp, cnr0=cnr0, noise_sigma=noise_sigma,
-                    cnr_frame=cnr_frame, variance=variance, msd=msd,
+                    cnr_frame=cnr_frame, sigma2=sigma2, msd=msd,
                     at_wall=at_wall, ok=ok, model_name=model.name)
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import with_renamed_fields  # noqa: E402
+
+with_renamed_fields(Ensemble, {"variance": "sigma2"})

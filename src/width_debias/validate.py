@@ -18,11 +18,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._deprecation import nominal_sigma2_of
 from .fit import fit_D
 from .montecarlo import run_ensemble
 from .simulate import Experiment
 from .bias_lookup import BiasLookup, frame_stats
-from .weights import (SCHEMES, calibration_D_se, corrected_variance,
+from .weights import (SCHEMES, calibration_D_se, corrected_sigma2,
                       msd_and_weights)
 
 
@@ -68,7 +69,7 @@ def calibrate_d_free(cnr0_grid: np.ndarray, *, sigma0: float = 1.0,
     """Build a bias lookup **without reference to the application's D**.
 
     Generates the calibration profile sequence at ``D = 0``, so every frame's
-    true variance is ``sigma_0^2`` and the resulting 1-D ``var_bias(CNR)``
+    true variance is ``sigma_0^2`` and the resulting 1-D ``sigma2_bias(CNR)``
     lookup is indexed by per-frame CNR alone. The slope fit in
     :func:`width_debias.weights.msd_and_weights` consumes it like any 1-D
     lookup.
@@ -155,12 +156,12 @@ def calibrate_fisher(cnr_grid: np.ndarray | None = None, *, sigma0: float = 1.0,
     if cnr_grid is None:
         cnr_grid = np.geomspace(0.25, 90.0, 84)
     pixel_x = Experiment(sigma0=sigma0, half_window=half_window, n_pixels=n_pixels).x
-    variance_cal = sigma0 ** 2
+    sigma2_cal = sigma0 ** 2
     cells = calibrate_cells(cnr_grid, model=model, pixel_x=pixel_x,
-                            variance_cal=variance_cal, n_runs=n_runs, seed=seed,
+                            sigma2_cal=sigma2_cal, n_runs=n_runs, seed=seed,
                             workers=workers)
-    variance_grid = variance_cal * np.geomspace(0.25, 16.0, 41) if width_scaling else None
-    terms = leading_order_terms(model, pixel_x, variance_cal, variance_grid)
+    sigma2_grid = sigma2_cal * np.geomspace(0.25, 16.0, 41) if width_scaling else None
+    terms = leading_order_terms(model, pixel_x, sigma2_cal, sigma2_grid)
     return BiasLookup.from_cells(cells, terms, knee_cnr=knee_cnr)
 
 
@@ -186,7 +187,7 @@ class FrameDiagnostic:
     For ``subtract`` and ``mas`` the final D estimate is a deterministic
     linear functional of the corrected per-frame variances (the slope-fit
     weights are deterministic in CNR), so the per-frame residual
-    ``mean_corrected - true_variance`` fully determines the bias in D. This
+    ``mean_corrected - nominal_sigma2`` fully determines the bias in D. This
     diagnostic exposes that residual frame by frame, which localises where a
     correction over- or under-shoots -- information the collapsed D ratio
     hides. See ``docs/DERIVATION.md``.
@@ -203,13 +204,13 @@ class FrameDiagnostic:
     cnr0: float
     cnr: np.ndarray             # per-frame CNR
     times: np.ndarray           # frame times
-    true_variance: np.ndarray   # sigma^2_true(t)
+    nominal_sigma2: np.ndarray   # sigma^2_true(t)
     mean_raw: np.ndarray        # E[sigma_hat^2] -- raw fitted, uncorrected
     mean_corrected: np.ndarray  # E[sigma_tilde^2] -- after the scheme's correction
-    residual: np.ndarray        # mean_corrected - true_variance
+    residual: np.ndarray        # mean_corrected - nominal_sigma2
     mean_raw_se: np.ndarray     # standard error of mean_raw (= SD/sqrt(n))
     mean_corrected_se: np.ndarray  # standard error of mean_corrected
-    residual_se: np.ndarray     # = mean_corrected_se (true_variance is exact)
+    residual_se: np.ndarray     # = mean_corrected_se (nominal_sigma2 is exact)
     n_runs_used: np.ndarray     # finite-fit count contributing to each frame
 
 
@@ -232,7 +233,7 @@ def per_frame_diagnostic(exp: Experiment, cnr0: float, model: BiasLookup,
     n_frames = exp.n_frames
     corrected = np.full((ens.n_runs, n_frames), np.nan)
     for r in range(ens.n_runs):
-        corrected[r] = corrected_variance(scheme, ens.variance[r],
+        corrected[r] = corrected_sigma2(scheme, ens.sigma2[r],
                                           ens.cnr_frame, model)
 
     mean_raw = np.full(n_frames, np.nan)
@@ -241,7 +242,7 @@ def per_frame_diagnostic(exp: Experiment, cnr0: float, model: BiasLookup,
     mean_corr_se = np.full(n_frames, np.nan)
     n_used = np.zeros(n_frames, dtype=int)
     for f in range(n_frames):
-        raw = ens.variance[:, f]
+        raw = ens.sigma2[:, f]
         raw = raw[np.isfinite(raw)]
         if raw.size:
             mean_raw[f] = float(raw.mean())
@@ -255,10 +256,10 @@ def per_frame_diagnostic(exp: Experiment, cnr0: float, model: BiasLookup,
             if cor.size > 1:
                 mean_corr_se[f] = float(cor.std(ddof=1)) / np.sqrt(cor.size)
 
-    true_var = exp.true_variance
+    true_var = nominal_sigma2_of(exp)
     return FrameDiagnostic(scheme=scheme, cnr0=float(cnr0),
                            cnr=ens.cnr_frame, times=exp.times,
-                           true_variance=true_var, mean_raw=mean_raw,
+                           nominal_sigma2=true_var, mean_raw=mean_raw,
                            mean_corrected=mean_corr,
                            residual=mean_corr - true_var,
                            mean_raw_se=mean_raw_se,
@@ -293,14 +294,14 @@ def evaluate(exp: Experiment, cnr0_grid: np.ndarray, model: BiasLookup,
         for scheme in SCHEMES:
             ratios, cal = [], []
             for r in range(ens.n_runs):
-                msd, w = msd_and_weights(scheme, ens.variance[r],
+                msd, w = msd_and_weights(scheme, ens.sigma2[r],
                                          ens.cnr_frame, model)
                 d = fit_D(times, msd, w)
                 if d.ok and np.isfinite(d.D):
                     ratios.append(d.D / exp.D)
                     if scheme in ("subtract", "mas"):
                         cal.append(calibration_D_se(times, msd, w, ens.cnr_frame,
-                                                    model, ens.variance[r]) / exp.D)
+                                                    model, ens.sigma2[r]) / exp.D)
             ratios = np.asarray(ratios, float)
             if ratios.size:
                 out[scheme]["mean"][i] = ratios.mean()
@@ -315,3 +316,9 @@ def evaluate(exp: Experiment, cnr0_grid: np.ndarray, model: BiasLookup,
                             spread=out[s]["spread"],
                             cal_se=out[s]["cal_se"])
             for s in SCHEMES}
+
+
+# Former names (deprecated); each warns and gives the same result.
+from ._deprecation import with_renamed_fields  # noqa: E402
+
+with_renamed_fields(FrameDiagnostic, {"true_variance": "nominal_sigma2"})
