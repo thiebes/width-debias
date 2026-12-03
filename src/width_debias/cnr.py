@@ -1,7 +1,7 @@
 """Per-frame CNR estimation -- the input the whole correction rests on.
 
 The per-frame CNR sets three things in the correction: the subtracted bias
-``var_bias(CNR)``, the slope weight, and the per-frame cutoff (min_cnr) below
+``sigma2_bias(CNR)``, the slope weight, and the per-frame cutoff (min_cnr) below
 which a frame is left out. In a Monte Carlo it is the simulation's own value,
 the nominal CNR (see ``Ensemble.cnr_frame`` from
 :func:`width_debias.montecarlo.run_ensemble`). In a measurement it must be

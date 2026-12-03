@@ -988,7 +988,11 @@ def test_series_cnr_former_names_warn_and_give_the_same_result():
 
 
 def test_series_cnr_fits_a_model_written_before_the_rename():
-    """A user's model with only fit_variance still gives the widths series_cnr fits."""
+    """A user's model written for 0.6.0 still gives the widths series_cnr fits.
+
+    Its fit_variance returns what a 0.6.0 fit returned: variance, amplitude,
+    at_wall and ok, with no sigma2.
+    """
     from types import SimpleNamespace
     clean, x, t, _ = _toy_series()
     base = GaussianModel()
@@ -996,7 +1000,8 @@ def test_series_cnr_fits_a_model_written_before_the_rename():
     class FormerModel(GaussianModel):
         def fit_variance(self, xx, y):                  # overrides the former name only
             fit = base.fit_sigma2(xx, y)
-            return SimpleNamespace(sigma2=fit.sigma2, variance=fit.sigma2)
+            return SimpleNamespace(variance=fit.sigma2, amplitude=fit.amplitude,
+                                   at_wall=fit.at_wall, ok=fit.ok)
 
     kw = dict(centres=np.zeros(t.size), noise_level=0.1)
     current = series_cnr(clean, x, t, base, **kw)
