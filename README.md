@@ -6,28 +6,34 @@
 mean-squared-displacement (MSD) diffusion measurements.**
 
 A width fitted to a noisy profile scatters about the true width, and squaring
-it to form the variance turns that scatter into a bias. On average the fitted
-variance exceeds the true one by the width's estimation variance,
-`E[sigma_hat^2] = sigma^2 + Var(sigma_hat)`. To leading order Var(sigma_hat) is
-the Cramér-Rao value, which for a Gaussian profile at a fixed pixel spacing `dx`
-is `(2/sqrt(pi)) sigma dx / CNR^2`, so the bias grows as the contrast-to-noise
-ratio (CNR) falls. In a transient measurement the CNR falls frame by frame as
-the population decays, so the bias rises over time, tilts the MSD curve upward,
-and inflates the diffusion coefficient D. In simulation (Gaussian profile,
-D = 0.02 sigma_0^2/tau, initial CNR 34) an unweighted fit returns 1.20 times the
-reference D. Inverse-variance weighting corrects the unequal noise across
-frames but cannot remove a mean bias present in every point.
+it to form the mean squared width turns that scatter into a bias. On average
+the fitted mean squared width exceeds the noise-free one by the width's
+estimation variance, `E[sigma_hat^2] = sigma^2 + Var(sigma_hat)`. To leading
+order Var(sigma_hat) is the Cramér-Rao value, which for a Gaussian profile at a
+fixed pixel spacing `dx` is `(2/sqrt(pi)) sigma dx / CNR^2`, so the bias grows
+as the contrast-to-noise ratio (CNR) falls. In a transient measurement the CNR
+falls frame by frame as the population decays, so the bias rises over time,
+tilts the MSD curve upward, and inflates the diffusion coefficient D. In
+simulation (Gaussian profile, D = 0.02 sigma_0^2/tau, initial CNR 34) an
+unweighted fit returns 1.20 times the reference D. Inverse-variance weighting
+corrects the unequal noise across frames but cannot remove a mean bias present
+in every point.
+
+The mean squared width (`sigma^2`, `sigma2` in code) is the width quantity
+the fit returns: the profile's second moment for the Gaussian,
+generalized-Gaussian, and moment estimators, and the square of the Gaussian
+component's width for the Voigt profile.
 
 The package corrects each profile's fitted width, and the MSD and D follow. It
-subtracts a Monte Carlo calibrated bias `var_bias(CNR)` from each frame's fitted
-variance before the slope fit, keyed on the per-frame CNR; in the same
-simulation the corrected fit returns 1.01 times the reference. The calibration
-is built at D = 0, so it does not require a prior value of D. Removing the
-fit's lower bound on the width does not help: above a per-frame CNR of about
-1.5 the bounded and unbounded fits are identical, and both carry the full bias.
-Below a per-frame CNR of about 1 the fits spread into a broad upper tail and the
-correction no longer holds (see [On real data](#on-real-data)). The derivation
-of the additive form is in
+subtracts a Monte Carlo calibrated bias `sigma2_bias(CNR)` from each frame's
+fitted mean squared width before the slope fit, keyed on the per-frame CNR; in
+the same simulation the corrected fit returns 1.01 times the reference. The
+calibration is built at D = 0, so it does not require a prior value of D.
+Removing the fit's lower bound on the width does not help: above a per-frame
+CNR of about 1.5 the bounded and unbounded fits are identical, and both carry
+the full bias. Below a per-frame CNR of about 1 the fits spread into a broad
+upper tail and the correction no longer holds (see [On real
+data](#on-real-data)). The derivation of the additive form is in
 [`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.6.0/docs/DERIVATION.md).
 
 ## Install
@@ -56,7 +62,7 @@ import numpy as np
 from width_debias import Experiment, calibrate_d_free, evaluate
 
 cnr0 = np.array([5, 8, 13, 21, 34, 55, 90])
-lookup = calibrate_d_free(cnr0, n_runs=300)       # D-free lookup var_bias(CNR)
+lookup = calibrate_d_free(cnr0, n_runs=300)       # D-free lookup sigma2_bias(CNR)
 
 exp = Experiment(D=0.02)                          # sigma_0^2/tau; L_D/FWHM_0 ~ 0.085
 results = evaluate(exp, cnr0, lookup, n_runs=300)
@@ -79,15 +85,15 @@ from width_debias import (GaussianModel, calibrate_d_free, calibration_D_se,
                           fit_D, msd_and_weights, series_cnr)
 
 # times (n_frames,); profiles (n_frames, n_pixels) cut to about +/-4 sigma_0
-# around the spot; variance (n_frames,) the widths fitted with `model` in px^2;
-# sigma0_px the t = 0 width in pixels
+# around the spot; sigma2_px (n_frames,) the mean squared widths fitted with
+# `model`, in px^2; sigma0_px the t = 0 width in pixels
 model = GaussianModel()                          # the width fit's profile model
 n_pixels = profiles.shape[1]
 x = np.arange(n_pixels) / sigma0_px              # the pixel axis in units of sigma_0
-v = variance / sigma0_px**2                      # the widths in units of sigma_0
+v = sigma2_px / sigma0_px**2                     # in units of sigma_0^2
 lookup = calibrate_d_free(cnr0, half_window=(n_pixels / 2) / sigma0_px,
                           n_pixels=n_pixels, model=model)   # the data's grid
-cnr = series_cnr(profiles, x, times, model, variances=v).cnr
+cnr = series_cnr(profiles, x, times, model, sigma2=v).cnr
 msd, w = msd_and_weights("subtract", v, cnr, lookup,
                          min_cnr=1.3)            # drop frames below the cutoff
 fit = fit_D(times, msd, w)
@@ -106,17 +112,17 @@ built for the same geometry as the data, and drops frames below the cutoff. On a
 measurement each of these is a step for the user. The library records the
 calibration's geometry but does not check it against the data.
 
-- **Match the calibration to the data.** `var_bias` is a variance in the length
-  unit of the calibration, and its size depends on the pixel grid, the profile
-  model and its fit bound, and the noise law. Work in units of the measured
-  t = 0 width sigma_0: divide the pixel axis by sigma_0 and the fitted
-  variances by sigma_0^2, build the calibration with the data's pixel count and
-  half-window in those units
-  (`calibrate_d_free(cnr0, half_window=(n_pixels / 2) / sigma0_px, n_pixels=n_pixels, model=..., noise_model=...)`),
-  and multiply the fitted D and its standard error (SE) by sigma_0^2 at the
-  end. A calibration in units of sigma_0 applied to widths in micrometres
-  subtracts a bias that is off by the square of the unit ratio (16 for
-  sigma_0 = 0.25 μm).
+- **Match the calibration to the data.** `sigma2_bias` is a bias in the mean
+  squared width, in the squared length unit of the calibration, and its size
+  depends on the pixel grid, the profile model and its fit bound, and the
+  noise law. Work in units of the measured t = 0 width sigma_0: divide the
+  pixel axis by sigma_0 and the fitted mean squared widths by sigma_0^2, build
+  the calibration with the data's pixel count and half-window in those units
+  (`calibrate_d_free(cnr0, half_window=(n_pixels / 2) / sigma0_px,
+  n_pixels=n_pixels, model=..., noise_model=...)`), and multiply the fitted D
+  and its standard error (SE) by sigma_0^2 at the end. A calibration in units
+  of sigma_0 applied to widths in micrometres subtracts a bias that is off by
+  the square of the unit ratio (16 for sigma_0 = 0.25 μm).
 - **Use enough calibration runs.** The lookup's own Monte Carlo error is
   shared by every measurement made with it, so it does not show in their
   scatter and does not average down. For one measurement, combine
@@ -232,7 +238,7 @@ difference did not grow with D. Reading the lookup at a width taken from the
 data (a line through the corrected widths, or each frame's own fit) lowered D
 by more than that difference at low initial CNRs in most combinations, so do
 not read it at such a width in that geometry. Where the width grows
-several-fold, see `BiasLookup.var_bias` ("Choice of reading width").
+several-fold, see `BiasLookup.sigma2_bias` ("Choice of reading width").
 
 This guidance was observed with the three-parameter width fit in the geometry
 of the default `Experiment`, at its sampling, and under white
@@ -242,9 +248,9 @@ correction barely moved.
 
 A second simulated geometry has narrow records (about as narrow as the window
 recommended above for the CNR estimate), spots of a few samples standard
-deviation, larger D, and a variance that grows from modestly to several-fold
-over the series, with the peak falling as in a cut through the centre of a
-spot that spreads along both axes.
+deviation, larger D, and a mean squared width that grows from modestly to
+several-fold over the series, with the peak falling as in a cut through the
+centre of a spot that spreads along both axes.
 There, weights and the subtraction at the series CNR, with the three-parameter
 fit, held every cell mean of D close to the nominal D from a much lower
 initial CNR than calibrated weights at the single-frame CNR needed, and the
@@ -261,8 +267,9 @@ The two methods, both with the per-frame cutoff (min_cnr):
 ```python
 from width_debias import fit_D, msd_and_weights, per_frame_cnr, series_cnr
 
-# model, x, v (the widths in units of sigma_0), times, profiles, sigma0_px and
-# lookup (built with the data's grid and the same model) as in the example above
+# model, x, v (the mean squared widths in units of sigma_0^2), times, profiles,
+# sigma0_px and lookup (built with the data's grid and the same model) as in the
+# example above
 
 # Lowest per-frame CNR about 8 or more: calibrated weights at the single-frame CNR
 cnr = per_frame_cnr(profiles)
@@ -270,7 +277,7 @@ msd, w = msd_and_weights("inverse_variance", v, cnr, lookup, min_cnr=1.0)
 fit = fit_D(times, msd, w)
 
 # Lower: calibrated weights and the subtraction at the series CNR
-res = series_cnr(profiles, x, times, model, variances=v)   # one CNR per frame
+res = series_cnr(profiles, x, times, model, sigma2=v)   # one CNR per frame
 msd, w = msd_and_weights("subtract", v, res.cnr, lookup, min_cnr=1.0)
 fit = fit_D(times, msd, w)
 D = fit.D * sigma0_px**2                         # back to px^2 per unit time
@@ -324,13 +331,13 @@ width between those narrow records and that window was tested. The
 
 The per-frame cutoff (min_cnr) is needed because far below it the fitted width
 is dominated by noise, the calibrated mean is dominated by rare fits at the
-edge of the window, and a single subtraction can drive the corrected variance
-negative; a cutoff of 1 lies close to where the additive bias model itself
-departs from its leading 1/CNR^2 term (per-frame CNR about 1.2, about 0.85 for
-Voigt). This repository's measured-data analysis used `min_cnr=1.3`, which
-was not tuned; the examples above use 1.3 or 1.0. A frame whose series CNR
-is NaN could not get a template or holds a non-finite pixel; leave it out
-like a frame below the cutoff.
+edge of the window, and a single subtraction can drive the corrected mean
+squared width negative; a cutoff of 1 lies close to where the additive bias
+model itself departs from its leading 1/CNR^2 term (per-frame CNR about 1.2,
+about 0.85 for Voigt). This repository's measured-data analysis used
+`min_cnr=1.3`, which was not tuned; the examples above use 1.3 or 1.0. A frame
+whose series CNR is NaN could not get a template or holds a non-finite pixel;
+leave it out like a frame below the cutoff.
 
 Limits:
 
@@ -384,7 +391,7 @@ Limits:
   deepest CNR reached while every
   cell satisfies |residual| + 2 combined SE <= 0.3 x 2 D t_max, which is
   0.036 sigma_0^2 at D = 0.02 sigma_0^2/tau), where the leading-order bias model
-  `var_bias = A / CNR^2` itself breaks (`experiments/correction-floor`). With
+  `sigma2_bias = A / CNR^2` itself breaks (`experiments/correction-floor`). With
   single-exponential decay to 3 tau, every frame stays above a per-frame CNR of
   about 1 from an initial CNR of about 20 when the peak falls with the decay
   alone; a peak that also falls as the profile spreads needs a higher initial
@@ -435,7 +442,7 @@ is updated.
 | `src/width_debias/montecarlo.py` | Monte Carlo ensembles |
 | `src/width_debias/bias_lookup.py` | per-frame statistics; `BiasLookup` lookups and their SE |
 | `src/width_debias/calibration.py` | single-frame calibration cells; joint (CNR, sigma^2) calibration |
-| `src/width_debias/fisher.py` | Fisher-information width variance, leading-order bias, CRLB on D |
+| `src/width_debias/fisher.py` | Fisher-information variance of the fitted mean squared width, leading-order bias, CRLB on D |
 | `src/width_debias/smoothing.py` | P-spline smoother for the calibration residual |
 | `src/width_debias/weights.py` | the four schemes; calibration SE of D |
 | `src/width_debias/validate.py` | calibration and evaluation sweeps |

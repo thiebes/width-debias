@@ -1,7 +1,7 @@
 """Per-frame CNR estimation -- the input the whole correction rests on.
 
 The per-frame CNR sets three things in the correction: the subtracted bias
-``var_bias(CNR)``, the slope weight, and the per-frame cutoff (min_cnr) below
+``sigma2_bias(CNR)``, the slope weight, and the per-frame cutoff (min_cnr) below
 which a frame is left out. In a Monte Carlo it is the simulation's own value,
 the nominal CNR (see ``Ensemble.cnr_frame`` from
 :func:`width_debias.montecarlo.run_ensemble`). In a measurement it must be
@@ -96,6 +96,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.stats import theilslopes
 
+from ._deprecation import call_fit_sigma2, renamed_kwargs, with_renamed_fields
 from .fisher import _profile_stack
 from .models import ConstantBaselineModel, _require_fixed_shape
 
@@ -189,9 +190,9 @@ class SeriesCNR:
         NaN for a frame that could not get a template.
     amplitude : (n_frames,) least-squares amplitude of each frame on its
         template, in the profile's units.
-    template_variance, template_centre : (n_frames,) the template's variance
-        (units of x squared) and centre (units of x), each from the other
-        frames only.
+    template_sigma2, template_centre : (n_frames,) the template's mean squared
+        width (units of x squared) and centre (units of x), each from the
+        other frames only.
     centre_frames : (n_frames,) how many other frames' centres entered each
         template centre (0 where it is NaN).
     noise_level : the pooled noise level of the series, in the profile's
@@ -209,25 +210,30 @@ class SeriesCNR:
         refused or failed, ``single_frame_cnr`` holds ``fft-cnr``'s peak-path
         fallback, which reads well above zero on pure noise and can pass a
         cutoff of 1.
-    variance : (n_frames,) the fitted variances the templates were built from.
+    sigma2 : (n_frames,) the fitted mean squared widths the templates were
+        built from.
+
+    The former names ``template_variance`` and ``variance`` still read, with a
+    DeprecationWarning.
     fit_constant : whether the amplitude fit carried a free constant.
     """
 
     cnr: np.ndarray
     amplitude: np.ndarray
-    template_variance: np.ndarray
+    template_sigma2: np.ndarray
     template_centre: np.ndarray
     centre_frames: np.ndarray
     noise_level: float
     frame_noise: np.ndarray
     single_frame_cnr: np.ndarray
     status: tuple[str, ...]
-    variance: np.ndarray
+    sigma2: np.ndarray
     fit_constant: bool
 
 
+@renamed_kwargs({"variances": "sigma2"})
 def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
-               variances: np.ndarray | None = None,
+               sigma2: np.ndarray | None = None,
                centres: np.ndarray | None = None,
                fit_constant: bool | None = None,
                centre_model: str = "median",
@@ -244,10 +250,10 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     pooled over the whole series. For frame i of a delay series:
 
     1. Template. The profile model at unit peak, with
-       - variance: a Theil-Sen line through the fitted variances of the
-         ``n_neighbours`` other frames nearest in time that have a finite
-         variance (ties to the earlier frame), evaluated at frame i's time and
-         clipped to ``clip`` times the median of those variances; NaN when
+       - mean squared width: a Theil-Sen line through the fitted mean
+         squared widths of the ``n_neighbours`` other frames nearest in time
+         that have a finite one (ties to the earlier frame), evaluated at
+         frame i's time and clipped to ``clip`` times their median; NaN when
          fewer than ``min_neighbours`` such frames exist;
        - centre: the median of the other frames' finite centres (every frame
          whose centre fit succeeded, with no CNR threshold); NaN when there
@@ -305,9 +311,10 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         (fixed ``gamma``), :class:`GeneralizedGaussianModel`, or a
         :class:`ConstantBaselineModel` of one of them. Its noise-free profile
         at unit peak is the template.
-    variances : (n_frames,) the fitted variances of the frames, in units of x
-        squared; NaN marks an unusable frame. ``None`` fits them with
-        ``model.fit_variance``.
+    sigma2 : (n_frames,) the fitted mean squared widths of the frames, in
+        units of x squared; NaN marks an unusable frame. ``None`` fits them
+        with ``model.fit_sigma2``. The former keyword ``variances`` still
+        works, with a DeprecationWarning.
     centres : (n_frames,) the frames' fitted centres in units of x, NaN where
         unknown. ``None`` takes them from ``fft-cnr``'s generalized-Gaussian
         fit in the call that gives the noise level (NaN where that fit is
@@ -316,8 +323,8 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         and the two forms give the same templates.
     fit_constant : whether the amplitude fit carries a free constant. ``None``
         follows the model (true for a :class:`ConstantBaselineModel`). When
-        the function fits the variances itself it must match the model. With
-        caller-supplied ``variances`` it must match the width fit that made
+        the function fits the widths itself it must match the model. With
+        caller-supplied ``sigma2`` it must match the width fit that made
         them, which this function cannot check.
     centre_model : how the other frames' centres set the template centre.
         ``"median"`` (the default) takes their median: one centre for a spot
@@ -362,12 +369,12 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         then NaN. It must be positive: a level of 0 would make every series
         CNR infinite, passing every cutoff and reading the lowest bias in the
         lookup, the same reason a pooled level of 0 is refused.
-    n_neighbours, clip : the number of other frames in the variance line (6)
-        and the range of the template variance as multiples of their median
-        variance ((0.5, 2.0)). Both were fixed once in that
+    n_neighbours, clip : the number of other frames in the width line (6)
+        and the range of the template's mean squared width as multiples of
+        their median ((0.5, 2.0)). Both were fixed once in that
         study and not tuned.
-    min_neighbours : the fewest other frames with a finite variance a template
-        needs (3).
+    min_neighbours : the fewest other frames with a finite mean squared width
+        a template needs (3).
     **fft_cnr_kwargs : passed to ``fft_cnr.fft_cnr`` for every frame (for
         example ``window`` or ``rng``). ``fit_model``, ``estimate_noise_model``
         and ``roi`` are set here, and ``template`` is refused because it
@@ -384,7 +391,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     ValueError
         On inputs of the wrong shape, fewer than four frames, non-finite or
         unordered ``x``, non-finite times or times that are all equal (no
-        line through them), too few finite variances for any
+        line through them), too few finite mean squared widths for any
         frame to get a template, a ``fit_constant`` that contradicts the
         model's own fit, an unknown ``noise``, ``min_neighbours`` and
         ``n_neighbours`` that do not satisfy
@@ -409,7 +416,7 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     profiles, x, times = _check_series(profiles, x, times)
     n_frames = profiles.shape[0]
     base_model = _template_model(model)
-    fit_constant = _resolve_fit_constant(model, fit_constant, fitting=variances is None)
+    fit_constant = _resolve_fit_constant(model, fit_constant, fitting=sigma2 is None)
     if noise not in _NOISE_LEVELS:
         raise ValueError(f"noise must be one of {_NOISE_LEVELS}, got {noise!r}")
     if centre_model not in _CENTRE_MODELS:
@@ -432,15 +439,15 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
                          "template gives up, and takes windowed rows; slice the rows "
                          "to window them")
 
-    if variances is None:
-        variances = np.array([model.fit_variance(x, row).variance for row in profiles])
-    variances = _per_frame("variances", variances, n_frames)
+    if sigma2 is None:
+        sigma2 = np.array([call_fit_sigma2(model, x, row).sigma2 for row in profiles])
+    sigma2 = _per_frame("sigma2", sigma2, n_frames)
     if centres is not None:
         centres = _in_window(_per_frame("centres", centres, n_frames), x)
-    if np.isfinite(variances).sum() < min_neighbours + 1:
-        raise ValueError(f"no frame can get a template: {np.isfinite(variances).sum()} "
-                         f"finite variances, and each frame needs {min_neighbours} "
-                         "finite variances among the other frames")
+    if np.isfinite(sigma2).sum() < min_neighbours + 1:
+        raise ValueError(f"no frame can get a template: {np.isfinite(sigma2).sum()} "
+                         f"finite mean squared widths, and each frame needs "
+                         f"{min_neighbours} among the other frames")
 
     frame_noise = np.full(n_frames, np.nan)
     single = np.full(n_frames, np.nan)
@@ -475,18 +482,18 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         raise ValueError(f"fft-cnr gave no finite {noise} level on any frame, so the "
                          "series has no noise level; pass a known noise_level")
 
-    tpl_variance = _template_variances(times, variances, n_neighbours=n_neighbours,
+    tpl_sigma2 = _template_sigma2(times, sigma2, n_neighbours=n_neighbours,
                                        clip=(lo, hi), min_neighbours=min_neighbours)
     tpl_centre, centre_frames = _template_centres(times, centres, centre_model=centre_model,
                                                   window=(float(x[0]), float(x[-1])))
-    templates = _unit_peak_templates(base_model, x, tpl_variance, tpl_centre)
+    templates = _unit_peak_templates(base_model, x, tpl_sigma2, tpl_centre)
     amplitude = _template_amplitude(profiles, templates, fit_constant=fit_constant)
     return SeriesCNR(cnr=_over_noise(amplitude, pooled), amplitude=amplitude,
-                     template_variance=tpl_variance, template_centre=tpl_centre,
+                     template_sigma2=tpl_sigma2, template_centre=tpl_centre,
                      centre_frames=centre_frames,
                      noise_level=pooled, frame_noise=frame_noise,
                      single_frame_cnr=single, status=status,
-                     variance=variances, fit_constant=fit_constant)
+                     sigma2=sigma2, fit_constant=fit_constant)
 
 
 def _zero_pooled_level_message(noise: str, frame_noise: np.ndarray) -> str:
@@ -517,29 +524,29 @@ def _theil_sen(t: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(fit.slope), float(fit.intercept)
 
 
-def _template_variances(times: np.ndarray, variances: np.ndarray, *,
+def _template_sigma2(times: np.ndarray, sigma2: np.ndarray, *,
                        n_neighbours: int = 6, clip: tuple[float, float] = (0.5, 2.0),
                        min_neighbours: int = 3) -> np.ndarray:
-    """Each frame's template variance from the other frames' fitted variances only.
+    """Each frame's template mean squared width from the other frames' fitted ones only.
 
-    For frame i: the ``n_neighbours`` other frames with a finite variance
-    nearest in time (ties to the earlier frame), a Theil-Sen line through
-    their variances against time, evaluated at frame i's time and clipped to
+    For frame i: the ``n_neighbours`` other frames with a finite mean squared
+    width nearest in time (ties to the earlier frame), a Theil-Sen line through
+    their widths against time, evaluated at frame i's time and clipped to
     ``clip`` times their median. NaN when fewer than ``min_neighbours`` other
-    frames have a finite variance, or their times are all equal.
+    frames have a finite one, or their times are all equal.
     """
     times = np.asarray(times, float)
-    variances = np.asarray(variances, float)
+    sigma2 = np.asarray(sigma2, float)
     frames = np.arange(times.size)
     out = np.full(times.size, np.nan)
     for i in frames:
-        others = frames[(frames != i) & np.isfinite(variances)]
+        others = frames[(frames != i) & np.isfinite(sigma2)]
         if others.size < min_neighbours:
             continue
         order = np.lexsort((others, np.abs(times[others] - times[i])))
         nb = np.sort(others[order[:n_neighbours]])
-        slope, icpt = _theil_sen(times[nb], variances[nb])
-        med = float(np.median(variances[nb]))
+        slope, icpt = _theil_sen(times[nb], sigma2[nb])
+        med = float(np.median(sigma2[nb]))
         out[i] = np.clip(icpt + slope * times[i], clip[0] * med, clip[1] * med)
     return out
 
@@ -650,7 +657,7 @@ def _resolve_fit_constant(model, fit_constant: bool | None, *, fitting: bool) ->
 
     A constant in one fit only correlates the series CNR with the width error.
     When the function fits the widths itself the model fixes the answer; with
-    caller-supplied variances only a constant model's refusal can be checked.
+    caller-supplied widths only a constant model's refusal can be checked.
     """
     model_constant = isinstance(model, ConstantBaselineModel)
     if fit_constant is None:
@@ -662,15 +669,15 @@ def _resolve_fit_constant(model, fit_constant: bool | None, *, fitting: bool) ->
     if fitting and fit_constant and not model_constant:
         raise ValueError(f"{type(model).__name__}'s width fit carries no constant, so the "
                          "amplitude fit must not either; pass a ConstantBaselineModel, or "
-                         "variances from a width fit with a constant")
+                         "sigma2 from a width fit with a constant")
     return fit_constant
 
 
-def _unit_peak_templates(model, x: np.ndarray, variance: np.ndarray,
+def _unit_peak_templates(model, x: np.ndarray, sigma2: np.ndarray,
                          centre: np.ndarray) -> np.ndarray:
-    """The model's noise-free profile at unit peak, one row per (variance, centre)."""
-    out = np.full((variance.size, x.size), np.nan)
-    for i, (v, c) in enumerate(zip(variance, centre)):
+    """The model's noise-free profile at unit peak, one row per (sigma2, centre)."""
+    out = np.full((sigma2.size, x.size), np.nan)
+    for i, (v, c) in enumerate(zip(sigma2, centre)):
         if np.isfinite(v) and np.isfinite(c) and v > 0:
             out[i] = _profile_stack(model, x, [float(v)], [1.0], float(c))[0]
     return out
@@ -795,3 +802,6 @@ def _noise_level(est, noise: str) -> float:
     # A non-positive variance means the floor is not resolved from zero on
     # this profile: its level is 0.
     return float(np.sqrt(variance)) if variance > 0 else 0.0
+
+
+with_renamed_fields(SeriesCNR, {"template_variance": "template_sigma2", "variance": "sigma2"})

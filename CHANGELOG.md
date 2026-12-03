@@ -5,6 +5,89 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The width quantity a fit returns is named the mean squared width, written
+`sigma2` in code, and a simulation input is named nominal. No result changes:
+the release probe's 877 outputs are byte-identical to 0.6.0. Every former name
+still works until at least 1.0.0: it gives the same result and raises a
+`DeprecationWarning` that names its replacement.
+
+### Changed
+
+- The terms. The mean squared width sigma^2 is the width quantity the fit
+  returns: the profile's second moment for the Gaussian, generalized-Gaussian,
+  and moment estimators, and the square of the Gaussian component's width for
+  the Voigt profile. Its growth under transport is the MSD. A simulation's
+  inputs are nominal: its sigma^2(t), MSD, and D are the nominal mean squared
+  width, MSD, and D. "Variance" is kept for noise and for the variance of an
+  estimate, so `frame_variance` (the variance of the fitted sigma^2),
+  `rel_variance` (the variance of an MSD point, or of the fitted sigma^2 for a
+  lookup built from cells), the `inverse_variance` scheme, and the noise
+  variances keep their names.
+- Renamed, with each former name kept as a deprecated alias:
+
+  | Former name | Current name |
+  | ------- | ------------- |
+  | `fit_variance` (the function and every model's method), `fit_series_variance` | `fit_sigma2`, `fit_series_sigma2` |
+  | `FrameFit.variance`, `Ensemble.variance` | `sigma2` |
+  | `max_var=` (`fit_variance`, `GaussianModel`), `GaussianModel.max_var` | `max_sigma2=`, `max_sigma2` |
+  | `Experiment.true_variance`, `FrameDiagnostic.true_variance` | `nominal_sigma2` |
+  | `Experiment.true_msd`, `FrameStats.true_msd` | `nominal_msd` |
+  | `Ensemble.true_D` | `nominal_D` |
+  | `BiasLookup.var_bias`, `var_bias_se`, `var_bias_cov`, `var_bias_factor` | `sigma2_bias`, `sigma2_bias_se`, `sigma2_bias_cov`, `sigma2_bias_factor` |
+  | `FrameStats.var_bias`, `var_bias_se`; `CalibrationGrid.var_bias` | `sigma2_bias`, `sigma2_bias_se` |
+  | `BiasLookup.implied_true_variance` | `implied_sigma2` |
+  | `variance=` in the lookup methods | `sigma2=` |
+  | `BiasLookup.varbias_grid`, `variance_grid`, `varbias_2d`, `varbias_se_grid`, `varbias_se_2d`, `varbias_cov_factor`, `width_variance_grid`, `calibration_variance` | `sigma2_bias_grid`, `sigma2_grid`, `sigma2_bias_2d`, `sigma2_bias_se_grid`, `sigma2_bias_se_2d`, `sigma2_bias_cov_factor`, `width_sigma2_grid`, `calibration_sigma2` |
+  | `CalibrationGrid.variance_grid`, `calibrate_cnr_sigma2(variance_grid=)` | `sigma2_grid` |
+  | `CalibrationCells.variance_cal`, `calibrate_cells(variance_cal=)`, `LeadingOrderTerms.variance_cal`, `leading_order_terms(variance_cal=)` | `sigma2_cal` |
+  | `LeadingOrderTerms.variance_grid`, `leading_order_terms(variance_grid=)` | `sigma2_grid` |
+  | `corrected_variance` (also importable from `width_debias.validate`); `variance_row`, `key_variance` in it, `msd_and_weights`, and `calibration_D_se` | `corrected_sigma2`; `sigma2_row`, `key_sigma2` |
+  | `var_of_fitted_variance`; `variance` in it and in `profile_jacobian` | `var_of_fitted_sigma2`; `sigma2` |
+  | `GeneralizedGaussianModel.var_factor` | `sigma2_factor` |
+  | `series_cnr(variances=)`, `SeriesCNR.template_variance`, `SeriesCNR.variance` | `sigma2=`, `template_sigma2`, `sigma2` |
+
+- Lookups are saved in archive format 2, with the current field names.
+  `BiasLookup.load` also reads format 1 and maps its field names, so lookups
+  saved with earlier releases load unchanged; 0.6.0 refuses a format-2 lookup
+  with an error that names the format. `CalibrationGrid` and `CalibrationCells`
+  save the current names and read the former ones. Their files carry no format
+  version, and 0.6.0 cannot read the files this version saves.
+- The model description recorded with a lookup (`BiasLookup.model_spec`) and
+  with calibration cells names `max_sigma2` where it named `max_var`.
+- `dataclasses.fields`, `asdict`, and `repr` give the current field names.
+
+### Deprecated
+
+- The former names in the table above. Each warns at the caller's line, so the
+  warning shows under Python's default filters.
+- Code written for 0.6.0 keeps working, with a warning:
+  - a subclass of a package model, experiment, or lookup that overrides a
+    former method or property warns once at its class statement, and the
+    package's own calls then use the override;
+  - a model with only `fit_variance`, a fit result with only `variance`, and
+    an experiment stand-in with only `true_variance` are read through those,
+    including in a model's `noise_free_series` called by the Fisher and cell
+    calibrations;
+  - setting a former attribute sets the current one;
+  - an object pickled with 0.6.0 loads into the current attribute names;
+  - `dataclasses.replace` accepts a former field name.
+- Passing a former keyword and its replacement together is a TypeError, except
+  in a dataclass constructor, which takes the former name's value so that
+  `dataclasses.replace` works.
+- A dataclass subclass of a renamed dataclass does not accept the former
+  keywords in its own constructor.
+- The experiment scripts and the scripts in `scripts/` still call the former
+  names, through the aliases; `scripts/release_identity_check.py` keeps them
+  because it also runs against earlier releases.
+
+### Documentation
+
+- The README, `docs/`, and the docstrings use these terms, and the README and
+  `docs/DERIVATION.md` define the mean squared width. The experiment folders'
+  READMEs and captions keep the former names, as their scripts do.
+
 ## [0.6.0] - 2026-12-02
 
 This release adds `series_cnr`, a per-frame CNR for a delay series, and

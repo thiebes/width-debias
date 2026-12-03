@@ -1,9 +1,9 @@
 # Building calibrations
 
 A calibration is the Monte Carlo lookup that the correction subtracts: the
-per-frame fit bias `var_bias(CNR, sigma^2)` (and `rel_variance`) for a specific
-measurement geometry and noise model. It is built once per dataset and reused by
-the application.
+per-frame fit bias `sigma2_bias(CNR, sigma^2)` (and `rel_variance`) for a
+specific measurement geometry and noise model. It is built once per dataset and
+reused by the application.
 
 ## The tool
 
@@ -68,12 +68,12 @@ floor-dominated), so its preset uses gaussian.
 
 ## Key tunables
 
-- `--max-var`: the fit's upper variance bound. The default is the full window
-  (`span^2`), which lets low-CNR fits wander to the window scale and inflates the
-  apparent bias when the window is far wider than the spot. Pass a physical cap
-  above the observed widths but below the window scale. **It must be identical in
-  the calibration and the application**, or the `var_bias` subtraction is
-  mismatched.
+- `--max-var`: the fit's upper bound on the mean squared width. The default is
+  the full window (`span^2`), which lets low-CNR fits wander to the window
+  scale and inflates the apparent bias when the window is far wider than the
+  spot. Pass a physical cap above the observed widths but below the window
+  scale. **It must be identical in the calibration and the application**, or
+  the `sigma2_bias` subtraction is mismatched.
 - `--n-runs`: Monte Carlo runs per cell. The 2-D (CNR, sigma^2) lookup needs
   high statistics where the per-cell bias estimate is noisy -- ~8000/cell at the
   low-CNR end. Drop to ~2000 for a quick look. The lookup's own Monte Carlo
@@ -89,8 +89,9 @@ floor-dominated), so its preset uses gaussian.
 
 ## Choosing the key
 
-The joint lookup is indexed by the true variance, which a measurement does not
-know. When sigma^2 changes little over the measurement, keying each frame on its
-own fitted variance (the default) is adequate. When it grows several-fold, that
-key over-corrects at low CNR; see "Choice of key" in
-`BiasLookup.var_bias` and `experiments/halide-mixing-highn/key_sensitivity.py`.
+The joint lookup is indexed by the noise-free mean squared width, which a
+measurement does not know. When sigma^2 changes little over the measurement,
+keying each frame on its own fitted mean squared width (the default) is
+adequate. When it grows several-fold, that key over-corrects at low CNR; see
+"Choice of reading width" in `BiasLookup.sigma2_bias` and
+`experiments/halide-mixing-highn/key_sensitivity.py`.

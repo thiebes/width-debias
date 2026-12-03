@@ -6,6 +6,8 @@ the saved lookup's weights, worker-count independence, and the failed-fit
 fallback. They import the installed package, not ``src/``; CI installs it
 non-editable, so it tests what ships.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -16,7 +18,7 @@ from width_debias import (AnomalousExperiment, ConstantBaselineModel, Experiment
                             cnr_per_frame, evaluate, frame_stats,
                             model_from_spec, run_ensemble, spec_tag)
 from width_debias.fisher import per_frame_crlb, sequence_fisher_information
-from width_debias.fit import fit_D, fit_variance
+from width_debias.fit import fit_D, fit_sigma2
 from width_debias.models import MODELS
 from width_debias.simulate import noise_free_series
 
@@ -25,17 +27,17 @@ def test_noise_free_fit_recovers_variance():
     """A clean profile must fit back to its known variance."""
     exp = Experiment(D=0.0)
     profiles = noise_free_series(exp)
-    ff = fit_variance(exp.x, profiles[0])
+    ff = fit_sigma2(exp.x, profiles[0])
     assert ff.ok
-    assert ff.variance == pytest.approx(exp.sigma0 ** 2, rel=1e-3)
+    assert ff.sigma2 == pytest.approx(exp.sigma0 ** 2, rel=1e-3)
 
 
 def test_noise_free_fit_D_is_exact():
     """With no noise the linear MSD fit returns D exactly."""
     exp = Experiment(D=0.03)
     profiles = noise_free_series(exp)
-    var = np.array([fit_variance(exp.x, row).variance for row in profiles])
-    msd = var - var[0]
+    sigma2 = np.array([fit_sigma2(exp.x, row).sigma2 for row in profiles])
+    msd = sigma2 - sigma2[0]
     d = fit_D(exp.times, msd, np.ones_like(msd))
     assert d.ok
     assert d.D == pytest.approx(exp.D, rel=1e-3)
@@ -59,14 +61,14 @@ def test_fit_D_covariance_se():
                                                          rel=1e-6)
 
 
-def test_var_bias_is_positive_and_grows_at_low_cnr():
+def test_sigma2_bias_is_positive_and_grows_at_low_cnr():
     """The derived prediction: sigma_hat^2 is biased high by its estimation
     variance, more so at low CNR (DERIVATION.md s.2)."""
     exp = Experiment(D=0.02)
     lo = frame_stats(run_ensemble(exp, cnr0=4.0, n_runs=300, seed=0))
     hi = frame_stats(run_ensemble(exp, cnr0=60.0, n_runs=300, seed=0))
-    assert np.nanmean(lo.var_bias) > 0.0
-    assert np.nanmean(lo.var_bias) > np.nanmean(hi.var_bias)
+    assert np.nanmean(lo.sigma2_bias) > 0.0
+    assert np.nanmean(lo.sigma2_bias) > np.nanmean(hi.sigma2_bias)
 
 
 def test_truncation_fraction_grows_at_low_cnr():
@@ -102,9 +104,9 @@ def test_models_recover_noise_free_variance(model):
     exp = Experiment(D=0.02, n_frames=6, t_max=2.0)
     clean = model.noise_free_series(exp)
     for f in range(exp.n_frames):
-        ff = model.fit_variance(exp.x, clean[f])
+        ff = model.fit_sigma2(exp.x, clean[f])
         assert ff.ok
-        assert ff.variance == pytest.approx(exp.true_variance[f], rel=5e-3)
+        assert ff.sigma2 == pytest.approx(exp.nominal_sigma2[f], rel=5e-3)
 
 
 # Peak heights from 1e-6 to 1e3, and lengths written in metres, micrometres,
@@ -148,9 +150,9 @@ def test_fitted_width_does_not_depend_on_the_data_scale(make_model, unit):
     clean = model.noise_free_series(exp)[0]
     for shift in (0.0, -exp.x[0], 1e4 * unit):
         for peak in SCALE_PEAKS:
-            ff = model.fit_variance(exp.x + shift, peak * clean / np.max(clean))
+            ff = model.fit_sigma2(exp.x + shift, peak * clean / np.max(clean))
             assert ff.ok
-            assert ff.variance == pytest.approx(exp.true_variance[0], rel=1e-6), (shift, peak)
+            assert ff.sigma2 == pytest.approx(exp.nominal_sigma2[0], rel=1e-6), (shift, peak)
             assert ff.amplitude == pytest.approx(peak, rel=1e-6), (shift, peak)
 
 
@@ -162,16 +164,16 @@ def test_a_descending_axis_falls_back(make_model):
     model = make_model(1.0)
     exp = Experiment(D=0.0, n_frames=1)
     clean = model.noise_free_series(exp)[0]
-    assert not model.fit_variance(exp.x[::-1], clean[::-1]).ok
+    assert not model.fit_sigma2(exp.x[::-1], clean[::-1]).ok
 
 
 def test_scaled_fit_refuses_roles_that_do_not_match_the_parameters():
     """A roles tuple of the wrong length raises TypeError, which the fits do not
     catch, rather than a ValueError they would take for a failed fit."""
-    from width_debias.fit import _curve_fit_scaled, _gaussian_var
+    from width_debias.fit import _curve_fit_scaled, _gaussian_sigma2
     x = np.linspace(-6.0, 6.0, 241)
     with pytest.raises(TypeError, match="2 roles for 3 parameters"):
-        _curve_fit_scaled(_gaussian_var, x, np.exp(-0.5 * x ** 2), p0=[0.0, 1.0, 1.0],
+        _curve_fit_scaled(_gaussian_sigma2, x, np.exp(-0.5 * x ** 2), p0=[0.0, 1.0, 1.0],
                           bounds=([-2.0, 0.01, 0.0], [2.0, 100.0, 2.0]),
                           roles=("position", "amplitude"), maxfev=100)
 
@@ -188,18 +190,18 @@ def test_ordinary_noisy_fits_do_not_stall(make_model):
     rng = np.random.default_rng(35)
     for cnr in (0.3, 1.0, 5.0, 20.0):
         for _ in range(25):
-            model.fit_variance(exp.x, clean + rng.normal(0.0, 1.0 / cnr, clean.size))
+            model.fit_sigma2(exp.x, clean + rng.normal(0.0, 1.0 / cnr, clean.size))
 
 
 def test_a_fit_that_stops_at_its_start_warns():
     """Started on the least-squares answer of a noise-free profile, the solver
     stops after one evaluation, and the fit warns."""
     from width_debias import FitStalledWarning
-    from width_debias.fit import _curve_fit_scaled, _gaussian_var
+    from width_debias.fit import _curve_fit_scaled, _gaussian_sigma2
     x = np.linspace(-6.0, 6.0, 241)
     y = 1e-4 * np.exp(-0.5 * x ** 2)
     with pytest.warns(FitStalledWarning, match=r"within one step of its start \(1 evaluation\)"):
-        popt = _curve_fit_scaled(_gaussian_var, x, y, p0=[0.0, 1.0, 1e-4],
+        popt = _curve_fit_scaled(_gaussian_sigma2, x, y, p0=[0.0, 1.0, 1e-4],
                                  bounds=([-2.0, 0.01, 0.0], [2.0, 100.0, 2e-4]),
                                  roles=("position", "length^2", "amplitude"), maxfev=100)
     assert popt == pytest.approx([0.0, 1.0, 1e-4])
@@ -219,7 +221,7 @@ def test_stall_warning_fires_up_to_two_evaluations(monkeypatch, nfev, warns):
     x = Experiment().x
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        fit_module.fit_variance(x, np.exp(-0.5 * x ** 2))
+        fit_module.fit_sigma2(x, np.exp(-0.5 * x ** 2))
     stalls = [w for w in caught if issubclass(w.category, fit_module.FitStalledWarning)]
     assert len(stalls) == (1 if warns else 0)
 
@@ -234,7 +236,7 @@ def test_models_run_through_montecarlo(model):
     exp = Experiment(D=0.02, n_frames=8, t_max=2.0)
     ens = run_ensemble(exp, cnr0=20.0, n_runs=40, seed=0, model=model)
     assert ens.model_name == model.name
-    assert ens.variance.shape == (40, exp.n_frames)
+    assert ens.sigma2.shape == (40, exp.n_frames)
     assert np.isfinite(ens.cnr_frame).all()
 
 
@@ -243,7 +245,7 @@ def test_moment_estimator_can_go_negative():
     variances at low CNR."""
     exp = Experiment(D=0.02, n_frames=8, t_max=2.0)
     ens = run_ensemble(exp, cnr0=4.0, n_runs=300, seed=0, model=MomentModel())
-    finite = ens.variance[np.isfinite(ens.variance)]
+    finite = ens.sigma2[np.isfinite(ens.sigma2)]
     assert np.any(finite < 0.0)
 
 
@@ -256,9 +258,9 @@ def test_unbounded_matches_bounded_at_high_cnr():
     clean = noise_free_series(exp)
     rng = np.random.default_rng(0)
     noisy = clean[0] + rng.normal(0.0, exp.amplitude0 / 30.0, exp.x.size)
-    bnd = fit_variance(exp.x, noisy)
-    unb = UnboundedGaussianModel().fit_variance(exp.x, noisy)
-    assert unb.variance == pytest.approx(bnd.variance, rel=1e-3)
+    bnd = fit_sigma2(exp.x, noisy)
+    unb = UnboundedGaussianModel().fit_sigma2(exp.x, noisy)
+    assert unb.sigma2 == pytest.approx(bnd.sigma2, rel=1e-3)
     assert not unb.at_wall   # the unbounded fit has no wall to pin against
 
 
@@ -269,9 +271,9 @@ def test_unbounded_recovers_noise_free_variance():
     model = UnboundedGaussianModel()
     clean = model.noise_free_series(exp)
     for f in range(exp.n_frames):
-        ff = model.fit_variance(exp.x, clean[f])
+        ff = model.fit_sigma2(exp.x, clean[f])
         assert ff.ok
-        assert ff.variance == pytest.approx(exp.true_variance[f], rel=5e-3)
+        assert ff.sigma2 == pytest.approx(exp.nominal_sigma2[f], rel=5e-3)
 
 
 def test_unbounded_admits_negative_variance_in_deep_noise():
@@ -286,8 +288,8 @@ def test_unbounded_admits_negative_variance_in_deep_noise():
     rng = np.random.default_rng(3)
     saw_negative = False
     for _ in range(400):
-        ff = model.fit_variance(x, rng.normal(0.0, 1.0, x.size))
-        if np.isfinite(ff.variance) and ff.variance < 0.0:
+        ff = model.fit_sigma2(x, rng.normal(0.0, 1.0, x.size))
+        if np.isfinite(ff.sigma2) and ff.sigma2 < 0.0:
             saw_negative = True
             break
     assert saw_negative
@@ -298,16 +300,16 @@ def test_anomalous_reduces_to_fickian_at_alpha_one():
     consistency check the subdiffusive validation leans on."""
     fickian = Experiment(D=0.03)
     anomalous = AnomalousExperiment(D=0.03, alpha=1.0)
-    assert np.allclose(anomalous.true_variance, fickian.true_variance)
-    assert np.allclose(anomalous.true_msd, fickian.true_msd)
+    assert np.allclose(anomalous.nominal_sigma2, fickian.nominal_sigma2)
+    assert np.allclose(anomalous.nominal_msd, fickian.nominal_msd)
 
 
 def test_anomalous_curvature_sign_matches_exponent():
     """MSD(t) = 2 D t^alpha is concave for alpha < 1 and convex for alpha > 1.
     That curvature is the disorder signature the correction must preserve."""
     t = AnomalousExperiment(alpha=0.6).times
-    sub = AnomalousExperiment(D=0.02, alpha=0.6).true_msd
-    sup = AnomalousExperiment(D=0.02, alpha=1.4).true_msd
+    sub = AnomalousExperiment(D=0.02, alpha=0.6).nominal_msd
+    sup = AnomalousExperiment(D=0.02, alpha=1.4).nominal_msd
     assert np.all(np.diff(sub[1:], 2) < 0)   # concave (drop the t=0 origin)
     assert np.all(np.diff(sup, 2) > 0)       # convex
 
@@ -318,8 +320,8 @@ def test_anomalous_noise_free_fit_recovers_imposed_variance():
     recovered alpha against truth."""
     exp = AnomalousExperiment(D=0.05, alpha=0.7, n_frames=8, t_max=3.0)
     clean = noise_free_series(exp)
-    var = np.array([fit_variance(exp.x, row).variance for row in clean])
-    assert np.allclose(var, exp.true_variance, rtol=5e-3)
+    sigma2 = np.array([fit_sigma2(exp.x, row).sigma2 for row in clean])
+    assert np.allclose(sigma2, exp.nominal_sigma2, rtol=5e-3)
 
 
 def test_multiexp_single_component_reduces_to_single_exponential():
@@ -408,7 +410,7 @@ def test_spreading_peak_matches_the_unit_area_voigt_peak():
     def unit_area_peak(sigma):
         return erfcx(0.3 / (sigma * np.sqrt(2.0))) / sigma
 
-    expected = (exp.decay_amplitude * unit_area_peak(np.sqrt(exp.true_variance))
+    expected = (exp.decay_amplitude * unit_area_peak(np.sqrt(exp.nominal_sigma2))
                 / unit_area_peak(exp.sigma0))
     np.testing.assert_allclose(exp.amplitude, expected, rtol=1e-12)
     clean = VoigtModel(gamma=0.3).noise_free_series(exp)
@@ -428,7 +430,7 @@ def test_summed_voigt_profile_keeps_its_integral_apart_from_the_decay():
 
 
 def test_spreading_peak_follows_the_bed_spreading_and_decay_laws():
-    """The factor reads each bed's own true_variance and multiplies its own decay."""
+    """The factor reads each bed's own nominal_sigma2 and multiplies its own decay."""
     anomalous = AnomalousExperiment(D=0.05, alpha=0.7, spread_dims=1)
     t = anomalous.times
     np.testing.assert_allclose(anomalous.amplitude,
@@ -455,7 +457,7 @@ def test_summed_profile_keeps_its_integral_apart_from_the_decay(model):
     np.testing.assert_allclose(spreading, spreading[0], rtol=1e-9)
     exp = Experiment(**geometry)
     np.testing.assert_allclose(integral_over_decay(exp) / spreading,
-                               np.sqrt(exp.true_variance) / exp.sigma0, rtol=1e-9)
+                               np.sqrt(exp.nominal_sigma2) / exp.sigma0, rtol=1e-9)
 
 
 @pytest.mark.parametrize("spread", [dict(spread_dims=1), dict(spread_dims=2, D_y=0.03),
@@ -477,9 +479,9 @@ def test_spreading_peak_draws_the_same_noise_from_the_same_seed(noise_model):
             super().__init__()
             self.frames = []
 
-        def fit_variance(self, x, y):
+        def fit_sigma2(self, x, y):
             self.frames.append(y.copy())
-            return super().fit_variance(x, y)
+            return super().fit_sigma2(x, y)
 
     noise = {}
     for name, spread in (("decay", {}), ("spreading", dict(spread_dims=1))):
@@ -513,7 +515,7 @@ def test_cnr_per_frame_accepts_a_stand_in_without_spread_dims():
     from types import SimpleNamespace
     exp = Experiment(D=0.1)
     stand_in = SimpleNamespace(amplitude=exp.amplitude, sigma0=exp.sigma0,
-                               true_variance=exp.true_variance)
+                               nominal_sigma2=exp.nominal_sigma2)
     assert np.array_equal(cnr_per_frame(stand_in, 0.1), cnr_per_frame(exp, 0.1))
 
 
@@ -608,10 +610,10 @@ def test_run_ensemble_checks_the_spreading_peak_for_any_model():
 
         def noise_free_series(self, exp):
             return np.array([a * np.exp(-0.5 * (exp.x - exp.mean) ** 2 / v)
-                             for a, v in zip(exp.amplitude, exp.true_variance)])
+                             for a, v in zip(exp.amplitude, exp.nominal_sigma2)])
 
-        def fit_variance(self, x, y):
-            return fit_variance(x, y)
+        def fit_sigma2(self, x, y):
+            return fit_sigma2(x, y)
 
     with pytest.raises(ValueError, match="psf_hwhm"):
         run_ensemble(Experiment(D=0.1, spread_dims=1, psf_hwhm=0.3), 8.0, n_runs=1,
@@ -636,7 +638,7 @@ def test_lorentzian_half_width_goes_by_class_not_attribute():
 def test_generalized_gaussian_variance_factor():
     """The p=2 generalized Gaussian must reduce to the plain Gaussian."""
     g2 = GeneralizedGaussianModel(shape=2.0)
-    assert g2.var_factor == pytest.approx(1.0, rel=1e-6)
+    assert g2.sigma2_factor == pytest.approx(1.0, rel=1e-6)
 
 
 def test_model_from_spec_sets_shape():
@@ -696,16 +698,16 @@ def test_interp_se_matches_hand_calculation():
 
 
 def test_calibration_se_fields_populated_and_absent():
-    """frame_stats -> from_stats carries var_bias SE; a bare model returns NaN."""
+    """frame_stats -> from_stats carries sigma2_bias SE; a bare model returns NaN."""
     from width_debias import BiasLookup, calibrate_d_free
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
-    assert trunc.varbias_se_grid is not None
-    assert trunc.varbias_se_grid.shape == trunc.varbias_grid.shape
-    assert np.all(trunc.varbias_se_grid[np.isfinite(trunc.varbias_se_grid)] >= 0)
+    assert trunc.sigma2_bias_se_grid is not None
+    assert trunc.sigma2_bias_se_grid.shape == trunc.sigma2_bias_grid.shape
+    assert np.all(trunc.sigma2_bias_se_grid[np.isfinite(trunc.sigma2_bias_se_grid)] >= 0)
     bare = BiasLookup(cnr_grid=trunc.cnr_grid, p_grid=trunc.p_grid,
                            relvar_grid=trunc.relvar_grid,
-                           varbias_grid=trunc.varbias_grid)
-    assert np.isnan(bare.var_bias_se(3.0))
+                           sigma2_bias_grid=trunc.sigma2_bias_grid)
+    assert np.isnan(bare.sigma2_bias_se(3.0))
 
 
 def test_frame_variance_weights_do_not_spike_at_calibration_cnr0():
@@ -726,9 +728,9 @@ def test_frame_variance_weights_do_not_spike_at_calibration_cnr0():
     cnr = 20.0 * np.exp(-Experiment().times)
     k = np.argmin(np.abs(cnr - 5.0))
     cnr[k] = 5.0 * 1.001
-    variance_row = np.ones_like(cnr)
-    _, w_new = msd_and_weights("subtract", variance_row, cnr, trunc)
-    _, w_old = msd_and_weights("subtract", variance_row, cnr,
+    sigma2_row = np.ones_like(cnr)
+    _, w_new = msd_and_weights("subtract", sigma2_row, cnr, trunc)
+    _, w_old = msd_and_weights("subtract", sigma2_row, cnr,
                                replace(trunc, framevar_grid=None))
     neighbours = w_new[[k - 1, k + 1]]
     assert neighbours.min() < w_new[k] < neighbours.max()
@@ -741,7 +743,7 @@ def test_model_without_frame_variance_keeps_msd_point_weights():
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
     bare = BiasLookup(cnr_grid=trunc.cnr_grid, p_grid=trunc.p_grid,
                            relvar_grid=trunc.relvar_grid,
-                           varbias_grid=trunc.varbias_grid)
+                           sigma2_bias_grid=trunc.sigma2_bias_grid)
     assert bare.frame_variance(3.0) is None
     cnr = 12.0 * np.exp(-Experiment().times)
     _, w = msd_and_weights("inverse_variance", np.ones_like(cnr), cnr, bare)
@@ -757,15 +759,15 @@ def test_weighted_msd_fit_equals_width_fit():
     so fit_D on the MSD returns the same D and covariance SE as a weighted fit
     of the independent corrected widths against time.
     """
-    from width_debias import calibrate_d_free, corrected_variance, msd_and_weights
+    from width_debias import calibrate_d_free, corrected_sigma2, msd_and_weights
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
     exp = Experiment(D=0.02)
     ens = run_ensemble(exp, 12.0, n_runs=5, seed=11)
-    for row in ens.variance:
+    for row in ens.sigma2:
         msd, w = msd_and_weights("subtract", row, ens.cnr_frame, trunc)
         assert w[0] > 0
         assert np.allclose(w, 1.0 / trunc.frame_variance(ens.cnr_frame))
-        widths = corrected_variance("subtract", row, ens.cnr_frame, trunc)
+        widths = corrected_sigma2("subtract", row, ens.cnr_frame, trunc)
         a, b = fit_D(exp.times, msd, w), fit_D(exp.times, widths, w)
         assert a.D == pytest.approx(b.D, rel=1e-10)
         assert a.D_se == pytest.approx(b.D_se, rel=1e-12)
@@ -791,7 +793,7 @@ def test_calibration_D_se_predicts_draw_to_draw_scatter():
                                  seed=1000 * (k + 1))
         ds, ses = [], []
         for r in range(ens.n_runs):
-            msd, w = msd_and_weights("subtract", ens.variance[r],
+            msd, w = msd_and_weights("subtract", ens.sigma2[r],
                                      ens.cnr_frame, trunc)
             d = fit_D(exp.times, msd, w)
             if d.ok:
@@ -811,13 +813,13 @@ def _synthetic_width_scaled_model(bias_coef=0.05):
     """A model whose calibrated bias is exactly bias_coef / CNR^2, with a sqrt(v) width table."""
     from width_debias import BiasLookup
     grid = np.geomspace(0.5, 1000.0, 400)
-    variance_grid = np.geomspace(0.25, 16.0, 41)
+    sigma2_grid = np.geomspace(0.25, 16.0, 41)
     return BiasLookup(cnr_grid=grid, p_grid=np.zeros_like(grid),
                            relvar_grid=np.ones_like(grid),
-                           varbias_grid=bias_coef / grid ** 2,
-                           width_variance_grid=variance_grid,
-                           width_scale_grid=np.sqrt(variance_grid),
-                           calibration_variance=1.0)
+                           sigma2_bias_grid=bias_coef / grid ** 2,
+                           width_sigma2_grid=sigma2_grid,
+                           width_scale_grid=np.sqrt(sigma2_grid),
+                           calibration_sigma2=1.0)
 
 
 def test_fisher_leading_bias_matches_closed_form():
@@ -830,33 +832,33 @@ def test_fisher_leading_bias_matches_closed_form():
 
 
 def test_fisher_numerical_jacobian_matches_analytic_gaussian():
-    from width_debias.fisher import var_of_fitted_variance
+    from width_debias.fisher import var_of_fitted_sigma2
     x = Experiment().x
     g = np.exp(-0.5 * x ** 2)
     jac = np.stack([x ** 2 / 2.0 * g, g, x * g])      # d/dv, d/dA, d/dc at v = 1
     analytic = np.linalg.inv(jac @ jac.T)[0, 0]
-    numerical = var_of_fitted_variance(GaussianModel(), x, 1.0, 1.0, estimator="ml")
+    numerical = var_of_fitted_sigma2(GaussianModel(), x, 1.0, 1.0, estimator="ml")
     assert numerical == pytest.approx(analytic, rel=1e-5)
 
 
 def test_least_squares_sandwich_equals_crlb_only_for_white_noise():
-    from width_debias.fisher import var_of_fitted_variance
+    from width_debias.fisher import var_of_fitted_sigma2
     x = Experiment().x
     model = GaussianModel()
-    ls = var_of_fitted_variance(model, x, 1.0, 2.0, estimator="ls")
-    ml = var_of_fitted_variance(model, x, 1.0, 2.0, estimator="ml")
+    ls = var_of_fitted_sigma2(model, x, 1.0, 2.0, estimator="ls")
+    ml = var_of_fitted_sigma2(model, x, 1.0, 2.0, estimator="ml")
     assert ls == pytest.approx(ml, rel=1e-10)
     shot = 1.0 + 5.0 * np.exp(-0.5 * x ** 2)            # noise concentrated on the peak
-    assert var_of_fitted_variance(model, x, 1.0, shot, estimator="ls") > \
-        1.001 * var_of_fitted_variance(model, x, 1.0, shot, estimator="ml")
+    assert var_of_fitted_sigma2(model, x, 1.0, shot, estimator="ls") > \
+        1.001 * var_of_fitted_sigma2(model, x, 1.0, shot, estimator="ml")
 
 
 def test_width_scale_grows_as_sigma_and_faster_once_the_window_truncates():
     from width_debias import leading_order_terms
-    variance_grid = np.array([0.25, 0.5, 1.0, 1.5, 2.25, 9.0])
-    terms = leading_order_terms(GaussianModel(), Experiment().x, 1.0, variance_grid)
-    inside = variance_grid <= 2.25
-    assert np.allclose(terms.bias_scale[inside], np.sqrt(variance_grid[inside]), rtol=1e-3)
+    sigma2_grid = np.array([0.25, 0.5, 1.0, 1.5, 2.25, 9.0])
+    terms = leading_order_terms(GaussianModel(), Experiment().x, 1.0, sigma2_grid)
+    inside = sigma2_grid <= 2.25
+    assert np.allclose(terms.bias_scale[inside], np.sqrt(sigma2_grid[inside]), rtol=1e-3)
     assert terms.bias_scale[-1] > 1.01 * np.sqrt(9.0)
 
 
@@ -878,8 +880,8 @@ def test_width_scaled_lookup_inverts_the_bias_at_the_true_width():
     model = _synthetic_width_scaled_model(bias_coef=0.05)
     cnr, v_true = 3.0, 4.0
     bias = np.sqrt(v_true) * 0.05 / cnr ** 2
-    assert model.var_bias(cnr, v_true + bias) == pytest.approx(bias, rel=1e-3)
-    assert model.var_bias(cnr) == pytest.approx(0.05 / cnr ** 2, rel=1e-3)
+    assert model.sigma2_bias(cnr, v_true + bias) == pytest.approx(bias, rel=1e-3)
+    assert model.sigma2_bias(cnr) == pytest.approx(0.05 / cnr ** 2, rel=1e-3)
 
 
 def test_correlated_calibration_se_reduces_to_independent_for_diagonal_factor():
@@ -888,10 +890,10 @@ def test_correlated_calibration_se_reduces_to_independent_for_diagonal_factor():
     grid = np.array([1.0, 2.0, 4.0, 8.0, 16.0])
     se = np.array([0.03, 0.02, 0.01, 0.005, 0.002])
     independent = BiasLookup(cnr_grid=grid, p_grid=np.zeros(5),
-                                  relvar_grid=np.ones(5), varbias_grid=0.05 / grid ** 2,
-                                  varbias_se_grid=se)
-    correlated = replace(independent, varbias_cov_factor=np.diag(se))
-    assert np.allclose(correlated.var_bias_se(grid), se)
+                                  relvar_grid=np.ones(5), sigma2_bias_grid=0.05 / grid ** 2,
+                                  sigma2_bias_se_grid=se)
+    correlated = replace(independent, sigma2_bias_cov_factor=np.diag(se))
+    assert np.allclose(correlated.sigma2_bias_se(grid), se)
     times = np.linspace(0.0, 2.0, 5)
     cnr = grid[::-1]
     msd, w = np.zeros(5), np.ones(5)
@@ -910,12 +912,12 @@ def test_fisher_calibration_cuts_calibration_se_at_equal_budget():
     def mean_calibration_se(model):
         ses = []
         for r in range(ens.n_runs):
-            msd, w = msd_and_weights("subtract", ens.variance[r], ens.cnr_frame, model)
-            ses.append(calibration_D_se(exp.times, msd, w, ens.cnr_frame, model, ens.variance[r]))
+            msd, w = msd_and_weights("subtract", ens.sigma2[r], ens.cnr_frame, model)
+            ses.append(calibration_D_se(exp.times, msd, w, ens.cnr_frame, model, ens.sigma2[r]))
         return np.nanmean(ses)
 
     assert mean_calibration_se(smoothed) < 0.8 * mean_calibration_se(raw)
-    assert smoothed.var_bias(20.0) == pytest.approx(smoothed.var_bias(20.0, 1.3))  # no width table
+    assert smoothed.sigma2_bias(20.0) == pytest.approx(smoothed.sigma2_bias(20.0, 1.3))  # no width table
 
 
 def test_new_fields_leave_old_lookups_unchanged():
@@ -923,13 +925,13 @@ def test_new_fields_leave_old_lookups_unchanged():
     from width_debias import calibrate_d_free
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
     cnr = np.array([0.7, 2.0, 9.0])
-    plain = np.interp(cnr, trunc.cnr_grid, trunc.varbias_grid)
-    assert np.array_equal(trunc.var_bias(cnr, np.array([1.2, 0.8, 3.0])), plain)
+    plain = np.interp(cnr, trunc.cnr_grid, trunc.sigma2_bias_grid)
+    assert np.array_equal(trunc.sigma2_bias(cnr, np.array([1.2, 0.8, 3.0])), plain)
     scaled = _synthetic_width_scaled_model()
-    stripped = replace(scaled, width_scale_grid=None, width_variance_grid=None,
-                       calibration_variance=None)
-    assert np.array_equal(stripped.var_bias(cnr, np.array([4.0, 4.0, 4.0])),
-                          stripped.var_bias(cnr))
+    stripped = replace(scaled, width_scale_grid=None, width_sigma2_grid=None,
+                       calibration_sigma2=None)
+    assert np.array_equal(stripped.sigma2_bias(cnr, np.array([4.0, 4.0, 4.0])),
+                          stripped.sigma2_bias(cnr))
     assert np.array_equal(trunc.frame_variance(cnr),
                           np.interp(cnr, trunc.cnr_grid, trunc.framevar_grid))
 
@@ -940,15 +942,15 @@ def test_bias_lookup_save_load_round_trip(tmp_path):
     scaled.save(tmp_path / "scaled.npz")
     with pytest.warns(UserWarning, match="framevar_grid"):
         loaded = BiasLookup.load(tmp_path / "scaled.npz")
-    assert loaded.calibration_variance == 1.0
-    assert loaded.var_bias(3.0, 4.0) == pytest.approx(scaled.var_bias(3.0, 4.0), rel=1e-15)
+    assert loaded.calibration_sigma2 == 1.0
+    assert loaded.sigma2_bias(3.0, 4.0) == pytest.approx(scaled.sigma2_bias(3.0, 4.0), rel=1e-15)
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
     trunc.save(tmp_path / "plain.npz")
     with np.load(tmp_path / "plain.npz") as archive:      # the experiments' loader
         legacy = BiasLookup(**{k: archive[k] for k in archive.files})
     assert not legacy.is_2d and not legacy.is_width_scaled
-    assert np.array_equal(legacy.var_bias(np.array([1.0, 4.0])),
-                          trunc.var_bias(np.array([1.0, 4.0])))
+    assert np.array_equal(legacy.sigma2_bias(np.array([1.0, 4.0])),
+                          trunc.sigma2_bias(np.array([1.0, 4.0])))
 
 
 def test_load_accepts_the_path_given_to_save_and_releases_the_file(tmp_path, dfree_lookup):
@@ -961,7 +963,7 @@ def test_load_accepts_the_path_given_to_save_and_releases_the_file(tmp_path, dfr
     dfree_lookup.save(stem)
     loaded = BiasLookup.load(stem)
     assert loaded.format_version == LOOKUP_FORMAT_VERSION
-    assert np.array_equal(loaded.varbias_grid, dfree_lookup.varbias_grid)
+    assert np.array_equal(loaded.sigma2_bias_grid, dfree_lookup.sigma2_bias_grid)
     (tmp_path / "cal.npz").unlink()
 
 
@@ -975,7 +977,7 @@ def test_every_calibration_loader_closes_its_archive(tmp_path, monkeypatch, dfre
     _synthetic_joint_grid().save(tmp_path / "grid.npz")
     CalibrationCells(cnr=np.array([1.0, 2.0]), mean_bias=np.array([0.1, 0.02]),
                      bias_sd=np.array([1.0, 0.5]), n_finite=np.array([10, 10]),
-                     n_runs=np.array([10, 10]), variance_cal=1.0,
+                     n_runs=np.array([10, 10]), sigma2_cal=1.0,
                      pixel_x=Experiment().x,
                      model_spec="GaussianModel({})").save(tmp_path / "cells.npz")
     opened = []
@@ -1027,20 +1029,20 @@ def dfree_lookup():
 
 
 def test_subtract_removes_exactly_the_looked_up_bias(dfree_lookup):
-    """``subtract`` is sigma_hat^2 - var_bias(CNR), with no rescaling, and the
+    """``subtract`` is sigma_hat^2 - sigma2_bias(CNR), with no rescaling, and the
     MSD is the corrected widths less the corrected t = 0 width."""
-    from width_debias import corrected_variance, msd_and_weights
+    from width_debias import corrected_sigma2, msd_and_weights
     cnr = 15.0 * np.exp(-Experiment().times)
-    variance_row = 1.0 + 0.03 * Experiment().times
-    expected = variance_row - np.interp(cnr, dfree_lookup.cnr_grid,
-                                        dfree_lookup.varbias_grid)
-    corrected = corrected_variance("subtract", variance_row, cnr, dfree_lookup)
+    sigma2_row = 1.0 + 0.03 * Experiment().times
+    expected = sigma2_row - np.interp(cnr, dfree_lookup.cnr_grid,
+                                        dfree_lookup.sigma2_bias_grid)
+    corrected = corrected_sigma2("subtract", sigma2_row, cnr, dfree_lookup)
     assert np.array_equal(corrected, expected)
-    msd, _ = msd_and_weights("subtract", variance_row, cnr, dfree_lookup)
+    msd, _ = msd_and_weights("subtract", sigma2_row, cnr, dfree_lookup)
     assert np.array_equal(msd, expected - expected[0])
     for scheme in ("ols", "inverse_variance"):
         assert np.array_equal(
-            corrected_variance(scheme, variance_row, cnr, dfree_lookup), variance_row)
+            corrected_sigma2(scheme, sigma2_row, cnr, dfree_lookup), sigma2_row)
 
 
 def test_calibrated_bias_is_the_ensemble_mean_less_the_truth():
@@ -1055,11 +1057,11 @@ def test_calibrated_bias_is_the_ensemble_mean_less_the_truth():
     from width_debias import BiasLookup
     exp = Experiment(D=0.0)
     ens = run_ensemble(exp, 5.0, n_runs=30, seed=21)
-    expected = _finite_column_means(ens.variance) - exp.true_variance
+    expected = _finite_column_means(ens.sigma2) - exp.nominal_sigma2
     stats = frame_stats(ens)
-    assert np.allclose(stats.var_bias, expected, rtol=1e-12, atol=0)
+    assert np.allclose(stats.sigma2_bias, expected, rtol=1e-12, atol=0)
     lookup = BiasLookup.from_stats([stats])
-    assert np.allclose(lookup.var_bias(ens.cnr_frame), expected, rtol=1e-12, atol=0)
+    assert np.allclose(lookup.sigma2_bias(ens.cnr_frame), expected, rtol=1e-12, atol=0)
 
 
 def _finite_column_means(values):
@@ -1080,7 +1082,7 @@ def _finite_column_means(values):
 # 4.4e-6 relative.
 GOLDEN_040 = {
     "probe_cnr": [2.0, 4.0, 8.0, 15.0],
-    "var_bias": [0.0857953662143389, 0.012031243718120956,
+    "sigma2_bias": [0.0857953662143389, 0.012031243718120956,
                  0.001854718546597711, 0.0006070758340755203],
     "frame_variance": [0.1928613253385929, 0.014238632832977499,
                        0.003289025057264567, 0.0010517255098902144],
@@ -1100,12 +1102,12 @@ def test_recommended_path_matches_release_0_4_0():
     golden = GOLDEN_040
     lookup = calibrate_d_free(np.array([5.0, 20.0]), t_max=1.0, n_runs=60, seed=3)
     probe = np.array(golden["probe_cnr"])
-    actual = [*lookup.var_bias(probe), *lookup.frame_variance(probe)]
-    desired = [*golden["var_bias"], *golden["frame_variance"]]
+    actual = [*lookup.sigma2_bias(probe), *lookup.frame_variance(probe)]
+    desired = [*golden["sigma2_bias"], *golden["frame_variance"]]
     exp = Experiment(D=0.02, t_max=1.0)
     ens = run_ensemble(exp, 10.0, n_runs=3, seed=11)
     for r in range(ens.n_runs):
-        msd, w = msd_and_weights("subtract", ens.variance[r], ens.cnr_frame, lookup)
+        msd, w = msd_and_weights("subtract", ens.sigma2[r], ens.cnr_frame, lookup)
         d = fit_D(exp.times, msd, w)
         actual += [d.D, d.D_se, calibration_D_se(exp.times, msd, w, ens.cnr_frame, lookup)]
         desired += [golden["D"][r], golden["D_se"], golden["calibration_D_se"]]
@@ -1120,8 +1122,8 @@ def test_dfree_calibration_is_the_d_zero_sweep(dfree_lookup):
     stats = [frame_stats(run_ensemble(cal_exp, cnr0, n_runs=60, seed=3 + i))
              for i, cnr0 in enumerate((5.0, 20.0))]
     hand_built = BiasLookup.from_stats(stats)
-    for name in ("cnr_grid", "varbias_grid", "framevar_grid", "relvar_grid",
-                 "varbias_se_grid"):
+    for name in ("cnr_grid", "sigma2_bias_grid", "framevar_grid", "relvar_grid",
+                 "sigma2_bias_se_grid"):
         assert np.array_equal(getattr(dfree_lookup, name), getattr(hand_built, name))
 
 
@@ -1148,7 +1150,7 @@ def test_results_do_not_depend_on_worker_count():
     exp = Experiment(D=0.02, n_frames=6)
     serial = run_ensemble(exp, 10.0, n_runs=6, seed=5, workers=1)
     parallel = run_ensemble(exp, 10.0, n_runs=6, seed=5, workers=2)
-    assert np.array_equal(serial.variance, parallel.variance)
+    assert np.array_equal(serial.sigma2, parallel.sigma2)
     assert np.array_equal(serial.cnr_frame, parallel.cnr_frame)
 
 
@@ -1161,10 +1163,10 @@ def test_failed_fit_returns_the_broad_guess(monkeypatch):
 
     monkeypatch.setattr(fit_module, "curve_fit", fail)
     x = Experiment().x
-    ff = fit_module.fit_variance(x, np.exp(-0.5 * x ** 2))
+    ff = fit_module.fit_sigma2(x, np.exp(-0.5 * x ** 2))
     span = x[-1] - x[0]
     assert not ff.ok
-    assert ff.variance == pytest.approx((span / 4.0) ** 2)
+    assert ff.sigma2 == pytest.approx((span / 4.0) ** 2)
 
 
 def test_failed_fits_stay_in_the_ensemble_and_the_calibrated_bias(monkeypatch):
@@ -1186,9 +1188,9 @@ def test_failed_fits_stay_in_the_ensemble_and_the_calibrated_bias(monkeypatch):
     ens = run_ensemble(exp, 10.0, n_runs=6, seed=4, workers=1)
     failed = ~ens.ok
     assert failed.any()
-    assert np.all(ens.variance[failed] == ((exp.x[-1] - exp.x[0]) / 4.0) ** 2)
-    expected = _finite_column_means(ens.variance) - exp.true_variance
-    assert np.allclose(frame_stats(ens).var_bias, expected, rtol=1e-12, atol=0)
+    assert np.all(ens.sigma2[failed] == ((exp.x[-1] - exp.x[0]) / 4.0) ** 2)
+    expected = _finite_column_means(ens.sigma2) - exp.nominal_sigma2
+    assert np.allclose(frame_stats(ens).sigma2_bias, expected, rtol=1e-12, atol=0)
 
 
 def test_fit_D_drops_nan_frames():
@@ -1208,7 +1210,7 @@ def test_one_d_lookup_ignores_the_width_key(dfree_lookup):
     row = np.linspace(1.0, 1.1, cnr.size)
     key = np.full(cnr.size, 2.5)
     msd_a, w_a = msd_and_weights("subtract", row, cnr, dfree_lookup)
-    msd_b, w_b = msd_and_weights("subtract", row, cnr, dfree_lookup, key_variance=key)
+    msd_b, w_b = msd_and_weights("subtract", row, cnr, dfree_lookup, key_sigma2=key)
     assert np.array_equal(msd_a, msd_b)
     assert np.array_equal(w_a, w_b)
 
@@ -1234,11 +1236,11 @@ def test_per_frame_cnr_estimates_one_cnr_per_frame():
 def test_joint_calibration_fits_with_the_model_passed():
     """Each cell fits with the instance passed, so the shape exponent is kept."""
     from width_debias import calibrate_cnr_sigma2
-    kwargs = dict(cnr_grid=np.array([3.0]), variance_grid=np.array([1.0]),
+    kwargs = dict(cnr_grid=np.array([3.0]), sigma2_grid=np.array([1.0]),
                   n_runs=40, seed=2, n_workers=1)
     flat = calibrate_cnr_sigma2(GeneralizedGaussianModel(shape=4.0), **kwargs)
     heavy = calibrate_cnr_sigma2(GeneralizedGaussianModel(shape=1.5), **kwargs)
-    assert flat.var_bias[0, 0] != heavy.var_bias[0, 0]
+    assert flat.sigma2_bias[0, 0] != heavy.sigma2_bias[0, 0]
 
 
 def test_joint_calibration_keeps_every_fit_by_default():
@@ -1251,14 +1253,14 @@ def test_joint_calibration_keeps_every_fit_by_default():
     fits = _cell_fits(model, x, 0.8, 1.0, 1.0, 60, np.random.SeedSequence(9).spawn(1)[0],
                       "gaussian", 0.0, 0.0, 1.0)
     grid = calibrate_cnr_sigma2(model, pixel_x=x, cnr_grid=np.array([0.8]),
-                                variance_grid=np.array([1.0]), n_runs=60, seed=9,
+                                sigma2_grid=np.array([1.0]), n_runs=60, seed=9,
                                 n_workers=1)
-    assert grid.var_bias[0, 0] == pytest.approx(np.mean(fits[np.isfinite(fits)]) - 1.0,
+    assert grid.sigma2_bias[0, 0] == pytest.approx(np.mean(fits[np.isfinite(fits)]) - 1.0,
                                                 rel=1e-12)
     capped = calibrate_cnr_sigma2(model, pixel_x=x, cnr_grid=np.array([0.8]),
-                                  variance_grid=np.array([1.0]), n_runs=60, seed=9,
+                                  sigma2_grid=np.array([1.0]), n_runs=60, seed=9,
                                   n_workers=1, filter_threshold=5.0)
-    assert capped.var_bias[0, 0] <= grid.var_bias[0, 0]
+    assert capped.sigma2_bias[0, 0] <= grid.sigma2_bias[0, 0]
 
 
 @pytest.mark.parametrize("noise_model", ["shot", "white", None])
@@ -1266,10 +1268,10 @@ def test_joint_calibration_refuses_unknown_noise_laws(noise_model):
     from width_debias import calibrate_cnr_sigma2
     from width_debias.noise import ShotNoise
     with pytest.raises((ValueError, TypeError)):
-        calibrate_cnr_sigma2(cnr_grid=np.array([3.0]), variance_grid=np.array([1.0]),
+        calibrate_cnr_sigma2(cnr_grid=np.array([3.0]), sigma2_grid=np.array([1.0]),
                              n_runs=2, n_workers=1, noise_model=noise_model)
     with pytest.raises(TypeError):
-        calibrate_cnr_sigma2(cnr_grid=np.array([3.0]), variance_grid=np.array([1.0]),
+        calibrate_cnr_sigma2(cnr_grid=np.array([3.0]), sigma2_grid=np.array([1.0]),
                              n_runs=2, n_workers=1, noise_model=ShotNoise())
 
 
@@ -1282,7 +1284,7 @@ def test_calibration_profile_and_fisher_terms_do_not_assume_a_centred_grid():
     centred = Experiment().x
     shifted = centred - centred[0]
     clean = _single_frame_profile(GaussianModel(), shifted, 1.0, 1.0)
-    assert fit_variance(shifted, clean).variance == pytest.approx(1.0, rel=1e-3)
+    assert fit_sigma2(shifted, clean).sigma2 == pytest.approx(1.0, rel=1e-3)
     a = leading_order_terms(GaussianModel(), centred, 1.0)
     b = leading_order_terms(GaussianModel(), shifted, 1.0)
     assert b.bias_coef == pytest.approx(a.bias_coef, rel=1e-6)
@@ -1300,8 +1302,8 @@ def test_profile_with_a_nan_pixel_is_unusable(model_cls, axis):
     x = Experiment().x.copy()
     y = np.exp(-0.5 * x ** 2)
     (x if axis == "x" else y)[17] = np.nan
-    ff = model_cls().fit_variance(x, y)
-    assert np.isnan(ff.variance)
+    ff = model_cls().fit_sigma2(x, y)
+    assert np.isnan(ff.sigma2)
     assert not ff.ok
 
 
@@ -1310,7 +1312,7 @@ def test_nan_frame_reaches_fit_D_as_nan_under_every_scheme(dfree_lookup):
     exp = Experiment(D=0.02)
     clean = noise_free_series(exp)
     clean[5, 40] = np.nan
-    row = np.array([fit_variance(exp.x, p).variance for p in clean])
+    row = np.array([fit_sigma2(exp.x, p).sigma2 for p in clean])
     cnr = 20.0 * np.exp(-exp.times)
     for scheme in ("ols", "inverse_variance", "subtract", "mas"):
         msd, w = msd_and_weights(scheme, row, cnr, dfree_lookup)
@@ -1326,9 +1328,9 @@ def test_msd_and_weights_refuses_a_batch(dfree_lookup):
         msd_and_weights("subtract", rows, np.full((3, 12), 10.0), dfree_lookup)
     with pytest.raises(ValueError):
         msd_and_weights("subtract", np.ones(12), np.full(11, 10.0), dfree_lookup)
-    with pytest.raises(ValueError, match="key_variance"):
+    with pytest.raises(ValueError, match="key_sigma2"):
         msd_and_weights("subtract", np.ones(12), np.full(12, 10.0), dfree_lookup,
-                        key_variance=np.ones((3, 12)))
+                        key_sigma2=np.ones((3, 12)))
 
 
 # --------------------------------------------------------------------------
@@ -1365,8 +1367,9 @@ def test_cnr_outside_the_calibration_warns(dfree_lookup):
         warnings.simplefilter("error", CalibrationRangeWarning)
         msd_and_weights("subtract", row, inside, dfree_lookup)
         msd_and_weights("ols", row, np.geomspace(80.0, 0.01, 12), dfree_lookup)
-    with pytest.warns(CalibrationRangeWarning, match="calibrated range"):
+    with pytest.warns(CalibrationRangeWarning, match="calibrated range") as caught:
         msd_and_weights("subtract", row, np.geomspace(80.0, 0.5, 12), dfree_lookup)
+    assert caught[0].filename == __file__
     with pytest.warns(CalibrationRangeWarning, match="calibrated range"):
         msd_and_weights("subtract", row, np.geomspace(15.0, 0.01, 12), dfree_lookup)
     with warnings.catch_warnings():
@@ -1396,8 +1399,8 @@ def _synthetic_joint_grid():
     cnr_g = np.geomspace(0.3, 200, 60)
     var_g = np.linspace(0.3, 6.0, 40)
     c, v = np.meshgrid(cnr_g, var_g, indexing="ij")
-    return CalibrationGrid(cnr_grid=cnr_g, variance_grid=var_g,
-                           var_bias=0.06 * np.sqrt(v) / c ** 2,
+    return CalibrationGrid(cnr_grid=cnr_g, sigma2_grid=var_g,
+                           sigma2_bias=0.06 * np.sqrt(v) / c ** 2,
                            rel_variance=0.24 * v ** 1.5 / c ** 2,
                            n_runs=300, model_name="gaussian")
 
@@ -1429,21 +1432,21 @@ def test_joint_lookup_weights_read_at_the_keys_true_width():
     model = _synthetic_joint_lookup()
     cnr = 12.0 * np.exp(-Experiment().times)
     key = np.linspace(1.0, 2.5, 12)
-    width = key - model.var_bias(cnr, key)
-    _, w = msd_and_weights("subtract", np.ones(12), cnr, model, key_variance=key)
+    width = key - model.sigma2_bias(cnr, key)
+    _, w = msd_and_weights("subtract", np.ones(12), cnr, model, key_sigma2=key)
     assert np.allclose(w, 1.0 / model.rel_variance(cnr, width))
 
 
 def test_width_scaled_weights_read_at_the_keys_true_width():
-    """var_bias and frame_variance read the key at the same (true) width."""
+    """sigma2_bias and frame_variance read the key at the same (nominal) width."""
     from dataclasses import replace
     from width_debias import msd_and_weights
     base = _synthetic_width_scaled_model()
     model = replace(base, framevar_grid=4 * 0.05 / base.cnr_grid ** 2)
     cnr = 12.0 * np.exp(-Experiment().times)
     key = np.linspace(1.2, 3.0, 12)
-    width = key - model.var_bias(cnr, key)
-    _, w = msd_and_weights("subtract", np.ones(12), cnr, model, key_variance=key)
+    width = key - model.sigma2_bias(cnr, key)
+    _, w = msd_and_weights("subtract", np.ones(12), cnr, model, key_sigma2=key)
     assert np.allclose(w, 1.0 / model.frame_variance(cnr, width))
 
 
@@ -1467,3 +1470,303 @@ def test_public_api_exports_the_recommended_path():
                  "CalibrationRangeWarning", "FitStalledWarning", "BiasLookup"):
         assert name in width_debias.__all__
     assert all(hasattr(width_debias, name) for name in width_debias.__all__)
+
+
+# --------------------------------------------------------------------------
+# Former names, from before the rename to the mean squared width (sigma2)
+# --------------------------------------------------------------------------
+def _former_and_current(dfree_lookup):
+    """Pairs of (former-name call, current-name call) that must agree."""
+    from width_debias import corrected_sigma2, corrected_variance, msd_and_weights
+    from width_debias.fisher import var_of_fitted_sigma2, var_of_fitted_variance
+    from width_debias.fit import (fit_series_sigma2, fit_series_variance, fit_sigma2,
+                                  fit_variance)
+    from width_debias.validate import corrected_variance as validate_corrected_variance
+    exp = Experiment(D=0.02)
+    clean = GaussianModel().noise_free_series(exp)
+    x, frame = exp.x, clean[3]
+    cnr = np.array([2.0, 5.0, 9.0])
+    row = np.array([1.1, 1.2, 1.3])
+    ens = run_ensemble(Experiment(D=0.0, n_frames=4), 8.0, n_runs=4, seed=1, workers=1)
+    return [
+        (lambda: fit_variance(x, frame, max_var=100.0).sigma2,
+         lambda: fit_sigma2(x, frame, max_sigma2=100.0).sigma2),
+        (lambda: fit_sigma2(x, frame).variance, lambda: fit_sigma2(x, frame).sigma2),
+        (lambda: [f.sigma2 for f in fit_series_variance(x, clean[:3])],
+         lambda: [f.sigma2 for f in fit_series_sigma2(x, clean[:3])]),
+        (lambda: GaussianModel(max_var=100.0).fit_variance(x, frame).sigma2,
+         lambda: GaussianModel(max_sigma2=100.0).fit_sigma2(x, frame).sigma2),
+        (lambda: GaussianModel(max_sigma2=100.0).max_var, lambda: 100.0),
+        (lambda: GeneralizedGaussianModel(shape=1.5).var_factor,
+         lambda: GeneralizedGaussianModel(shape=1.5).sigma2_factor),
+        (lambda: exp.true_variance, lambda: exp.nominal_sigma2),
+        (lambda: ens.variance, lambda: ens.sigma2),
+        (lambda: frame_stats(ens).var_bias, lambda: frame_stats(ens).sigma2_bias),
+        (lambda: dfree_lookup.var_bias(cnr), lambda: dfree_lookup.sigma2_bias(cnr)),
+        (lambda: dfree_lookup.var_bias_se(cnr), lambda: dfree_lookup.sigma2_bias_se(cnr)),
+        (lambda: dfree_lookup.varbias_grid, lambda: dfree_lookup.sigma2_bias_grid),
+        (lambda: dfree_lookup.frame_variance(cnr, variance=None),
+         lambda: dfree_lookup.frame_variance(cnr, sigma2=None)),
+        (lambda: corrected_variance("subtract", row, cnr, dfree_lookup),
+         lambda: corrected_sigma2("subtract", row, cnr, dfree_lookup)),
+        (lambda: msd_and_weights("subtract", variance_row=row, cnr_frame=cnr,
+                                 model=dfree_lookup)[0],
+         lambda: msd_and_weights("subtract", row, cnr, dfree_lookup)[0]),
+        (lambda: var_of_fitted_variance(GaussianModel(), x, 1.0, 1e-4),
+         lambda: var_of_fitted_sigma2(GaussianModel(), x, 1.0, 1e-4)),
+        (lambda: exp.true_msd, lambda: exp.nominal_msd),
+        (lambda: AnomalousExperiment(D=0.02, alpha=0.6).true_msd,
+         lambda: AnomalousExperiment(D=0.02, alpha=0.6).nominal_msd),
+        (lambda: frame_stats(ens).true_msd, lambda: frame_stats(ens).nominal_msd),
+        (lambda: run_ensemble(exp, 8.0, n_runs=1, seed=1, workers=1).true_D,
+         lambda: run_ensemble(exp, 8.0, n_runs=1, seed=1, workers=1).nominal_D),
+        (lambda: validate_corrected_variance("subtract", row, cnr, dfree_lookup),
+         lambda: corrected_sigma2("subtract", row, cnr, dfree_lookup)),
+    ]
+
+
+def test_former_names_warn_and_give_the_same_results(dfree_lookup):
+    """Each former name of the mean squared width still works: it warns with
+    DeprecationWarning and gives exactly what its replacement gives."""
+    for former, current in _former_and_current(dfree_lookup):
+        with pytest.warns(DeprecationWarning, match="is deprecated; use"):
+            old = former()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            new = current()
+        np.testing.assert_array_equal(np.asarray(old, float), np.asarray(new, float))
+
+
+def test_former_and_current_keyword_together_is_an_error(dfree_lookup):
+    from width_debias import msd_and_weights
+    row, cnr = np.array([1.1, 1.2, 1.3]), np.array([2.0, 5.0, 9.0])
+    with pytest.raises(TypeError, match="got both 'variance_row' and 'sigma2_row'"):
+        msd_and_weights("subtract", variance_row=row, sigma2_row=row, cnr_frame=cnr,
+                        model=dfree_lookup)
+
+
+def test_objects_written_before_the_rename_still_work():
+    """A model subclass that overrides fit_variance, a stand-in experiment with
+    true_variance, and dataclasses.replace with a former field name keep working,
+    each with a DeprecationWarning."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    with pytest.warns(DeprecationWarning, match="fit_variance on Recording") as caught:
+        class Recording(GaussianModel):
+            def __init__(self):
+                super().__init__()
+                self.calls = 0
+
+            def fit_variance(self, x, y):
+                self.calls += 1
+                return super().fit_sigma2(x, y)
+    assert caught[0].filename == __file__
+
+    model = Recording()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        run_ensemble(Experiment(D=0.0, n_frames=3), 8.0, n_runs=2, seed=1, model=model,
+                     workers=1)
+    assert model.calls == 6
+
+    exp = Experiment(D=0.1)
+    stand_in = SimpleNamespace(amplitude=exp.amplitude, sigma0=exp.sigma0,
+                               true_variance=exp.nominal_sigma2)
+    with pytest.warns(DeprecationWarning, match="true_variance on SimpleNamespace") as caught:
+        assert np.array_equal(cnr_per_frame(stand_in, 0.1), cnr_per_frame(exp, 0.1))
+    assert caught[0].filename == __file__
+
+    from width_debias.fit import FrameFit
+    fit = FrameFit(sigma2=1.0, amplitude=1.0, at_wall=False, ok=True)
+    with pytest.warns(DeprecationWarning, match="'variance'") as caught:
+        changed = replace(fit, variance=2.0)
+    assert changed.sigma2 == 2.0
+    assert caught[0].filename == __file__
+
+    # A model written before the rename whose fit returns its own result with
+    # only .variance, as 0.6.0's FrameFit had.
+    class FormerResult:
+        name = "gaussian"
+
+        def fit_variance(self, x, y):
+            ff = GaussianModel().fit_sigma2(x, y)
+            return SimpleNamespace(variance=ff.sigma2, amplitude=ff.amplitude,
+                                   at_wall=ff.at_wall, ok=ff.ok)
+
+        def noise_free_series(self, exp):
+            return GaussianModel().noise_free_series(exp)
+    bed = Experiment(D=0.0, n_frames=3)
+    with pytest.warns(DeprecationWarning) as caught:
+        former = run_ensemble(bed, 8.0, n_runs=2, seed=1, model=FormerResult(), workers=1)
+    messages = {str(w.message) for w in caught}
+    assert any("fit_variance on FormerResult" in m for m in messages)
+    assert any("variance and no sigma2" in m for m in messages)
+    current = run_ensemble(bed, 8.0, n_runs=2, seed=1, workers=1)
+    np.testing.assert_array_equal(former.sigma2, current.sigma2)
+
+
+def test_subclasses_overriding_a_former_name_are_used_by_the_package(dfree_lookup):
+    """A subclass written before the rename that overrides a former name gives
+    what a subclass overriding the current name gives, in the package's own
+    calls too (the spreading peak, the lookup's fixed point, the profile)."""
+    import copy
+    from width_debias import BiasLookup, msd_and_weights
+
+    with pytest.warns(DeprecationWarning, match="true_variance on FormerLaw"):
+        class FormerLaw(Experiment):
+            @property
+            def true_variance(self):
+                return self.sigma0 ** 2 + 3.0 * self.D * self.times
+
+    class CurrentLaw(Experiment):
+        @property
+        def nominal_sigma2(self):
+            return self.sigma0 ** 2 + 3.0 * self.D * self.times
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        former, current = FormerLaw(D=0.1, spread_dims=1), CurrentLaw(D=0.1, spread_dims=1)
+        np.testing.assert_array_equal(former.amplitude, current.amplitude)
+        assert not np.array_equal(former.amplitude, Experiment(D=0.1, spread_dims=1).amplitude)
+        ens_former = run_ensemble(former, 8.0, n_runs=2, seed=3, workers=1)
+        ens_current = run_ensemble(current, 8.0, n_runs=2, seed=3, workers=1)
+    np.testing.assert_array_equal(ens_former.cnr_frame, ens_current.cnr_frame)
+    np.testing.assert_array_equal(ens_former.sigma2, ens_current.sigma2)
+
+    with pytest.warns(DeprecationWarning, match="var_bias on FormerLookup"):
+        class FormerLookup(BiasLookup):
+            def var_bias(self, cnr, variance=None, n_iter=4):
+                return 2.0 * BiasLookup.sigma2_bias(self, cnr, variance, n_iter)
+
+    class CurrentLookup(BiasLookup):
+        def sigma2_bias(self, cnr, sigma2=None, n_iter=4):
+            return 2.0 * BiasLookup.sigma2_bias(self, cnr, sigma2, n_iter)
+
+    def as_class(klass):
+        lookup = copy.copy(dfree_lookup)
+        lookup.__class__ = klass
+        return lookup
+    cnr, sigma2 = np.array([2.0, 4.0, 8.0]), np.array([1.2, 1.1, 1.05])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        implied_former = as_class(FormerLookup).implied_sigma2(cnr, sigma2)
+        implied_current = as_class(CurrentLookup).implied_sigma2(cnr, sigma2)
+        msd_former = msd_and_weights("subtract", sigma2, cnr, as_class(FormerLookup))[0]
+        msd_current = msd_and_weights("subtract", sigma2, cnr, as_class(CurrentLookup))[0]
+    np.testing.assert_array_equal(implied_former, implied_current)
+    assert not np.array_equal(implied_former, dfree_lookup.implied_sigma2(cnr, sigma2))
+    np.testing.assert_array_equal(msd_former, msd_current)
+
+    with pytest.warns(DeprecationWarning, match="var_factor on FormerFactor"):
+        class FormerFactor(GeneralizedGaussianModel):
+            @property
+            def var_factor(self):
+                return 1.25
+
+    class CurrentFactor(GeneralizedGaussianModel):
+        @property
+        def sigma2_factor(self):
+            return 1.25
+
+    exp = Experiment(D=0.1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        series = FormerFactor(shape=1.5).noise_free_series(exp)
+        np.testing.assert_array_equal(series, CurrentFactor(shape=1.5).noise_free_series(exp))
+        assert not np.array_equal(series, GeneralizedGaussianModel(shape=1.5).noise_free_series(exp))
+        assert (FormerFactor(shape=1.5).fit_sigma2(exp.x, series[2]).sigma2
+                == CurrentFactor(shape=1.5).fit_sigma2(exp.x, series[2]).sigma2)
+
+
+def test_a_model_reading_true_variance_works_in_the_fisher_paths():
+    """A model written before the rename whose noise_free_series reads
+    exp.true_variance works where the package builds its own stand-in
+    experiment (the Fisher information and the cell calibrations)."""
+    from types import SimpleNamespace
+    from width_debias.fisher import var_of_fitted_sigma2
+
+    class ReadsTrueVariance(GaussianModel):
+        def noise_free_series(self, exp):
+            current = SimpleNamespace(x=exp.x, mean=exp.mean, amplitude=exp.amplitude,
+                                      nominal_sigma2=exp.true_variance)
+            return super().noise_free_series(current)
+
+    x = Experiment(D=0.02).x
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        assert (var_of_fitted_sigma2(ReadsTrueVariance(), x, 1.0, 1e-4)
+                == var_of_fitted_sigma2(GaussianModel(), x, 1.0, 1e-4))
+
+
+def test_former_attributes_can_be_set_and_former_pickles_load(dfree_lookup):
+    """Setting a former attribute sets the current one, and an object pickled
+    under the former attribute names (as 0.6.0 pickled it) loads into the
+    current ones."""
+    import copy
+    import pickle
+
+    model = GaussianModel()
+    with pytest.warns(DeprecationWarning, match="'max_var'"):
+        model.max_var = 4.0
+    assert model.max_sigma2 == 4.0
+
+    lookup = copy.copy(dfree_lookup)
+    zeros = np.zeros_like(lookup.sigma2_bias_grid)
+    with pytest.warns(DeprecationWarning, match="'varbias_grid'"):
+        lookup.varbias_grid = zeros
+    assert lookup.sigma2_bias_grid is zeros
+
+    former_model = GaussianModel(max_sigma2=9.0)
+    former_model.__dict__ = {"max_var": 9.0}
+    loaded = pickle.loads(pickle.dumps(former_model))
+    assert loaded.max_sigma2 == 9.0 and "max_var" not in vars(loaded)
+
+    former_lookup = copy.copy(dfree_lookup)
+    former_lookup.__dict__ = {("varbias_grid" if k == "sigma2_bias_grid" else k): v
+                              for k, v in vars(dfree_lookup).items()}
+    loaded = pickle.loads(pickle.dumps(former_lookup))
+    np.testing.assert_array_equal(loaded.sigma2_bias_grid, dfree_lookup.sigma2_bias_grid)
+
+
+def test_a_lookup_saved_with_former_field_names_loads(tmp_path, dfree_lookup):
+    """A lookup archive of format 1 (the variance field names) loads into the
+    current fields; a new archive is format 2 with the sigma2 names."""
+    from width_debias import BiasLookup
+    from width_debias.bias_lookup import LOOKUP_FORMAT_VERSION
+    # BiasLookup's fields in width-debias 0.6.0, which saved format 1.
+    fields_060 = {"cnr_grid", "p_grid", "relvar_grid", "varbias_grid", "variance_grid",
+                  "varbias_2d", "relvar_2d", "varbias_se_grid", "varbias_se_2d",
+                  "framevar_grid", "varbias_cov_factor", "width_variance_grid",
+                  "width_scale_grid", "calibration_variance", "lowest_calibrated_cnr",
+                  "pixel_x", "model_spec", "format_version"}
+    current_to_060 = {"sigma2_bias_grid": "varbias_grid", "sigma2_grid": "variance_grid",
+                      "sigma2_bias_2d": "varbias_2d", "sigma2_bias_se_grid": "varbias_se_grid",
+                      "sigma2_bias_se_2d": "varbias_se_2d",
+                      "sigma2_bias_cov_factor": "varbias_cov_factor",
+                      "width_sigma2_grid": "width_variance_grid",
+                      "calibration_sigma2": "calibration_variance"}
+    dfree_lookup.save(tmp_path / "current.npz")
+    with np.load(tmp_path / "current.npz") as archive:
+        assert int(archive["format_version"]) == LOOKUP_FORMAT_VERSION == 2
+        assert "sigma2_bias_grid" in archive.files and "varbias_grid" not in archive.files
+        former = {current_to_060.get(k, k): archive[k] for k in archive.files}
+    assert set(former) <= fields_060
+    former["format_version"] = np.asarray(1)
+    np.savez(tmp_path / "former.npz", **former)
+    loaded = BiasLookup.load(tmp_path / "former.npz")
+    np.testing.assert_array_equal(loaded.sigma2_bias_grid, dfree_lookup.sigma2_bias_grid)
+    np.testing.assert_array_equal(loaded.framevar_grid, dfree_lookup.framevar_grid)
+
+
+def test_calibration_cells_saved_with_the_former_field_name_load(tmp_path):
+    from width_debias.calibration import CalibrationCells
+    cells = CalibrationCells(cnr=np.array([1.0, 2.0]), mean_bias=np.array([0.1, 0.02]),
+                             bias_sd=np.array([0.5, 0.1]), n_finite=np.array([10, 10]),
+                             n_runs=np.array([10, 10]), sigma2_cal=1.0,
+                             pixel_x=np.linspace(-6, 6, 241), model_spec="gaussian")
+    cells.save(tmp_path / "cells.npz")
+    with np.load(tmp_path / "cells.npz") as archive:
+        former = {("variance_cal" if k == "sigma2_cal" else k): archive[k] for k in archive.files}
+    np.savez(tmp_path / "former.npz", **former)
+    assert CalibrationCells.load(tmp_path / "former.npz").sigma2_cal == 1.0

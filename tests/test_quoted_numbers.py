@@ -815,13 +815,13 @@ def _constant_fisher_ratio_range() -> tuple[str, ...]:
     from the library's Fisher information, so it needs no table."""
     from width_debias import (ConstantBaselineModel, Experiment, GaussianModel,
                               GeneralizedGaussianModel, VoigtModel)
-    from width_debias.fisher import var_of_fitted_variance
+    from width_debias.fisher import var_of_fitted_sigma2
 
     x = Experiment().x
     bases = (GaussianModel(), VoigtModel(), GeneralizedGaussianModel(shape=1.5),
              GeneralizedGaussianModel(shape=4.0))
-    ratios = [Decimal(repr(var_of_fitted_variance(ConstantBaselineModel(base), x, 1.0, 1e-4)
-                           / var_of_fitted_variance(base, x, 1.0, 1e-4))) for base in bases]
+    ratios = [Decimal(repr(var_of_fitted_sigma2(ConstantBaselineModel(base), x, 1.0, 1e-4)
+                           / var_of_fitted_sigma2(base, x, 1.0, 1e-4))) for base in bases]
     return _rounded(min(ratios), 2), _rounded(max(ratios), 2)
 
 
@@ -1013,7 +1013,7 @@ CLAIMS = [
     Claim("joint lookup, own-width weights", lambda: _joint_weights(0), {
         "docs/REPO_MAP.md": ("against 0.39 to 0.96 read at each frame's own fitted width",),
         f"{DFREE}/README.md": ("the corrected D/D_true is 0.39 to 0.96",),
-        "src/width_debias/weights.py": ("D/D_true at 0.39 to 0.96",)}),
+        "src/width_debias/weights.py": ("D/D_nom at 0.39 to 0.96",)}),
     Claim("joint lookup, width-averaged weights", lambda: _joint_weights(1), {
         "docs/REPO_MAP.md": ("corrected D/D_true 0.88 to 1.09",),
         f"{DFREE}/README.md": ("width-averaged weights it is 0.88 to 1.09",),
@@ -1205,7 +1205,7 @@ CLAIMS = [
     Claim("bounded and unbounded fits coincide", _unbounded_identical_means, {
         f"{ESTIMATOR}/README.md": ("fitted variance 1.038, 1.016, 1.010 sigma_0^2",),
         f"{ESTIMATOR}/unbounded_fit_comparison_caption.md": ("(1.038, 1.016, and 1.010 σ₀²",),
-        "src/width_debias/models.py": ("variance 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52",)}),
+        "src/width_debias/models.py": ("mean squared width 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52",)}),
     Claim("leading-order departure in the README, Gaussian and Voigt",
           lambda: (_rounded(Decimal(_analytical("gaussian")[2]), 1), _analytical("voigt")[2]), {
               "README.md": ("(per-frame CNR about 1.2, about 0.85 for Voigt)",)}),
