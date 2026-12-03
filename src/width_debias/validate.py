@@ -4,7 +4,8 @@ The validation has two stages, deliberately on independent random seeds:
 
 1. **Calibrate** -- run Monte Carlo ensembles across a CNR sweep and build a
    :class:`~width_debias.bias_lookup.BiasLookup` mapping CNR to the
-   truncation fraction, the MSD-point variance, and the additive variance bias.
+   truncation fraction, the MSD-point variance, and the additive bias of the
+   mean squared width.
 2. **Evaluate** -- run fresh ensembles, fit D under each scheme using only the
    per-frame CNR plus the calibrated model, and report ``<D_est> / D_true`` as
    a function of CNR_0.
@@ -69,18 +70,18 @@ def calibrate_d_free(cnr0_grid: np.ndarray, *, sigma0: float = 1.0,
     """Build a bias lookup **without reference to the application's D**.
 
     Generates the calibration profile sequence at ``D = 0``, so every frame's
-    true variance is ``sigma_0^2`` and the resulting 1-D ``sigma2_bias(CNR)``
-    lookup is indexed by per-frame CNR alone. The slope fit in
-    :func:`width_debias.weights.msd_and_weights` consumes it like any 1-D
-    lookup.
+    nominal mean squared width is ``sigma_0^2`` and the resulting 1-D
+    ``sigma2_bias(CNR)`` lookup is indexed by per-frame CNR alone. The slope
+    fit in :func:`width_debias.weights.msd_and_weights` consumes it like any
+    1-D lookup.
 
     Use this whenever the application's D is unknown (real data), variable
     across measurements, or itself heterogeneous (a mixed-D population). In
-    the low-D regime, the per-frame variance
-    barely changes from ``sigma_0^2`` over the measurement window, so the
-    bias calibrated at ``sigma^2 = sigma_0^2`` is the bias the application
-    actually sees. Tested by Monte Carlo at D = 0.005 to 0.1 sigma_0^2/tau on
-    four profile shapes (``experiments/dfree-calibration``): with the
+    the low-D regime, the per-frame mean squared width barely changes from
+    ``sigma_0^2`` over the measurement window, so the bias calibrated at
+    ``sigma^2 = sigma_0^2`` is the bias the application actually sees. Tested
+    by Monte Carlo at D = 0.005 to 0.1 sigma_0^2/tau on four profile shapes
+    (``experiments/dfree-calibration``): with the
     calibration's own Monte Carlo error included and only frames with
     per-frame CNR >= 1 in the fit (``msd_and_weights(..., min_cnr=1.0)``),
     4 of 140 cells lie beyond two combined standard errors of the reference
@@ -104,8 +105,8 @@ def calibrate_d_free(cnr0_grid: np.ndarray, *, sigma0: float = 1.0,
     experiment: its geometry (pixel grid, frame count, lifetime), profile
     model and noise; the calibration must match the data it will be applied
     to. Lengths are in the unit of ``sigma0``: with the default
-    ``sigma0 = 1``, the fitted variances passed to the lookup must be in units
-    of sigma_0^2. The lookup records the pixel grid
+    ``sigma0 = 1``, the fitted mean squared widths passed to the lookup must be
+    in units of sigma_0^2. The lookup records the pixel grid
     (``pixel_x``), the profile model (``model_spec``) and the lowest calibrated
     CNR (``lowest_calibrated_cnr``), so an application can check its data
     against them.
@@ -185,14 +186,14 @@ class FrameDiagnostic:
     """Per-frame residual bias of a width-fitting correction.
 
     For ``subtract`` and ``mas`` the final D estimate is a deterministic
-    linear functional of the corrected per-frame variances (the slope-fit
-    weights are deterministic in CNR), so the per-frame residual
+    linear functional of the corrected per-frame mean squared widths (the
+    slope-fit weights are deterministic in CNR), so the per-frame residual
     ``mean_corrected - nominal_sigma2`` fully determines the bias in D. This
     diagnostic exposes that residual frame by frame, which localises where a
     correction over- or under-shoots -- information the collapsed D ratio
     hides. See ``docs/DERIVATION.md``.
 
-    All variances and standard errors are in units of sigma_0^2.
+    All mean squared widths and standard errors are in units of sigma_0^2.
 
     Standard errors on the means scale roughly as ``SD(sigma_hat^2)/CNR_frame``
     -- they grow sharply at low per-frame CNR because the fit's noise scales
@@ -204,7 +205,7 @@ class FrameDiagnostic:
     cnr0: float
     cnr: np.ndarray             # per-frame CNR
     times: np.ndarray           # frame times
-    nominal_sigma2: np.ndarray   # sigma^2_true(t)
+    nominal_sigma2: np.ndarray  # nominal sigma^2(t)
     mean_raw: np.ndarray        # E[sigma_hat^2] -- raw fitted, uncorrected
     mean_corrected: np.ndarray  # E[sigma_tilde^2] -- after the scheme's correction
     residual: np.ndarray        # mean_corrected - nominal_sigma2
@@ -222,8 +223,8 @@ def per_frame_diagnostic(exp: Experiment, cnr0: float, model: BiasLookup,
 
     Runs a Monte Carlo ensemble at ``cnr0``, applies the ``scheme``'s
     per-frame correction to every realisation, and reports, frame by frame,
-    how well the corrected width ``E[sigma_tilde^2(t)]`` recovers
-    ``sigma^2_true(t)``.
+    how well the corrected width ``E[sigma_tilde^2(t)]`` recovers the nominal
+    mean squared width.
 
     ``scheme`` should be a width-fitting scheme (``subtract``, ``mas``;
     or ``ols`` / ``inverse_variance`` to see the uncorrected raw bias).

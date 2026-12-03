@@ -1,7 +1,7 @@
 """Profile models: how each frame's spatial profile is shaped and fitted.
 
-The noise bias of a fitted variance is not specific to a Gaussian fit: every
-fitted width carries it. This module makes the profile model
+The noise bias of a fitted mean squared width is not specific to a Gaussian
+fit: every fitted width carries it. This module makes the profile model
 pluggable so the boundary diagnostic, the Monte Carlo, and the weighting can be
 run for each of:
 
@@ -20,11 +20,11 @@ run for each of:
 Every model exposes the same two-method interface used by ``montecarlo``:
 
 * ``noise_free_series(exp)`` -- the clean profile stack for an Experiment.
-* ``fit_sigma2(x, y)``     -- fit one noisy profile, return its diffusive
-  variance as a :class:`~width_debias.fit.FrameFit`.
+* ``fit_sigma2(x, y)``     -- fit one noisy profile, return its mean squared
+  width as a :class:`~width_debias.fit.FrameFit`.
 
-For every model the *diffusive variance* (the quantity that grows as
-sigma^2(t) = sigma_0^2 + 2 D t and enters MSD(t) = variance(t) - variance(0))
+For every model the *mean squared width* (the quantity that grows as
+sigma^2(t) = sigma_0^2 + 2 D t and enters MSD(t) = sigma^2(t) - sigma^2(0))
 is the same physical quantity; only the profile shape and the estimator differ.
 """
 from __future__ import annotations
@@ -47,12 +47,13 @@ from .simulate import Experiment, _require_psf_hwhm, gaussian, noise_free_series
 class GaussianModel:
     """Pure Gaussian profile; the baseline model.
 
-    ``max_sigma2`` is the optional upper bound on the fitted variance, forwarded to
-    :func:`width_debias.fit.fit_sigma2`. The default (``None``) uses the
-    ``span^2`` bound (the full field of view); pass a physical cap ``(G * sigma0) ** 2`` when
-    the output window is far wider than the spot, so the low-CNR fit cannot
-    wander out to the window scale. It must match between calibration and
-    application (see :func:`width_debias.fit.fit_sigma2`).
+    ``max_sigma2`` is the optional upper bound on the fitted mean squared width,
+    forwarded to :func:`width_debias.fit.fit_sigma2`. The default (``None``)
+    uses the ``span^2`` bound (the full field of view); pass a physical cap
+    ``(G * sigma0) ** 2`` when the output window is far wider than the spot, so
+    the low-CNR fit cannot wander out to the window scale. It must match
+    between calibration and application (see
+    :func:`width_debias.fit.fit_sigma2`).
     """
 
     name = "gaussian"
@@ -80,7 +81,7 @@ def _voigt_peaknorm(x: np.ndarray, amp: float, mean: float,
 
 @dataclass
 class VoigtModel:
-    """Diffusing Gaussian (variance sigma_G^2) convolved with a fixed
+    """Diffusing Gaussian (mean squared width sigma_G^2) convolved with a fixed
     Lorentzian PSF of half-width-at-half-maximum ``gamma``.
 
     The Voigt fit deconvolves the fixed instrument Lorentzian from the
@@ -145,7 +146,7 @@ class VoigtModel:
 # Generalized Gaussian -- tunable shape exponent (matches fft-cnr's family)
 # --------------------------------------------------------------------------
 def _genstd_var_factor(p: float) -> float:
-    """Variance of exp(-0.5 |z|^p) as a density, in units of the scale s^2.
+    """Mean squared width of exp(-0.5 |z|^p) as a density, in units of the scale s^2.
 
     For a profile A * exp(-0.5 |(x-c)/s|^p), the second central moment is
     s^2 * 2^(2/p) * Gamma(3/p) / Gamma(1/p).  Equals 1 at p = 2 (Gaussian).
@@ -166,8 +167,8 @@ class GeneralizedGaussianModel:
 
     p = 2 recovers the Gaussian; p < 2 is heavy-tailed (sharp peak, fat
     tails); p > 2 is flat-topped.  This is the profile family fitted by
-    ``fft-cnr`` -- the handle for non-Gaussian transport.  The diffusive
-    variance is s^2 * factor(p); the fit recovers the scale s with p held
+    ``fft-cnr`` -- the handle for non-Gaussian transport.  The mean squared
+    width is s^2 * factor(p); the fit recovers the scale s with p held
     fixed at the known transport shape.
     """
 
@@ -231,16 +232,16 @@ class GeneralizedGaussianModel:
 class MomentModel:
     """Moment-based width estimator, with no fit bound.
 
-    Instead of a bounded curve fit, the variance is the discrete second
-    central moment of the (background-subtracted) profile. Nothing bounds it
-    below, so it can return a *negative* variance (cf. Vestergaard's
-    covariance-based estimator of D, which can also return negative values).
-    Its numerator and denominator are linear in the data, but the estimate is
-    their ratio, taken about an estimated centroid, so it still carries a bias
-    of order 1/CNR^2, the same order as a fitted width's; the package applies
-    no correction to it. The larger cost is variance: the x^2 weighting
-    amplifies tail noise, and the ratio becomes unstable where the total
-    intensity passes through zero at low CNR.
+    Instead of a bounded curve fit, the mean squared width is the discrete
+    second central moment of the (background-subtracted) profile. Nothing
+    bounds it below, so it can return a *negative* mean squared width (cf.
+    Vestergaard's covariance-based estimator of D, which can also return
+    negative values). Its numerator and denominator are linear in the data,
+    but the estimate is their ratio, taken about an estimated centroid, so it
+    still carries a bias of order 1/CNR^2, the same order as a fitted width's;
+    the package applies no correction to it. The larger cost is variance: the
+    x^2 weighting amplifies tail noise, and the ratio becomes unstable where
+    the total intensity passes through zero at low CNR.
 
     The centroid is estimated, but the window and its edge baseline are fixed
     and symmetric about x = 0, so the estimator assumes the profile sits near
@@ -289,12 +290,12 @@ def _gaussian_precision(x: np.ndarray, mu: float, b: float,
     """Gaussian parameterised by its *precision* ``b = 1 / sigma^2``.
 
     ``b > 0`` is the ordinary peaked Gaussian; ``b = 0`` is a flat line; ``b <
-    0`` is convex (largest at the window edges). Unlike a variance
-    parameterisation -- which has an essential singularity at ``sigma^2 = 0``
-    that the optimiser cannot cross, so "removing the lower bound" on the
-    variance is illusory -- the precision passes *smoothly* through zero, so
-    the fit genuinely has no wall. The exponent is clipped from above so the
-    convex ``b < 0`` branch cannot overflow.
+    0`` is convex (largest at the window edges). Unlike a parameterisation by
+    the mean squared width -- which has an essential singularity at
+    ``sigma^2 = 0`` that the optimiser cannot cross, so "removing the lower
+    bound" on the mean squared width is illusory -- the precision passes
+    *smoothly* through zero, so the fit genuinely has no wall. The exponent is
+    clipped from above so the convex ``b < 0`` branch cannot overflow.
     """
     return amp * np.exp(np.minimum(-0.5 * b * (x - mu) ** 2, 50.0))
 
@@ -304,37 +305,37 @@ class UnboundedGaussianModel:
 
     This is the head-to-head comparator for the ``subtract`` correction: the
     *same* shape-matched Gaussian, fitted in the precision parameter
-    ``b = 1 / sigma^2`` so the fitted variance ``1 / b`` can take any sign. Its
-    sampling distribution is therefore not folded at zero, which is the
-    standard premise behind "an unconstrained fit needs no bias correction".
-    The question it answers is "is the correction even needed?".
+    ``b = 1 / sigma^2`` so the fitted mean squared width ``1 / b`` can take any
+    sign. Its sampling distribution is therefore not folded at zero, which is
+    the standard premise behind "an unconstrained fit needs no bias
+    correction". The question it answers is "is the correction even needed?".
 
     The precision is bounded symmetrically to ``+/- 1 / sigma2_min`` (sigma2_min ~ one
-    pixel squared), with the reported variance ``1 / b`` clipped to ``+/-
-    span^2`` near ``b = 0``. The variance parameterisation is deliberately
-    avoided: ``sigma^2 = 0`` is an essential singularity of the profile, an
-    implicit wall the optimiser will not cross, so a variance-bounded "unbounded"
-    fit cannot actually reach negative values.
+    pixel squared), with the reported mean squared width ``1 / b`` clipped to
+    ``+/- span^2`` near ``b = 0``. Parameterising by the mean squared width is
+    deliberately avoided: ``sigma^2 = 0`` is an essential singularity of the
+    profile, an implicit wall the optimiser will not cross, so an "unbounded"
+    fit of the mean squared width cannot actually reach negative values.
 
     Finding (``experiments/estimator-comparison/unbounded_fit_comparison.py``):
     from per-frame CNR ~1.5 up this fit is identical to the bounded one, because
     the wall never binds. Both still carry the same upward bias (mean fitted
-    variance 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52, 2.0, 2.6, against 1.0),
-    which the correction removes: there the wall question is moot, the
-    correction is not. In the bias-prone band (per-frame CNR < ~1.5)
-    removing the bound only *partly* debiases the mean (at CNR 0.52 the mean
-    fitted variance falls from 2.64 to 1.76 sigma_0^2, still well above the true
-    1.0), and its spread, though smaller than the bounded fit's, stays large
-    (SD 5.97 against 10.06 sigma_0^2 at CNR 0.52), because even without a
-    wall a nonlinear shape-matched fit overwhelmingly returns a positive width:
-    a localised positive noise bump fits better than a global convex trend, so
-    negative variances stay rare. The unbounded fit is therefore not a
-    substitute for the correction. The estimator is Gaussian-specific (a signed
-    precision has no clean meaning for the Voigt or generalized-Gaussian shape);
-    the shape-general unbounded counterpart is the catastrophically noisy
-    :class:`MomentModel` (the ratio of two sums that are linear in the data),
-    which is the one estimator that does robustly admit negative variances.
-    """
+    mean squared width 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52, 2.0, 2.6,
+    against 1.0), which the correction removes: there the wall question is moot,
+    the correction is not. In the bias-prone band (per-frame CNR < ~1.5)
+    removing the bound only *partly* debiases the mean (at CNR 0.52 the average
+    fitted mean squared width falls from 2.64 to 1.76 sigma_0^2, still well
+    above the nominal 1.0), and its spread, though smaller than the bounded
+    fit's, stays large (SD 5.97 against 10.06 sigma_0^2 at CNR 0.52), because
+    even without a wall a nonlinear shape-matched fit overwhelmingly returns a
+    positive width: a localised positive noise bump fits better than a global
+    convex trend, so negative mean squared widths stay rare. The unbounded fit
+    is therefore not a substitute for the correction. The estimator is
+    Gaussian-specific (a signed precision has no clean meaning for the Voigt or
+    generalized-Gaussian shape); the shape-general unbounded counterpart is the
+    catastrophically noisy :class:`MomentModel` (the ratio of two sums that are
+    linear in the data), which is the one estimator that does robustly admit
+    negative mean squared widths. """
 
     name = "unbounded_gaussian"
 
@@ -410,7 +411,7 @@ class ConstantBaselineModel:
     """A profile model whose width fit also fits a free, unbounded constant baseline.
 
     A measurement rarely knows its baseline, so the width fit may carry a
-    constant: ``y = profile(x; amplitude, centre, variance) + c``. The constant
+    constant: ``y = profile(x; amplitude, centre, sigma2) + c``. The constant
     raises the variance of the fitted width, so the noise bias differs from the
     three-parameter fit's: a calibration for this model must be built with this
     model (``calibrate_d_free(..., model=ConstantBaselineModel(base))``), and
@@ -432,11 +433,11 @@ class ConstantBaselineModel:
     its tolerance: fits made with the base fits' bound form differ slightly
     from these, little at moderate per-frame CNR and more far below it.
     The optimiser then sees the same residuals from the same start whatever
-    constant the data carry, so the fitted variance is unchanged, to rounding,
-    by a constant added to the profile, and a calibration made at zero baseline
-    serves any constant baseline. (Carrying the median in the constant instead
-    would move where the optimiser's step-size test stops it on the flat
-    objectives of low-CNR frames.)
+    constant the data carry, so the fitted mean squared width is unchanged, to
+    rounding, by a constant added to the profile, and a calibration made at
+    zero baseline serves any constant baseline. (Carrying the median in the
+    constant instead would move where the optimiser's step-size test stops it
+    on the flat objectives of low-CNR frames.)
 
     Supported bases: :class:`GaussianModel` (with or without ``max_sigma2``),
     :class:`VoigtModel` with a fixed ``gamma``, and
@@ -452,19 +453,19 @@ class ConstantBaselineModel:
     When to use it: only where the data carry a background that cannot be
     removed beforehand, on wide records (see below), and then with a higher
     per-frame cutoff than the three-parameter fit needs in any unweighted fit.
-    The free constant multiplies the variance of the fitted variance by 1.13
-    to 1.34, by shape, and near the cutoff it lets more fits run away. In a
-    forthcoming study (records as wide as the default
+    The free constant multiplies the fitted mean squared width's variance by
+    1.13 to 1.34, by shape, and near the cutoff it lets more fits run away. In
+    a forthcoming study (records as wide as the default
     :class:`~width_debias.simulate.Experiment` window, anomalous transport),
-    fits with the constant ran away to several times the nominal variance more
-    often than the three-parameter fits on the last, lowest-CNR frames, and
-    their calibrated bias there was far larger. In an unweighted fit of the
-    anomalous exponent to the averaged trajectory, a sizeable share of the fits
-    with the constant stopped at their start value or a bound when the
-    per-frame cutoff was at the bottom of the correctable range, none when it
-    was moderately higher, and none of the three-parameter fits at any cutoff
-    tested (a post hoc result, scored with the nominal per-frame CNR). The
-    amplitude bound is not the cause: the base fits' form on the
+    fits with the constant ran away to several times the nominal mean squared
+    width more often than the three-parameter fits on the last, lowest-CNR
+    frames, and their calibrated bias there was far larger. In an unweighted
+    fit of the anomalous exponent to the averaged trajectory, a sizeable share
+    of the fits with the constant stopped at their start value or a bound when
+    the per-frame cutoff was at the bottom of the correctable range, none when
+    it was moderately higher, and none of the three-parameter fits at any
+    cutoff tested (a post hoc result, scored with the nominal per-frame CNR).
+    The amplitude bound is not the cause: the base fits' form on the
     median-subtracted profile, twice max|y - median(y)| (the median bound),
     behaved the same.
     Calibrated weights (``msd_and_weights``) make frames near the cutoff nearly
@@ -477,10 +478,10 @@ class ConstantBaselineModel:
     On narrow records the free constant is not usable. On records about as
     narrow as the window recommended for the single-frame CNR
     (:func:`width_debias.cnr.per_frame_cnr`), with small spots (a few samples
-    standard deviation) and variance growing several-fold over the series,
-    the same study found the root-mean-square error of one measurement's D
-    clearly larger with the constant than without it in every cell tested;
-    with the constant, the
+    standard deviation) and mean squared width growing several-fold over the
+    series, the same study found the root-mean-square error of one
+    measurement's D clearly larger with the constant than without it in every
+    cell tested; with the constant, the
     correction at the series CNR read well above the one at the nominal
     per-frame CNR in a sizeable share of cells at large D when the peak fell
     as in a cut through the centre of a spreading spot (but not when it fell by
@@ -547,7 +548,8 @@ def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
 
     Taken on the raw profile ``y``, as the reference fits regenerated from a
     forthcoming study take it; the package's scaled fit reproduces
-    those unscaled fits within 5e-5 of the variance from nominal CNR 2 up.
+    those unscaled fits within 5e-5 of the mean squared width from nominal CNR
+    2 up.
 
     The range, max - min, does not change when a constant is added to the
     profile, so neither does the bound, and the fit stays equivariant. It
@@ -556,7 +558,7 @@ def _constant_fit_amplitude_bound(y: np.ndarray) -> float:
     on the median-subtracted profile it falls below the peak on a narrow
     window, where the median sits well above the baseline (on a noise-free
     Gaussian on a window of +/-2 sigma with a constant of 0.3 it pinned the
-    amplitude and returned too small a variance), and taken on the raw
+    amplitude and returned too small a mean squared width), and taken on the raw
     profile it moves with an added constant. The range bound binds only when
     the window edges sit above about half the peak (narrower than about
     +/-1.2 sigma for a Gaussian), where a width fit has no meaning.
@@ -605,7 +607,7 @@ def _fit_shape_constant(x: np.ndarray, r: np.ndarray, profile, sigma2_factor: fl
 
     ``profile(x, amp, mean, s)`` is the peak-normalised shape at width
     parameter ``s`` (sigma_G for Voigt, the scale for the generalized
-    Gaussian); the variance is ``s**2 * sigma2_factor``.
+    Gaussian); the mean squared width is ``s**2 * sigma2_factor``.
     """
     span = float(x[-1] - x[0])
     s_min = span / x.size

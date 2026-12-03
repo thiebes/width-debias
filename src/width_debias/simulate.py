@@ -104,7 +104,7 @@ class Experiment:
     """
 
     sigma0: float = 1.0          # initial Gaussian width (sets the length scale)
-    D: float = 0.02              # diffusion coefficient (variance units / time)
+    D: float = 0.02              # diffusion coefficient (length^2 / time)
     tau: float = 1.0             # exponential lifetime
     amplitude0: float = 1.0      # initial peak amplitude
     mean: float = 0.0            # profile centre
@@ -149,7 +149,7 @@ class Experiment:
 
     @property
     def nominal_sigma2(self) -> np.ndarray:
-        """Ground-truth profile variance at each frame: sigma0^2 + 2 D t."""
+        """Nominal mean squared width of the profile at each frame: sigma0^2 + 2 D t."""
         return self.sigma0 ** 2 + 2.0 * self.D * self.times
 
     @property
@@ -200,12 +200,13 @@ class Experiment:
 class AnomalousExperiment(Experiment):
     """A diffusion measurement with anomalous (non-Fickian) spreading.
 
-    The variance grows as a power law, ``sigma^2(t) = sigma0^2 + 2 D t^alpha``,
-    rather than the Fickian ``alpha = 1``. The exponent alpha is the disorder
-    signature the field reads from the MSD curve: ``alpha < 1`` is subdiffusive
-    (energetic disorder / trapping, as in disordered nanocrystal solids),
-    ``alpha > 1`` superdiffusive. ``alpha = 1`` reproduces :class:`Experiment`
-    exactly, which is the consistency check the validation leans on.
+    The mean squared width grows as a power law,
+    ``sigma^2(t) = sigma0^2 + 2 D t^alpha``, rather than the Fickian
+    ``alpha = 1``. The exponent alpha is the disorder signature the field reads
+    from the MSD curve: ``alpha < 1`` is subdiffusive (energetic disorder /
+    trapping, as in disordered nanocrystal solids), ``alpha > 1``
+    superdiffusive. ``alpha = 1`` reproduces :class:`Experiment` exactly,
+    which is the consistency check the validation leans on.
 
     Only the two truth properties change; the geometry (``x``, ``times``), the
     single-exponential decay (``decay_amplitude``), and the CNR bookkeeping are
@@ -217,11 +218,11 @@ class AnomalousExperiment(Experiment):
     not only D, and this bed is how the correction's recovery of alpha is
     scored.
 
-    ``D`` carries units of ``sigma0^2 / tau^alpha`` here (so ``2 D t^alpha`` is
-    a variance for ``t`` in units of ``tau``); it coincides with the Fickian
-    ``sigma0^2 / tau`` only at ``alpha = 1``. To compare exponents at a matched
-    diffusion length over the window, choose ``D`` per alpha to fix the
-    end-point MSD ``2 D t_max^alpha`` (see
+    ``D`` carries units of ``sigma0^2 / tau^alpha`` here (so ``2 D t^alpha``
+    has the units of a mean squared width for ``t`` in units of ``tau``); it
+    coincides with the Fickian ``sigma0^2 / tau`` only at ``alpha = 1``. To
+    compare exponents at a matched diffusion length over the window, choose
+    ``D`` per alpha to fix the end-point MSD ``2 D t_max^alpha`` (see
     ``experiments/subdiffusive-alpha/subdiffusive_alpha.py``).
     """
 
@@ -229,7 +230,7 @@ class AnomalousExperiment(Experiment):
 
     @property
     def nominal_sigma2(self) -> np.ndarray:
-        """Ground-truth profile variance: sigma0^2 + 2 D t^alpha."""
+        """Nominal mean squared width of the profile: sigma0^2 + 2 D t^alpha."""
         return self.sigma0 ** 2 + 2.0 * self.D * self.times ** self.alpha
 
     @property

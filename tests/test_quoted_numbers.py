@@ -1205,7 +1205,7 @@ CLAIMS = [
     Claim("bounded and unbounded fits coincide", _unbounded_identical_means, {
         f"{ESTIMATOR}/README.md": ("fitted variance 1.038, 1.016, 1.010 sigma_0^2",),
         f"{ESTIMATOR}/unbounded_fit_comparison_caption.md": ("(1.038, 1.016, and 1.010 σ₀²",),
-        "src/width_debias/models.py": ("variance 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52",)}),
+        "src/width_debias/models.py": ("mean squared width 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52",)}),
     Claim("leading-order departure in the README, Gaussian and Voigt",
           lambda: (_rounded(Decimal(_analytical("gaussian")[2]), 1), _analytical("voigt")[2]), {
               "README.md": ("(per-frame CNR about 1.2, about 0.85 for Voigt)",)}),

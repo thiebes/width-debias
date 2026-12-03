@@ -1,7 +1,8 @@
 """Fisher information of the width fit, and the leading-order bias it implies.
 
-The fitted variance of a profile, sigma_hat^2, is the square of a noisy width.
-If the width estimate is unbiased to second order (E[sigma_hat] = sigma), then
+The fitted mean squared width of a profile, sigma_hat^2, is the square of a
+noisy width. If the width estimate is unbiased to second order
+(E[sigma_hat] = sigma), then
 
     E[sigma_hat^2] = sigma^2 + Var(sigma_hat),
 
@@ -18,7 +19,7 @@ absorbs (see ``BiasLookup.from_cells``).
 Everything here works on the model's own ``noise_free_series`` through a stand-in
 for :class:`~width_debias.simulate.Experiment`, so every profile model is
 supported without model-specific derivatives. Each frame is parameterised by its
-diffusive variance v, with peak amplitude and centre as nuisance parameters.
+mean squared width v, with peak amplitude and centre as nuisance parameters.
 
 At a fixed pixel grid and peak-defined CNR, the 1-D Gaussian gives
 Var(sigma_hat) = (2/sqrt(pi)) sigma dx / CNR^2: the bias grows as sigma, not as
@@ -38,7 +39,7 @@ from .simulate import Experiment, noise_sigma_for_cnr0
 
 def _profile_stack(model, x: np.ndarray, sigma2: np.ndarray,
                    amplitude: np.ndarray, mean: float = 0.0) -> np.ndarray:
-    """Noise-free profiles at the given per-frame variances on grid ``x``."""
+    """Noise-free profiles at the given per-frame mean squared widths on grid ``x``."""
     stand_in = SimpleNamespace(x=np.asarray(x, float), mean=mean,
                                amplitude=np.asarray(amplitude, float),
                                nominal_sigma2=np.asarray(sigma2, float))
@@ -147,12 +148,13 @@ def sequence_fisher_information(model, exp: Experiment,
                                 noise_sigma: float) -> np.ndarray:
     """Fisher matrix for theta = (sigma_0^2, D, {A_i}, {c_i}[, {b_i}]), white noise.
 
-    The profile depends on (sigma_0^2, D) only through each frame's variance
-    v_i = sigma_0^2 + 2 D t_i, so d mu_i / d sigma_0^2 = d mu_i / d v_i and
-    d mu_i / d D = 2 t_i d mu_i / d v_i. Every model is peak-normalised, so
-    d mu_i / d A_i = mu_i / A_i. A model that fits a constant baseline
-    (:class:`~width_debias.models.ConstantBaselineModel`) adds one constant per
-    frame, {b_i}, after the centres.
+    The profile depends on (sigma_0^2, D) only through each frame's mean
+    squared width v_i = sigma_0^2 + 2 D t_i, so
+    d mu_i / d sigma_0^2 = d mu_i / d v_i and d mu_i / d D = 2 t_i d mu_i / d v_i.
+    Every model is peak-normalised, so d mu_i / d A_i = mu_i / A_i. A model
+    that fits a constant baseline
+    (:class:`~width_debias.models.ConstantBaselineModel`) adds one constant
+    per frame, {b_i}, after the centres.
     """
     check_spreading_peak(exp, model)
     v, t, amp, c = nominal_sigma2_of(exp), exp.times, exp.amplitude, exp.mean

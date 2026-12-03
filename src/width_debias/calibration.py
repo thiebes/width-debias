@@ -11,8 +11,8 @@ is small); see
 :func:`width_debias.calibrate_fisher` smooths. The 2-D calibration
 (:func:`calibrate_cnr_sigma2`) is a more general construction kept
 for future work: it generates **single-frame** noisy profiles on a
-(CNR, variance) grid, so the lookup is indexed by both the per-frame CNR and
-the observed width. The intended use is **heterogeneous transport** where
+(CNR, mean squared width) grid, so the lookup is indexed by both the per-frame
+CNR and the observed width. The intended use is **heterogeneous transport** where
 the per-realisation sigma^2 spread is large enough that the 1-D-at-sigma_0^2
 approximation breaks down.
 
@@ -42,7 +42,7 @@ from .simulate import Experiment
 
 @dataclass
 class CalibrationGrid:
-    """A 2-D lookup of ``sigma2_bias`` and ``rel_variance`` over (CNR, variance).
+    """A 2-D lookup of ``sigma2_bias`` and ``rel_variance`` over (CNR, sigma^2).
 
     Built by :func:`calibrate_cnr_sigma2`. ``sigma2_bias[i, j]`` is the empirical
     ``E[sigma_hat^2] - sigma^2_true`` from ``n_runs`` fits at
@@ -131,7 +131,7 @@ def _check_noise_model(noise_model) -> str:
 
 def _single_frame_profile(model, pixel_x: np.ndarray, sigma2: float,
                           amplitude: float) -> np.ndarray:
-    """A noise-free single-frame profile of true variance ``sigma2`` on ``pixel_x``.
+    """A noise-free single-frame profile of nominal mean squared width ``sigma2``.
 
     The profile is evaluated on the given pixels and centred on the grid's
     midpoint, so a grid that does not start at minus its end (one from 0 to 12,
@@ -148,7 +148,7 @@ def _single_frame_profile(model, pixel_x: np.ndarray, sigma2: float,
 def _cell_fits(model, pixel_x: np.ndarray, cnr: float, sigma2: float,
                amplitude: float, n_runs: int, seed, noise_model: str,
                background: float, read_noise: float, gain: float) -> np.ndarray:
-    """Fitted variances of ``n_runs`` noisy single-frame profiles at one cell.
+    """Fitted mean squared widths at one cell: ``n_runs`` noisy single-frame profiles.
 
     The noise models are described in :func:`_cell_worker`. Every fit is kept,
     including a failed fit's fallback value, as the application keeps it.
@@ -181,7 +181,7 @@ def _cell_fits(model, pixel_x: np.ndarray, cnr: float, sigma2: float,
 
 
 def _cell_worker(args):
-    """Top-level worker (picklable) for a single (CNR, variance) cell.
+    """Top-level worker (picklable) for a single (CNR, mean squared width) cell.
 
     The bias is the mean over every finite fit, a failed fit's fallback value
     included, as the application keeps it. Only an explicit
@@ -244,8 +244,8 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
                          verbose: bool = False) -> CalibrationGrid:
     """Build the joint (CNR, sigma^2) calibration of the fit bias.
 
-    The lookup has two scalar parameter axes -- per-frame CNR and the true
-    fitted variance sigma^2 -- producing a surface ``bias(CNR, sigma^2)``.
+    The lookup has two scalar parameter axes -- per-frame CNR and the nominal
+    mean squared width sigma^2 -- producing a surface ``bias(CNR, sigma^2)``.
     The "2D" refers to those two parameter axes (not anything spatial or
     temporal); the calibration's Monte Carlo is static, with the data the
     lookup will be applied to remaining 1-D spatial profiles measured over
@@ -272,14 +272,14 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     pixel_x : the spatial axis on which the fit will run. Must match the
         application's pixel grid for the calibration to apply. Defaults to
         the standard :class:`Experiment` grid.
-    sigma2_grid : the true sigma^2 values to span. Mutually exclusive with
+    sigma2_grid : the nominal sigma^2 values to span. Mutually exclusive with
         ``sigma_grid``. Defaults to ``np.linspace(0.6, 3.5, 12)`` (in units
         consistent with ``pixel_x``).
-    sigma_grid : alternative way to specify the variance axis -- linear-in-
-        sigma spacing, which gives denser sampling at small sigma^2 (where
-        the bias changes fastest with sigma^2). Internally
-        converted to ``sigma2_grid = sigma_grid ** 2``. Pass either this
-        or ``sigma2_grid``, not both.
+    sigma_grid : alternative way to specify the mean squared width axis --
+        linear-in-sigma spacing, which gives denser sampling at small sigma^2
+        (where the bias changes fastest with sigma^2). Internally converted to
+        ``sigma2_grid = sigma_grid ** 2``. Pass either this or
+        ``sigma2_grid``, not both.
     cnr_grid : the per-frame CNR values to span. Defaults to log-spaced
         ``np.logspace(np.log10(0.15), np.log10(120), 22)``.
     amplitude : the noise-free peak amplitude. Only its ratio to noise (=
@@ -396,7 +396,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
 
 @dataclass
 class CalibrationCells:
-    """Single-frame Monte Carlo cells at one true width, over per-frame CNR.
+    """Single-frame Monte Carlo cells at one nominal width, over per-frame CNR.
 
     Built by :func:`calibrate_cells`. ``mean_bias[k]`` is the unfiltered
     ``E[sigma_hat^2] - sigma2_cal`` over the finite fits of cell k and
@@ -475,11 +475,11 @@ def calibrate_cells(cnr_grid: np.ndarray, *, model=None,
                     n_runs: int | np.ndarray = 300, seed: int = 0,
                     workers: int | None = None,
                     verbose: bool = False) -> CalibrationCells:
-    """Single-frame Monte Carlo of the fitted-variance bias over per-frame CNR.
+    """Single-frame Monte Carlo of the bias of sigma_hat^2 over per-frame CNR.
 
     Each cell fits ``n_runs`` (a scalar, or one count per cell to spend more
-    runs where the bias is noisiest) white-noise profiles at the true variance
-    ``sigma2_cal`` and peak CNR ``cnr_grid[k]``. As in the default of
+    runs where the bias is noisiest) white-noise profiles at the nominal mean
+    squared width ``sigma2_cal`` and peak CNR ``cnr_grid[k]``. As in the default of
     :func:`calibrate_cnr_sigma2`, no outlier filter is applied: the mean is the
     raw mean the application's subtraction must match, as in
     :func:`~width_debias.validate.calibrate_d_free`. Cells are seeded from one

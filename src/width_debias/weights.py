@@ -7,24 +7,24 @@ Four schemes are compared:
                            It corrects for the unequal noise across frames but
                            leaves the bias intact.
 * ``subtract``          -- the derived scheme and the recommended one. It
-                           subtracts the additive variance bias s^2 from each
-                           frame before forming the MSD, then weights by
-                           inverse variance.
+                           subtracts the additive bias s^2 of the mean squared
+                           width from each frame before forming the MSD, then
+                           weights by inverse variance.
 * ``mas``               -- a Plaszczynski-MAS-style variant of ``subtract``.
                            The subtraction is smoothly gated so it vanishes,
                            rather than overshooting, when a frame is noise
-                           dominated -- it cannot drive the corrected variance
-                           below zero. The gate also switches the correction
-                           off below an initial CNR of about 4, where ``mas``
-                           leaves the raw inflation in place.
+                           dominated -- it cannot drive the corrected mean
+                           squared width below zero. The gate also switches
+                           the correction off below an initial CNR of about 4,
+                           where ``mas`` leaves the raw inflation in place.
 
-The fitted variance carries an additive upward bias equal to the width's
-estimation variance (``docs/DERIVATION.md`` derives it from the scatter of
-the fitted width), and that bias -- not extra scatter -- is what inflates D. A
-reweighting of the slope fit cannot remove a mean bias present in every point;
-only the per-frame subtraction in ``subtract`` / ``mas`` can. They differ
-from ``inverse_variance`` *only* by that subtraction, so the comparison
-isolates the effect of the bias correction.
+The fitted mean squared width carries an additive upward bias equal to the
+width's estimation variance (``docs/DERIVATION.md`` derives it from the
+scatter of the fitted width), and that bias -- not extra scatter -- is what
+inflates D. A reweighting of the slope fit cannot remove a mean bias present
+in every point; only the per-frame subtraction in ``subtract`` / ``mas`` can.
+They differ from ``inverse_variance`` *only* by that subtraction, so the
+comparison isolates the effect of the bias correction.
 
 Every scheme takes the *per-frame CNR* as input. In the Monte Carlo validation
 the CNR is the nominal value set by the simulation; on real data it is measured from each profile with
@@ -35,8 +35,8 @@ a 1-D calibration (recommended: :func:`~width_debias.validate.calibrate_d_free`,
 built at D = 0, so it carries no reference to the application's D) or the
 experimental joint (CNR, sigma^2) calibration from
 :func:`~width_debias.calibration.calibrate_cnr_sigma2`. With the joint
-calibration the per-frame raw fitted variance is also passed into the lookup,
-so the correction is width-aware.
+calibration the per-frame raw fitted mean squared width is also passed into
+the lookup, so the correction is width-aware.
 """
 from __future__ import annotations
 
@@ -74,11 +74,11 @@ def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
                        cnr_frame: np.ndarray,
                        model: BiasLookup,
                        key_sigma2: np.ndarray | None = None) -> np.ndarray:
-    """Apply a scheme's per-frame bias correction to the fitted variances.
+    """Apply a scheme's per-frame bias correction to the fitted mean squared widths.
 
-    Returns the corrected per-frame variances sigma_tilde^2(t). For ``ols``
-    and ``inverse_variance`` this is the input unchanged -- those schemes do
-    not correct the points, only the weights. For ``subtract`` it is the
+    Returns the corrected per-frame mean squared widths sigma_tilde^2(t). For
+    ``ols`` and ``inverse_variance`` this is the input unchanged -- those
+    schemes do not correct the points, only the weights. For ``subtract`` it is the
     hard subtraction ``sigma_hat^2 - sigma2_bias(CNR)``; for ``mas`` the smoothly
     gated subtraction (see module docstring).
 
@@ -86,13 +86,13 @@ def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
     :func:`msd_and_weights` calls it to form the MSD, and
     :func:`width_debias.validate.per_frame_diagnostic` calls it to report
     the per-frame residual bias. Because the slope fit is linear in these
-    corrected variances and the weights are deterministic in CNR, the
-    per-frame residual ``E[sigma_tilde^2] - sigma^2_true`` fully determines
-    the bias in the final D (see ``docs/DERIVATION.md``).
+    corrected mean squared widths and the weights are deterministic in CNR,
+    the per-frame residual ``E[sigma_tilde^2] - sigma^2_true`` fully
+    determines the bias in the final D (see ``docs/DERIVATION.md``).
 
     ``key_sigma2`` is the width at which a width-aware model (2-D, or 1-D
     with a width table) reads the bias; by default each frame's own fitted
-    variance, refined by the lookup's fixed-point iteration. A model with no
+    mean squared width, refined by the lookup's fixed-point iteration. A model with no
     width dependence ignores it.
     """
     sigma2_row = np.asarray(sigma2_row, float)
@@ -127,15 +127,14 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     ----------
     scheme : one of :data:`SCHEMES`.
     sigma2_row : array, shape (n_frames,)
-        The fitted variances sigma_hat^2(t) for a single realisation.
+        The fitted mean squared widths sigma_hat^2(t) for a single realisation.
     cnr_frame : array, shape (n_frames,)
         Per-frame CNR (known in Monte Carlo; measured with ``fft-cnr`` on real
         data).
     model : calibrated :class:`~width_debias.bias_lookup.BiasLookup`.
     key_sigma2 : optional array, shape (n_frames,)
         A measurement-level width at which to read the lookup, on the scale
-        of the fitted variances, for
-        a width-aware lookup; see Notes.
+        of the fitted mean squared widths, for a width-aware lookup; see Notes.
     min_cnr : optional per-frame cutoff. Frames below it get weight 0, so
         :func:`~width_debias.fit.fit_D` and :func:`calibration_D_se` leave
         them out. Off by default; the validations use 1 (1.3 on measured data),
@@ -148,11 +147,12 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
 
     Notes
     -----
-    ``subtract`` subtracts the calibrated additive variance bias
-    ``model.sigma2_bias(CNR, sigma_hat^2)`` from each frame before differencing.
-    ``mas`` subtracts the same bias through a smooth gate that switches the
-    correction off in deep noise (so the corrected variance never crosses
-    zero). ``ols`` and ``inverse_variance`` leave the variances uncorrected.
+    ``subtract`` subtracts the calibrated additive bias of the mean squared
+    width, ``model.sigma2_bias(CNR, sigma_hat^2)``, from each frame before
+    differencing. ``mas`` subtracts the same bias through a smooth gate that
+    switches the correction off in deep noise (so the corrected mean squared
+    width never crosses zero). ``ols`` and ``inverse_variance`` leave the mean
+    squared widths uncorrected.
 
     The weighted schemes weight every frame, t = 0 included, by
     ``1 / Var(sigma_hat_i^2)``. The MSD points all share ``sigma_hat^2(0)``,
@@ -174,14 +174,13 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     sigma_hat^2(t)). For a width-aware lookup (2-D, or 1-D with a width table)
     the bias is read at it, and the weights at the true width it implies,
     ``key_sigma2 - sigma2_bias(CNR, key_sigma2)``, the point the bias is read
-    at. Without it the bias is read at each frame's own fitted variance and
-    the weights do
-    not depend on width (a 2-D lookup uses its width-averaged 1-D
-    ``rel_variance``). A weight read at a frame's own noisy width would
-    correlate with that frame's error and bias the slope at O(1/CNR^2), the
-    order being corrected: on a joint calibration with Gaussian fits it left
-    D/D_true at 0.39 to 0.96 over CNR_0 8 to 34, against 0.88 to 1.09 for the
-    width-averaged weight
+    at. Without it the bias is read at each frame's own fitted mean squared
+    width and the weights do not depend on width (a 2-D lookup uses its
+    width-averaged 1-D ``rel_variance``). A weight read at a frame's own noisy
+    width would correlate with that frame's error and bias the slope at
+    O(1/CNR^2), the order being corrected: on a joint calibration with
+    Gaussian fits it left D/D_true at 0.39 to 0.96 over CNR_0 8 to 34, against
+    0.88 to 1.09 for the width-averaged weight
     (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
     at the frame's own width errs only at O(1/CNR^4).
     """
@@ -255,9 +254,9 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
         Var_cal(D) = (1/4) sum_i c_i^2 s_i^2,   s_i = model.sigma2_bias_se(CNR_i).
 
     Pass the same ``times``, ``msd``, and ``weights`` given to ``fit_D`` so the
-    frame set matches, and ``sigma2_row`` (the raw fitted variances) when the
-    model is a joint (CNR, sigma^2) calibration. Combine with the fit's own SE
-    as ``sqrt(D_se**2 + calibration_D_se**2)``. The calibration error is
+    frame set matches, and ``sigma2_row`` (the raw fitted mean squared widths)
+    when the model is a joint (CNR, sigma^2) calibration. Combine with the
+    fit's own SE as ``sqrt(D_se**2 + calibration_D_se**2)``. The calibration error is
     shared by every measurement made with the lookup, so for a mean of N
     measurements combine the calibration SE once, in the same way, with the
     statistical SE of the mean, not divided by sqrt(N); the mean of the

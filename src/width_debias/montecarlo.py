@@ -1,9 +1,9 @@
 """Monte Carlo orchestration: many noisy realisations of one experiment.
 
 Because true D is known here, the ensemble exposes the bias that real
-measurements cannot.  The output is a stack of per-frame fitted variances plus
-the MSD curves derived from them, ready for the bias lookup and weighting
-analysis.
+measurements cannot.  The output is a stack of per-frame fitted mean squared
+widths plus the MSD curves derived from them, ready for the bias lookup and
+weighting analysis.
 
 The profile model (Gaussian / Voigt / generalized-Gaussian) is pluggable --
 see :mod:`width_debias.models`.  The default is the Gaussian model.
@@ -38,7 +38,7 @@ class Ensemble:
     cnr0: float
     noise_sigma: float
     cnr_frame: np.ndarray        # per-frame CNR (peak / noise RMS), shape (n_frames,)
-    sigma2: np.ndarray         # fitted variances, shape (n_runs, n_frames)
+    sigma2: np.ndarray         # fitted mean squared widths, shape (n_runs, n_frames)
     msd: np.ndarray              # MSD curves, shape (n_runs, n_frames)
     at_wall: np.ndarray          # width-pinned flag, shape (n_runs, n_frames)
     ok: np.ndarray               # fit-converged flag, shape (n_runs, n_frames)
