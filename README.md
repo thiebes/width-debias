@@ -19,6 +19,11 @@ unweighted fit returns 1.20 times the reference D. Inverse-variance weighting
 corrects the unequal noise across frames but cannot remove a mean bias present
 in every point.
 
+The mean squared width (`sigma^2`, `sigma2` in code) is the width quantity
+the fit returns: the profile's second moment for the Gaussian,
+generalized-Gaussian, and moment estimators, and the square of the Gaussian
+component's width for the Voigt profile.
+
 The package corrects each profile's fitted width, and the MSD and D follow. It
 subtracts a Monte Carlo calibrated bias `sigma2_bias(CNR)` from each frame's
 fitted mean squared width before the slope fit, keyed on the per-frame CNR; in
@@ -81,8 +86,7 @@ from width_debias import (GaussianModel, calibrate_d_free, calibration_D_se,
 
 # times (n_frames,); profiles (n_frames, n_pixels) cut to about +/-4 sigma_0
 # around the spot; sigma2_px (n_frames,) the mean squared widths fitted with
-# `model`, in px^2;
-# sigma0_px the t = 0 width in pixels
+# `model`, in px^2; sigma0_px the t = 0 width in pixels
 model = GaussianModel()                          # the width fit's profile model
 n_pixels = profiles.shape[1]
 x = np.arange(n_pixels) / sigma0_px              # the pixel axis in units of sigma_0
@@ -108,17 +112,17 @@ built for the same geometry as the data, and drops frames below the cutoff. On a
 measurement each of these is a step for the user. The library records the
 calibration's geometry but does not check it against the data.
 
-- **Match the calibration to the data.** `sigma2_bias` is a mean squared width
-  in the length unit of the calibration, and its size depends on the pixel
-  grid, the profile model and its fit bound, and the noise law. Work in units
-  of the measured t = 0 width sigma_0: divide the pixel axis by sigma_0 and the
-  fitted mean squared widths by sigma_0^2, build the calibration with the
-  data's pixel count and half-window in those units (`calibrate_d_free(cnr0,
-  half_window=(n_pixels / 2) / sigma0_px, n_pixels=n_pixels, model=...,
-  noise_model=...)`), and multiply the fitted D and its standard error (SE) by
-  sigma_0^2 at the end. A calibration in units of sigma_0 applied to widths in
-  micrometres subtracts a bias that is off by the square of the unit ratio (16
-  for sigma_0 = 0.25 μm).
+- **Match the calibration to the data.** `sigma2_bias` is a bias in the mean
+  squared width, in the squared length unit of the calibration, and its size
+  depends on the pixel grid, the profile model and its fit bound, and the
+  noise law. Work in units of the measured t = 0 width sigma_0: divide the
+  pixel axis by sigma_0 and the fitted mean squared widths by sigma_0^2, build
+  the calibration with the data's pixel count and half-window in those units
+  (`calibrate_d_free(cnr0, half_window=(n_pixels / 2) / sigma0_px,
+  n_pixels=n_pixels, model=..., noise_model=...)`), and multiply the fitted D
+  and its standard error (SE) by sigma_0^2 at the end. A calibration in units
+  of sigma_0 applied to widths in micrometres subtracts a bias that is off by
+  the square of the unit ratio (16 for sigma_0 = 0.25 μm).
 - **Use enough calibration runs.** The lookup's own Monte Carlo error is
   shared by every measurement made with it, so it does not show in their
   scatter and does not average down. For one measurement, combine

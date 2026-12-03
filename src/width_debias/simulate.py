@@ -153,7 +153,7 @@ class Experiment:
         return self.sigma0 ** 2 + 2.0 * self.D * self.times
 
     @property
-    def true_msd(self) -> np.ndarray:
+    def nominal_msd(self) -> np.ndarray:
         """Ground-truth mean-squared displacement: 2 D t."""
         return 2.0 * self.D * self.times
 
@@ -171,14 +171,14 @@ class Experiment:
         """Factor by which spreading lowers the peak at each frame; ones without ``spread_dims``."""
         if self.spread_dims is None:
             return np.ones(self.n_frames)
-        var_x = np.asarray(self.nominal_sigma2, float)
+        sigma2_x = np.asarray(self.nominal_sigma2, float)
         h0 = _unit_area_peak(self.sigma0, self.psf_hwhm)
-        factor = _unit_area_peak(np.sqrt(var_x), self.psf_hwhm) / h0
+        factor = _unit_area_peak(np.sqrt(sigma2_x), self.psf_hwhm) / h0
         if self.spread_dims == 2:
             d_y = self.D if self.D_y is None else self.D_y
             ratio = d_y / self.D if self.D > 0 else 0.0
-            var_y = self.sigma0 ** 2 + (var_x - self.sigma0 ** 2) * ratio
-            factor = factor * _unit_area_peak(np.sqrt(var_y), self.psf_hwhm) / h0
+            sigma2_y = self.sigma0 ** 2 + (sigma2_x - self.sigma0 ** 2) * ratio
+            factor = factor * _unit_area_peak(np.sqrt(sigma2_y), self.psf_hwhm) / h0
         return factor
 
     @property
@@ -234,7 +234,7 @@ class AnomalousExperiment(Experiment):
         return self.sigma0 ** 2 + 2.0 * self.D * self.times ** self.alpha
 
     @property
-    def true_msd(self) -> np.ndarray:
+    def nominal_msd(self) -> np.ndarray:
         """Ground-truth mean-squared displacement: 2 D t^alpha."""
         return 2.0 * self.D * self.times ** self.alpha
 
@@ -338,6 +338,9 @@ def noisy_series(exp: Experiment, noise_sigma: float,
 
 
 # Former names (deprecated); each warns and gives the same result.
-from ._deprecation import renamed_attribute  # noqa: E402
+from ._deprecation import bridge_former_names, renamed_attribute  # noqa: E402
 
 Experiment.true_variance = renamed_attribute("true_variance", "nominal_sigma2")
+Experiment.true_msd = renamed_attribute("true_msd", "nominal_msd")
+bridge_former_names(Experiment, {"true_variance": "nominal_sigma2",
+                                 "true_msd": "nominal_msd"})

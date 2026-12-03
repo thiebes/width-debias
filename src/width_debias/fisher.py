@@ -40,9 +40,12 @@ from .simulate import Experiment, noise_sigma_for_cnr0
 def _profile_stack(model, x: np.ndarray, sigma2: np.ndarray,
                    amplitude: np.ndarray, mean: float = 0.0) -> np.ndarray:
     """Noise-free profiles at the given per-frame mean squared widths on grid ``x``."""
+    sigma2 = np.asarray(sigma2, float)
+    # The former name as well, for a model written before the rename whose
+    # noise_free_series reads exp.true_variance.
     stand_in = SimpleNamespace(x=np.asarray(x, float), mean=mean,
                                amplitude=np.asarray(amplitude, float),
-                               nominal_sigma2=np.asarray(sigma2, float))
+                               nominal_sigma2=sigma2, true_variance=sigma2)
     return model.noise_free_series(stand_in)
 
 

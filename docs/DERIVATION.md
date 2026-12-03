@@ -30,6 +30,11 @@ the square of a Gaussian,
 
     σ̂²_i = X_i².
 
+In the package the mean squared width is the width quantity the fit
+returns: the profile's second moment for the Gaussian, generalized-Gaussian,
+and moment estimators, and the square of the Gaussian component's width for
+the Voigt profile.
+
 A fitted width cannot be negative. Where `X_i < 0` has appreciable probability
 (per-frame CNR below about 1), the fit reports `|X_i|`: it reflects that mass
 rather than clipping it. Reflection leaves the square unchanged, `|X_i|² =
@@ -133,8 +138,9 @@ of the bias correction.
 ## 6. Implementation
 
 The per-frame noise variance `s_i²` is obtained by calibration: a Monte Carlo
-CNR sweep gives `E[σ̂²] − σ²_nom` as a function of CNR — the `sigma2_bias(CNR)`
-model in `BiasLookup`. The model of Section 1 is what licenses this:
+CNR sweep simulates profiles of a given mean squared width, the nominal
+`σ²_nom`, and gives `E[σ̂²] − σ²_nom` as a function of CNR: the
+`sigma2_bias(CNR)` model in `BiasLookup`. The model of Section 1 is what licenses this:
 it tells us the bias is *additive*, *positive*, and a function of the per-frame
 CNR, so a one-dimensional `sigma2_bias(CNR)` calibration is the right object to
 build. Calibration and evaluation use independent random seeds. On real data
@@ -346,8 +352,8 @@ Severity differs more than location. Uncorrected, the Gaussian fit inflates
 the most at deep CNR (E[raw] 6.4 to 8.7 σ_0² below CNR 0.25), Voigt and
 p = 1.5 reach 1.6 and 2.3 σ_0², and the flat-topped p = 4 fit reads *low*
 (E[raw] 0.53 σ_0² at CNR 0.05), so for p = 4 the correction adds to the
-mean squared width there. (The table `per_profile_floor_genGauss.txt` is the p = 2
-generalized-Gaussian fit, a Gaussian profile under that fitter's tighter
+mean squared width there. (The table `per_profile_floor_genGauss.txt` is the
+p = 2 generalized-Gaussian fit, a Gaussian profile under that fitter's tighter
 bound, run with a 1000-run lookup and the fixed floor rule |z| > 2 and
 |residual| > 0.01 σ_0².)
 
@@ -404,14 +410,15 @@ dominated by frames inside the working regime.
 Two cases fit the Section 8 lookup least well. In the first, the width grows
 substantially over the measurement, so the bias calibrated at `σ_0²` is the
 wrong size for the later frames. In the second, a fraction of low-CNR fits peg
-at the fitter's upper bound `var_max`, and that tail pulls the calibrated mean
-upward by an amount that scales with `var_max`. A robust multiplicative variant
+at the fit's upper bound on the mean squared width (`max_sigma2` in
+`GaussianModel`), and that tail pulls the calibrated mean upward by an amount
+that scales with the bound. A robust multiplicative variant
 addresses both. It summarises each calibration cell by its median and median
 absolute deviation instead of the mean and standard deviation, and it divides
 each fitted mean squared width by `1 + g(CNR)`, with `g = bias_cal(CNR) /
 σ_0²`, instead of subtracting the bias.
 
-The division assumes that the bias is proportional to `σ²_nom`. The Fisher
+The division assumes that the bias is proportional to `σ²`. The Fisher
 calculation does not support that assumption: at a fixed pixel grid and
 peak-defined CNR the leading-order bias grows as `σ` (Section 3;
 `width_debias.fisher`), so the division over-scales the bias by `σ/σ_0` when

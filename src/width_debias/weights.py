@@ -40,11 +40,9 @@ the lookup, so the correction is width-aware.
 """
 from __future__ import annotations
 
-import warnings
-
 import numpy as np
 
-from ._deprecation import renamed_value
+from ._deprecation import renamed_value, warn_outside
 from .bias_lookup import BiasLookup
 
 SCHEMES = ("ols", "inverse_variance", "subtract", "mas")
@@ -65,9 +63,8 @@ def _warn_outside_calibration(cnr: np.ndarray, model: BiasLookup) -> None:
     if cnr.size and (cnr.min() < lo or cnr.max() > hi):
         # The message names only the model's range, so a loop over many
         # realisations warns once per lookup, not once per call.
-        warnings.warn(CalibrationRangeWarning(
-            f"per-frame CNR outside the calibrated range [{lo:.3g}, {hi:.3g}]; "
-            "the lookup takes its edge value there"), stacklevel=3)
+        warn_outside(f"per-frame CNR outside the calibrated range [{lo:.3g}, {hi:.3g}]; "
+                     "the lookup takes its edge value there", CalibrationRangeWarning)
 
 
 def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
@@ -87,7 +84,7 @@ def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
     :func:`width_debias.validate.per_frame_diagnostic` calls it to report
     the per-frame residual bias. Because the slope fit is linear in these
     corrected mean squared widths and the weights are deterministic in CNR,
-    the per-frame residual ``E[sigma_tilde^2] - sigma^2_true`` fully
+    the per-frame residual ``E[sigma_tilde^2] - sigma^2_nom`` fully
     determines the bias in the final D (see ``docs/DERIVATION.md``).
 
     ``key_sigma2`` is the width at which a width-aware model (2-D, or 1-D
@@ -172,14 +169,14 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     ``key_sigma2`` is a measurement-level stand-in for each frame's fitted
     width, smoothed across the measurement (for example a robust line through
     sigma_hat^2(t)). For a width-aware lookup (2-D, or 1-D with a width table)
-    the bias is read at it, and the weights at the true width it implies,
+    the bias is read at it, and the weights at the noise-free width it implies,
     ``key_sigma2 - sigma2_bias(CNR, key_sigma2)``, the point the bias is read
     at. Without it the bias is read at each frame's own fitted mean squared
     width and the weights do not depend on width (a 2-D lookup uses its
     width-averaged 1-D ``rel_variance``). A weight read at a frame's own noisy
     width would correlate with that frame's error and bias the slope at
     O(1/CNR^2), the order being corrected: on a joint calibration with
-    Gaussian fits it left D/D_true at 0.39 to 0.96 over CNR_0 8 to 34, against
+    Gaussian fits it left D/D_nom at 0.39 to 0.96 over CNR_0 8 to 34, against
     0.88 to 1.09 for the width-averaged weight
     (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
     at the frame's own width errs only at O(1/CNR^4).
@@ -203,7 +200,7 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     # --- weights --------------------------------------------------------
     # 1 / Var(sigma_hat_i^2), looked up at this measurement's own frame CNR:
     # the 2-D calibration's rel_variance or the 1-D frame_variance, at the
-    # true width key_sigma2 implies, when a width-aware lookup is given
+    # noise-free width key_sigma2 implies, when a width-aware lookup is given
     # one. A 1-D model
     # without a frame_variance grid falls back to rel_variance, the MSD-point
     # variance measured inside each calibration ensemble (jagged in CNR; see

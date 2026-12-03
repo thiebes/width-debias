@@ -45,7 +45,7 @@ class CalibrationGrid:
     """A 2-D lookup of ``sigma2_bias`` and ``rel_variance`` over (CNR, sigma^2).
 
     Built by :func:`calibrate_cnr_sigma2`. ``sigma2_bias[i, j]`` is the empirical
-    ``E[sigma_hat^2] - sigma^2_true`` from ``n_runs`` fits at
+    ``E[sigma_hat^2] - sigma^2_nom`` from ``n_runs`` fits at
     ``cnr_grid[i]`` and ``sigma2_grid[j]``. ``rel_variance[i, j]`` is the
     sample variance of those fits -- the per-frame ``Var(sigma_hat^2)``.
 
@@ -59,9 +59,9 @@ class CalibrationGrid:
     """
 
     cnr_grid: np.ndarray         # (n_cnr,), ascending
-    sigma2_grid: np.ndarray    # (n_var,), ascending
-    sigma2_bias: np.ndarray         # (n_cnr, n_var)
-    rel_variance: np.ndarray     # (n_cnr, n_var)
+    sigma2_grid: np.ndarray    # (n_sigma2,), ascending
+    sigma2_bias: np.ndarray         # (n_cnr, n_sigma2)
+    rel_variance: np.ndarray     # (n_cnr, n_sigma2)
     n_runs: int
     model_name: str
     pixel_x: np.ndarray | None = None    # the calibration's spatial axis
@@ -322,7 +322,7 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     if pixel_x is None:
         pixel_x = Experiment().x
     if sigma2_grid is not None and sigma_grid is not None:
-        raise ValueError("pass either variance_grid or sigma_grid, not both")
+        raise ValueError("pass either sigma2_grid or sigma_grid, not both")
     if sigma_grid is not None:
         sigma2_grid = np.asarray(sigma_grid, float) ** 2
     elif sigma2_grid is None:
@@ -342,19 +342,19 @@ def calibrate_cnr_sigma2(model=None, *, pixel_x: np.ndarray | None = None,
     sigma2_grid = np.asarray(sigma2_grid, float)
 
     n_cnr = cnr_grid.size
-    n_var = sigma2_grid.size
-    sigma2_bias = np.full((n_cnr, n_var), np.nan)
-    rel_var = np.full((n_cnr, n_var), np.nan)
+    n_sigma2 = sigma2_grid.size
+    sigma2_bias = np.full((n_cnr, n_sigma2), np.nan)
+    rel_var = np.full((n_cnr, n_sigma2), np.nan)
 
     seed_seq = np.random.SeedSequence(seed)
-    child_seeds = seed_seq.spawn(n_cnr * n_var)
+    child_seeds = seed_seq.spawn(n_cnr * n_sigma2)
 
     args_list = []
     for i, cnr in enumerate(cnr_grid):
         for j, sigma2 in enumerate(sigma2_grid):
             args_list.append((
                 i, j, float(cnr), float(sigma2), pixel_x,
-                float(amplitude), int(n_runs), child_seeds[i * n_var + j],
+                float(amplitude), int(n_runs), child_seeds[i * n_sigma2 + j],
                 model, None if filter_threshold is None else float(filter_threshold),
                 noise_model, float(background), float(read_noise), float(gain),
             ))

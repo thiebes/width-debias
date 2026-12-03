@@ -93,5 +93,5 @@ The joint lookup is indexed by the noise-free mean squared width, which a
 measurement does not know. When sigma^2 changes little over the measurement,
 keying each frame on its own fitted mean squared width (the default) is
 adequate. When it grows several-fold, that key over-corrects at low CNR; see
-"Choice of key" in `BiasLookup.sigma2_bias` and
+"Choice of reading width" in `BiasLookup.sigma2_bias` and
 `experiments/halide-mixing-highn/key_sensitivity.py`.

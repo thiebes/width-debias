@@ -7,7 +7,7 @@ The validation has two stages, deliberately on independent random seeds:
    truncation fraction, the MSD-point variance, and the additive bias of the
    mean squared width.
 2. **Evaluate** -- run fresh ensembles, fit D under each scheme using only the
-   per-frame CNR plus the calibrated model, and report ``<D_est> / D_true`` as
+   per-frame CNR plus the calibrated model, and report ``<D_est> / D_nom`` as
    a function of CNR_0.
 
 A scheme that works drives the bias curve toward 1 at low CNR, where OLS and
@@ -172,10 +172,10 @@ class SchemeResult:
 
     scheme: str
     cnr0: np.ndarray
-    mean_bias: np.ndarray     # <D_est> / D_true
-    median_bias: np.ndarray   # median(D_est) / D_true
-    spread: np.ndarray        # std(D_est / D_true)
-    # Mean calibration SE of D_est / D_true (weights.calibration_D_se): the
+    mean_bias: np.ndarray     # <D_est> / D_nom
+    median_bias: np.ndarray   # median(D_est) / D_nom
+    spread: np.ndarray        # std(D_est / D_nom)
+    # Mean calibration SE of D_est / D_nom (weights.calibration_D_se): the
     # lookup's own Monte Carlo error, which ``spread / sqrt(n_runs)`` omits.
     # NaN for schemes that subtract nothing or a model without SE grids.
     cal_se: np.ndarray | None = None
@@ -257,12 +257,12 @@ def per_frame_diagnostic(exp: Experiment, cnr0: float, model: BiasLookup,
             if cor.size > 1:
                 mean_corr_se[f] = float(cor.std(ddof=1)) / np.sqrt(cor.size)
 
-    true_var = nominal_sigma2_of(exp)
+    nominal = nominal_sigma2_of(exp)
     return FrameDiagnostic(scheme=scheme, cnr0=float(cnr0),
                            cnr=ens.cnr_frame, times=exp.times,
-                           nominal_sigma2=true_var, mean_raw=mean_raw,
+                           nominal_sigma2=nominal, mean_raw=mean_raw,
                            mean_corrected=mean_corr,
-                           residual=mean_corr - true_var,
+                           residual=mean_corr - nominal,
                            mean_raw_se=mean_raw_se,
                            mean_corrected_se=mean_corr_se,
                            residual_se=mean_corr_se,
@@ -323,3 +323,4 @@ def evaluate(exp: Experiment, cnr0_grid: np.ndarray, model: BiasLookup,
 from ._deprecation import with_renamed_fields  # noqa: E402
 
 with_renamed_fields(FrameDiagnostic, {"true_variance": "nominal_sigma2"})
+from .weights import corrected_variance  # noqa: E402,F401  (a 0.6.0 re-export)

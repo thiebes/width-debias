@@ -145,7 +145,7 @@ class VoigtModel:
 # --------------------------------------------------------------------------
 # Generalized Gaussian -- tunable shape exponent (matches fft-cnr's family)
 # --------------------------------------------------------------------------
-def _genstd_var_factor(p: float) -> float:
+def _genstd_sigma2_factor(p: float) -> float:
     """Mean squared width of exp(-0.5 |z|^p) as a density, in units of the scale s^2.
 
     For a profile A * exp(-0.5 |(x-c)/s|^p), the second central moment is
@@ -177,7 +177,7 @@ class GeneralizedGaussianModel:
 
     @property
     def sigma2_factor(self) -> float:
-        return _genstd_var_factor(self.shape)
+        return _genstd_sigma2_factor(self.shape)
 
     def _scale_for_sigma2(self, sigma2: np.ndarray) -> np.ndarray:
         return np.sqrt(np.asarray(sigma2, float) / self.sigma2_factor)
@@ -715,7 +715,8 @@ def spec_tag(spec: str) -> str:
 
 
 # Former names (deprecated); each warns and gives the same result.
-from ._deprecation import renamed_attribute, renamed_kwargs, renamed_method  # noqa: E402
+from ._deprecation import (bridge_former_names, rename_pickled_attributes,  # noqa: E402
+                           renamed_attribute, renamed_kwargs, renamed_method)
 
 for _model in (GaussianModel, VoigtModel, GeneralizedGaussianModel, MomentModel,
                UnboundedGaussianModel, ConstantBaselineModel):
@@ -724,3 +725,9 @@ del _model
 GaussianModel.__init__ = renamed_kwargs({"max_var": "max_sigma2"})(GaussianModel.__init__)
 GaussianModel.max_var = renamed_attribute("max_var", "max_sigma2")
 GeneralizedGaussianModel.var_factor = renamed_attribute("var_factor", "sigma2_factor")
+rename_pickled_attributes(GaussianModel, {"max_var": "max_sigma2"})
+for _model in (GaussianModel, VoigtModel, GeneralizedGaussianModel, MomentModel,
+               UnboundedGaussianModel, ConstantBaselineModel):
+    bridge_former_names(_model, {"fit_variance": "fit_sigma2"})
+del _model
+bridge_former_names(GeneralizedGaussianModel, {"var_factor": "sigma2_factor"})

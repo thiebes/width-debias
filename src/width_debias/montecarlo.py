@@ -1,6 +1,6 @@
 """Monte Carlo orchestration: many noisy realisations of one experiment.
 
-Because true D is known here, the ensemble exposes the bias that real
+Because the nominal D is known here, the ensemble exposes the bias that real
 measurements cannot.  The output is a stack of per-frame fitted mean squared
 widths plus the MSD curves derived from them, ready for the bias lookup and
 weighting analysis.
@@ -45,7 +45,7 @@ class Ensemble:
     model_name: str = "gaussian"
 
     @property
-    def true_D(self) -> float:
+    def nominal_D(self) -> float:
         return self.exp.D
 
     @property
@@ -211,6 +211,9 @@ def run_ensemble(exp: Experiment, cnr0: float, n_runs: int = 600,
 
 
 # Former names (deprecated); each warns and gives the same result.
-from ._deprecation import with_renamed_fields  # noqa: E402
+from ._deprecation import (bridge_former_names, renamed_attribute,  # noqa: E402
+                           with_renamed_fields)
 
 with_renamed_fields(Ensemble, {"variance": "sigma2"})
+Ensemble.true_D = renamed_attribute("true_D", "nominal_D")
+bridge_former_names(Ensemble, {"true_D": "nominal_D"})
