@@ -154,7 +154,7 @@ class Experiment:
 
     @property
     def nominal_msd(self) -> np.ndarray:
-        """Ground-truth mean-squared displacement: 2 D t."""
+        """Nominal mean squared displacement: 2 D t."""
         return 2.0 * self.D * self.times
 
     @property
@@ -235,7 +235,7 @@ class AnomalousExperiment(Experiment):
 
     @property
     def nominal_msd(self) -> np.ndarray:
-        """Ground-truth mean-squared displacement: 2 D t^alpha."""
+        """Nominal mean squared displacement: 2 D t^alpha."""
         return 2.0 * self.D * self.times ** self.alpha
 
 

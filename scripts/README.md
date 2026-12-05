@@ -22,14 +22,14 @@ Windows. Outputs go to `output/` with matching base names.
 ## Calibration tooling
 
 - **`build_calibration.py --tag <name> ...`** -- builds a geometry-specific joint
-  `var_bias(CNR, sigma^2)` calibration for an arbitrary experiment (measured or
+  `sigma2_bias(CNR, sigma^2)` calibration for an arbitrary experiment (measured or
   simulated): pass the pixel grid, sigma range, CNR range, profile model, and
   Monte Carlo budget. Saves `output/calibration_<tag>.npz`, loadable with
   `CalibrationGrid.load()`. The transport-simulation beds
   (`experiments/mn-trapping/`) use calibrations built this way. Wall time
   ~2.5-4 h for a 100x100-cell, 1000-runs/cell build.
 - **`plot_calibration.py <calibration.npz>`** -- diagnostic heatmaps of a saved
-  joint calibration (the `var_bias` and `rel_variance` surfaces, with a data
+  joint calibration (the `sigma2_bias` and `rel_variance` surfaces, with a data
   trajectory overlaid when applicable).
 - **`run_calibration.sh`** -- the generic calibration runner the per-set runners
   call (for example `experiments/cspbbr-strobescat/run_cspbbr_calibration.sh`).

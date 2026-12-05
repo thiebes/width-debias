@@ -472,14 +472,14 @@ def _unbounded_subtract_range() -> tuple[str, ...]:
 
 
 def _unbounded_identical_means() -> tuple[str, ...]:
-    """Bounded mean fitted variance where the two fits coincide, at CNR 1.52, 2.00, 2.62."""
+    """Bounded mean fitted sigma^2 where the two fits coincide, at CNR 1.52, 2.00, 2.62."""
     path = f"{ESTIMATOR}/unbounded_fit_comparison.txt"
     return tuple(_rounded(_first(rf"^\s+{re.escape(cnr)}\s+([\d.]+)", _read(path), path), 3)
                  for cnr in ("1.52", "2.00", "2.62"))
 
 
 def _unbounded_row_at_cnr_0_52() -> list[Decimal]:
-    """Mean and SD of the fitted variance at per-frame CNR 0.52: bounded, then unbounded."""
+    """Mean and SD of the fitted sigma^2 at per-frame CNR 0.52: bounded, then unbounded."""
     path = f"{ESTIMATOR}/unbounded_fit_comparison.txt"
     bnd_mean, bnd_sd, unb_mean, unb_sd = (Decimal(v) for v in _numbers(
         _search(r"^\s+0\.52\s+(.*)$", _read(path), path).group(1))[:4])

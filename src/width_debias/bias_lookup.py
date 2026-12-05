@@ -677,7 +677,7 @@ class BiasLookup:
         ``sigma2`` (a noise-free width) it is the per-frame ``Var(sigma_hat^2)`` at
         that width; without one, its average over the ``sigma2_grid``.
         :func:`~width_debias.weights.msd_and_weights` weights by it, read at the
-        true width a reading width implies, or averaged, never at a frame's
+        noise-free width a reading width implies, or averaged, never at a frame's
         own fitted mean squared width.
         """
         if sigma2 is None or not self.is_2d:
