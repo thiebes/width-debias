@@ -72,8 +72,10 @@ still works until at least 1.0.0: it gives the same result and raises a
     for each former name it overrides, and the package's own calls then use
     the override. A subclass part-way through the change, which uses both
     names (for example a former override that calls the current name on
-    `self`), runs without recursion; the current name called from inside the
-    override gives the parent class's implementation;
+    `self`), runs without recursion: while the override runs, by either name,
+    the current name gives the parent classes' implementation (including a
+    parent's own former override), so an override that recurses on purpose
+    must call itself by its former name;
   - a model with only `fit_variance`, a fit result with only `variance`, and
     an experiment stand-in with only `true_variance` are read through those;
   - a model whose `noise_free_series` reads `exp.true_variance` works in the

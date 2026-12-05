@@ -207,55 +207,74 @@ def rename_pickled_attributes(cls, mapping: dict[str, str]) -> None:
         cls.__setstate__ = __setstate__
 
 
-# The bridge calls in progress on this thread, as (instance id, class, name).
-_ACTIVE_BRIDGES = threading.local()
+# The overrides running on this thread: (instance id, class, current name) ->
+# how many calls deep.
+_RUNNING_OVERRIDES = threading.local()
+
+
+def _running() -> dict:
+    if not hasattr(_RUNNING_OVERRIDES, "depth"):
+        _RUNNING_OVERRIDES.depth = {}
+    return _RUNNING_OVERRIDES.depth
+
+
+def _run_override(key, call):
+    depth = _running()
+    depth[key] = depth.get(key, 0) + 1
+    try:
+        return call()
+    finally:
+        depth[key] -= 1
+        if not depth[key]:
+            del depth[key]
 
 
 def _inherited(sub, name: str, instance):
-    """``name`` on ``instance`` as ``sub``'s parent classes define it."""
-    member = _current_member_from(sub.__mro__[1:], name)
-    if isinstance(member, property):
-        return member.fget(instance)
-    return member.__get__(instance, type(instance))
+    """``name`` on ``instance`` as ``sub``'s parent classes give it, through
+    a parent's own bridge where the parent overrides the former name too."""
+    return getattr(super(sub, instance), name)
 
 
 def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
-    """The current name's member for a subclass that overrides the former one.
+    """The pair (former, current) of members that :func:`bridge_former_names`
+    installs on a subclass whose ``member`` overrides the former name, or None.
 
-    An override written while migrating may call the current name on ``self``
-    (``def fit_variance(self, x, y): return self.fit_sigma2(x, y)``), which
-    reaches this bridge again. On that re-entry the bridge gives the parent
-    class's implementation, which is what the call meant before the bridge
-    existed, instead of recursing."""
-    def guarded(instance, call, inherited):
-        if not hasattr(_ACTIVE_BRIDGES, "keys"):
-            _ACTIVE_BRIDGES.keys = set()
-        key = (id(instance), sub, current)
-        if key in _ACTIVE_BRIDGES.keys:
-            return inherited()
-        _ACTIVE_BRIDGES.keys.add(key)
-        try:
-            return call()
-        finally:
-            _ACTIVE_BRIDGES.keys.discard(key)
+    The current name runs the override. An override written while migrating
+    may call the current name on ``self`` (``def fit_variance(self, x, y):
+    return self.fit_sigma2(x, y)``); while the override runs, by either name,
+    the current name gives the parent classes' implementation, which is what
+    the call meant before the bridge existed, instead of recursing. So the
+    override is wrapped to record that it is running, and the former name's
+    own recursion (an override calling itself) is unaffected."""
+    def key(instance):
+        return (id(instance), sub, current)
 
     if isinstance(member, property):
+        def former_getter(self):
+            return _run_override(key(self), lambda: member.fget(self))
+
         def getter(self):
-            return guarded(self, lambda: member.fget(self),
-                           lambda: _inherited(sub, current, self))
+            if key(self) in _running():
+                return _inherited(sub, current, self)
+            return former_getter(self)
         getter._former_bridge = True
-        return property(getter, member.fset, doc=member.__doc__)
+        return (property(former_getter, member.fset, doc=member.__doc__),
+                property(getter, member.fset, doc=member.__doc__))
     if not callable(member):
         return None
     to_former = {new: old for old, new in (kwargs or {}).items()}
 
+    @functools.wraps(member)
+    def former(self, *args, **kw):
+        return _run_override(key(self), lambda: member(self, *args, **kw))
+
     def bridge(self, *args, **kw):
-        former_kw = {to_former.get(k, k): v for k, v in kw.items()}
-        return guarded(self, lambda: member(self, *args, **former_kw),
-                       lambda: _inherited(sub, current, self)(*args, **kw))
+        if key(self) in _running():
+            return _inherited(sub, current, self)(*args, **kw)
+        return former(self, *args, **{to_former.get(k, k): v for k, v in kw.items()})
     bridge.__name__ = getattr(member, "__name__", "bridge")
     bridge._former_bridge = True
-    return bridge
+    return former, bridge
 
 
 def bridge_former_names(cls, mapping: dict[str, str], kwargs: dict[str, str] | None = None):
@@ -279,11 +298,12 @@ def bridge_former_names(cls, mapping: dict[str, str], kwargs: dict[str, str] | N
             member = sub.__dict__.get(former)
             if member is None or _is_alias(member) or current in sub.__dict__:
                 continue
-            bridge = _bridge(member, sub._former_kwargs.get(former), sub, current)
-            if bridge is None:
+            members = _bridge(member, sub._former_kwargs.get(former), sub, current)
+            if members is None:
                 continue
             _warn(f"{former} on {sub.__name__}", current)
-            setattr(sub, current, bridge)
+            setattr(sub, former, members[0])
+            setattr(sub, current, members[1])
     cls.__init_subclass__ = classmethod(__init_subclass__)
     return cls
 

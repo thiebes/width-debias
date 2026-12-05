@@ -1684,6 +1684,7 @@ def test_subclasses_mixing_former_and_current_names_do_not_recurse(dfree_lookup)
     package's implementation gives (the shapes a user writes while following
     the deprecation warning)."""
     import copy
+    import dataclasses
     from dataclasses import dataclass
     from width_debias import BiasLookup
 
@@ -1729,9 +1730,39 @@ def test_subclasses_mixing_former_and_current_names_do_not_recurse(dfree_lookup)
             def var_bias(self, cnr, variance=None, n_iter=4):
                 return self.sigma2_bias(cnr, variance, n_iter)
 
+        class Shifts(GaussianModel):                # transforms the parent's result
+            def fit_variance(self, x, y):
+                fit = self.fit_sigma2(x, y)
+                return dataclasses.replace(fit, sigma2=fit.sigma2 + 1.0)
+
+        class Adds(GaussianModel):
+            def fit_variance(self, x, y):
+                fit = super().fit_variance(x, y)
+                return dataclasses.replace(fit, sigma2=fit.sigma2 + 100.0)
+
+        class OnAdds(Adds):                         # two levels of former overrides
+            def fit_variance(self, x, y):
+                return self.fit_sigma2(x, y)
+
+        class Raises(GaussianModel):
+            def fit_variance(self, x, y):
+                if getattr(self, "fail", False):
+                    raise RuntimeError
+                return self.fit_sigma2(x, y)
+
         for klass in (CallsCurrent, Delegates, Assigned, Former, Current):
             assert klass().fit_sigma2(x, y).sigma2 == expected, klass.__name__
             assert klass().fit_variance(x, y).sigma2 == expected, klass.__name__
+        # The override's result is the same whichever name the caller uses,
+        # and a parent's former override stays in the chain.
+        assert Shifts().fit_sigma2(x, y).sigma2 == Shifts().fit_variance(x, y).sigma2 == expected + 1.0
+        assert OnAdds().fit_sigma2(x, y).sigma2 == expected + 100.0
+        failing = Raises()
+        failing.fail = True
+        with pytest.raises(RuntimeError):
+            failing.fit_sigma2(x, y)
+        failing.fail = False                        # the guard was released
+        assert failing.fit_sigma2(x, y).sigma2 == expected
         run_ensemble(Experiment(D=0.0, n_frames=3), 8.0, n_runs=1, seed=1,
                      model=CallsCurrent(), workers=1)
         np.testing.assert_array_equal(Law(D=0.05).nominal_sigma2,
