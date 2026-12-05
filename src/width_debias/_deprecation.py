@@ -27,21 +27,26 @@ Python's default filters.
 from __future__ import annotations
 
 import functools
-import os
 import sys
+import threading
 import warnings
 
-_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Frames that stand between the user's line and the package: the standard
-# library's dataclasses (dataclasses.replace) and the constructors it generates.
-_PASS_THROUGH = ("dataclasses.py",)
+_PACKAGE = __name__.partition(".")[0]
+# The standard library's dataclasses stands between the user's line and the
+# package in dataclasses.replace.
+_PASS_THROUGH_MODULES = ("dataclasses",)
 
 
-def _inside(filename: str) -> bool:
-    if filename == "<string>":
-        return True
-    path = os.path.abspath(filename)
-    return path.startswith(_PACKAGE_DIR) or os.path.basename(path) in _PASS_THROUGH
+def _inside(frame) -> bool:
+    """Whether ``frame`` runs package code, judged by its module, not its file.
+
+    A file name misleads both ways: the constructor a dataclass generates runs
+    from ``<string>``, as does user code under ``python -c`` or ``exec``, and a
+    sibling directory such as ``width_debias_tools`` shares the package's path
+    prefix. The generated constructor's globals are its defining module's."""
+    module = frame.f_globals.get("__name__", "")
+    return (module == _PACKAGE or module.startswith(_PACKAGE + ".")
+            or module in _PASS_THROUGH_MODULES)
 
 
 def warn_outside(message: str, category: type[Warning]) -> None:
@@ -51,7 +56,7 @@ def warn_outside(message: str, category: type[Warning]) -> None:
     attributed to package code is hidden by the default filters (they show a
     DeprecationWarning only from ``__main__``)."""
     frame, level = sys._getframe(1), 2     # stacklevel 2 is this function's caller
-    while frame is not None and _inside(frame.f_code.co_filename):
+    while frame is not None and _inside(frame):
         frame, level = frame.f_back, level + 1
     warnings.warn(message, category, stacklevel=level)
 
@@ -114,7 +119,26 @@ def _current_member(klass, name: str):
     A former-name alias calls this rather than ``getattr(self, name)``: in a
     subclass that overrides the former name and calls ``super()`` on it,
     ``getattr`` would reach the bridge back to that override and recurse."""
-    for k in klass.__mro__:
+    return _current_member_from(klass.__mro__, name)
+
+
+def _alias_target(klass, old_name: str, new_name: str, is_this_alias):
+    """The member a former-name alias calls: :func:`_current_member`, except
+    when a class below the alias's owner overrides the former name.
+
+    That override reached the alias through ``super()``, so the alias must
+    resolve the current name from its own class upward; resolving it from the
+    instance's class would land on the override again (directly, or through a
+    lower current-name override that itself calls ``super()``) and recurse."""
+    mro = klass.__mro__
+    owner = next((i for i, k in enumerate(mro) if is_this_alias(k.__dict__.get(old_name))), 0)
+    overridden_below = any(old_name in k.__dict__ and not _is_alias(k.__dict__[old_name])
+                           for k in mro[:owner])
+    return _current_member_from(mro[owner:] if overridden_below else mro, new_name)
+
+
+def _current_member_from(classes, name: str):
+    for k in classes:
         member = k.__dict__.get(name)
         if member is not None and not _is_bridge(member):
             return member
@@ -127,7 +151,8 @@ def renamed_method(old_name: str, new_name: str, kwargs: dict[str, str] | None =
     package's implementation."""
     def alias(self, *args, **kw):
         _warn(f"{type(self).__name__}.{old_name}()", f"{new_name}()")
-        method = _current_member(type(self), new_name).__get__(self, type(self))
+        method = _alias_target(type(self), old_name, new_name,
+                               lambda m: m is alias).__get__(self, type(self))
         if kwargs:
             method = renamed_kwargs(kwargs)(method)
         return method(*args, **kw)
@@ -143,7 +168,8 @@ def renamed_attribute(old_name: str, new_name: str) -> property:
     under the former name)."""
     def getter(self):
         _warn(f"the attribute {old_name!r}", repr(new_name))
-        member = _current_member(type(self), new_name)
+        member = _alias_target(type(self), old_name, new_name,
+                               lambda m: getattr(m, "fget", None) is getter)
         if isinstance(member, property):
             return member.fget(self)
         return getattr(self, new_name)
@@ -171,19 +197,52 @@ def rename_pickled_attributes(cls, mapping: dict[str, str]) -> None:
     """Load an instance pickled under the former attribute names into the
     current ones (pickles made with 0.6.0 hold the former names)."""
     def __setstate__(self, state):
-        if isinstance(state, dict):
-            self.__dict__.update({mapping.get(k, k): v for k, v in state.items()})
-        else:                                        # pragma: no cover
-            raise TypeError(f"cannot restore {type(self).__name__} from {type(state)}")
+        # A subclass that adds __slots__ pickles (instance dict, slot values).
+        dict_state, slot_state = state if isinstance(state, tuple) else (state, None)
+        if dict_state:
+            self.__dict__.update({mapping.get(k, k): v for k, v in dict_state.items()})
+        for name, value in (slot_state or {}).items():
+            object.__setattr__(self, name, value)
     if "__setstate__" not in cls.__dict__:
         cls.__setstate__ = __setstate__
 
 
-def _bridge(member, kwargs: dict[str, str] | None):
-    """The current name's member for a subclass that overrides the former one."""
+# The bridge calls in progress on this thread, as (instance id, class, name).
+_ACTIVE_BRIDGES = threading.local()
+
+
+def _inherited(sub, name: str, instance):
+    """``name`` on ``instance`` as ``sub``'s parent classes define it."""
+    member = _current_member_from(sub.__mro__[1:], name)
+    if isinstance(member, property):
+        return member.fget(instance)
+    return member.__get__(instance, type(instance))
+
+
+def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
+    """The current name's member for a subclass that overrides the former one.
+
+    An override written while migrating may call the current name on ``self``
+    (``def fit_variance(self, x, y): return self.fit_sigma2(x, y)``), which
+    reaches this bridge again. On that re-entry the bridge gives the parent
+    class's implementation, which is what the call meant before the bridge
+    existed, instead of recursing."""
+    def guarded(instance, call, inherited):
+        if not hasattr(_ACTIVE_BRIDGES, "keys"):
+            _ACTIVE_BRIDGES.keys = set()
+        key = (id(instance), sub, current)
+        if key in _ACTIVE_BRIDGES.keys:
+            return inherited()
+        _ACTIVE_BRIDGES.keys.add(key)
+        try:
+            return call()
+        finally:
+            _ACTIVE_BRIDGES.keys.discard(key)
+
     if isinstance(member, property):
         def getter(self):
-            return member.fget(self)
+            return guarded(self, lambda: member.fget(self),
+                           lambda: _inherited(sub, current, self))
         getter._former_bridge = True
         return property(getter, member.fset, doc=member.__doc__)
     if not callable(member):
@@ -191,8 +250,9 @@ def _bridge(member, kwargs: dict[str, str] | None):
     to_former = {new: old for old, new in (kwargs or {}).items()}
 
     def bridge(self, *args, **kw):
-        kw = {to_former.get(k, k): v for k, v in kw.items()}
-        return member(self, *args, **kw)
+        former_kw = {to_former.get(k, k): v for k, v in kw.items()}
+        return guarded(self, lambda: member(self, *args, **former_kw),
+                       lambda: _inherited(sub, current, self)(*args, **kw))
     bridge.__name__ = getattr(member, "__name__", "bridge")
     bridge._former_bridge = True
     return bridge
@@ -219,7 +279,7 @@ def bridge_former_names(cls, mapping: dict[str, str], kwargs: dict[str, str] | N
             member = sub.__dict__.get(former)
             if member is None or _is_alias(member) or current in sub.__dict__:
                 continue
-            bridge = _bridge(member, sub._former_kwargs.get(former))
+            bridge = _bridge(member, sub._former_kwargs.get(former), sub, current)
             if bridge is None:
                 continue
             _warn(f"{former} on {sub.__name__}", current)

@@ -1679,6 +1679,96 @@ def test_subclasses_overriding_a_former_name_are_used_by_the_package(dfree_looku
                 == CurrentFactor(shape=1.5).fit_sigma2(exp.x, series[2]).sigma2)
 
 
+def test_subclasses_mixing_former_and_current_names_do_not_recurse(dfree_lookup):
+    """Code part-way through the rename, which uses both names, gives what the
+    package's implementation gives (the shapes a user writes while following
+    the deprecation warning)."""
+    import copy
+    from dataclasses import dataclass
+    from width_debias import BiasLookup
+
+    exp = Experiment(D=0.02)
+    x, y = exp.x, GaussianModel().noise_free_series(exp)[2]
+    expected = GaussianModel().fit_sigma2(x, y).sigma2
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+
+        class CallsCurrent(GaussianModel):          # former override calls the current name
+            def fit_variance(self, x, y):
+                return self.fit_sigma2(x, y)
+
+        class Delegates(GaussianModel):             # current name delegates to the former
+            def fit_sigma2(self, x, y):
+                return self.fit_variance(x, y)
+
+            def fit_variance(self, x, y):
+                return super().fit_variance(x, y)
+
+        class Assigned(GaussianModel):              # current name assigned to the override
+            def fit_variance(self, x, y):
+                return super().fit_variance(x, y)
+            fit_sigma2 = fit_variance
+
+        class Former(GaussianModel):
+            def fit_variance(self, x, y):
+                return super().fit_variance(x, y)
+
+        class Current(Former):                      # current override over a former one
+            def fit_sigma2(self, x, y):
+                return super().fit_sigma2(x, y)
+
+        @dataclass(frozen=True)
+        class Law(Experiment):                      # the property version
+            @property
+            def true_variance(self):
+                return super().true_variance
+            nominal_sigma2 = true_variance
+
+        class LookupCallsCurrent(BiasLookup):
+            def var_bias(self, cnr, variance=None, n_iter=4):
+                return self.sigma2_bias(cnr, variance, n_iter)
+
+        for klass in (CallsCurrent, Delegates, Assigned, Former, Current):
+            assert klass().fit_sigma2(x, y).sigma2 == expected, klass.__name__
+            assert klass().fit_variance(x, y).sigma2 == expected, klass.__name__
+        run_ensemble(Experiment(D=0.0, n_frames=3), 8.0, n_runs=1, seed=1,
+                     model=CallsCurrent(), workers=1)
+        np.testing.assert_array_equal(Law(D=0.05).nominal_sigma2,
+                                      Experiment(D=0.05).nominal_sigma2)
+        lookup = copy.copy(dfree_lookup)
+        lookup.__class__ = LookupCallsCurrent
+        cnr = np.array([2.0, 4.0, 8.0])
+        np.testing.assert_array_equal(lookup.sigma2_bias(cnr), dfree_lookup.sigma2_bias(cnr))
+
+
+def test_deprecation_warnings_point_at_code_run_from_a_string_or_a_sibling_package(tmp_path):
+    """A former name used under ``python -c`` warns at that line under the
+    default filters, and one used from a package whose name starts like this
+    one's is attributed to that package (where, as for any library module, the
+    default filters hide it, so this case turns warnings on)."""
+    import os
+    import subprocess
+    import sys
+
+    sibling = tmp_path / "width_debias_tools"
+    sibling.mkdir()
+    (sibling / "__init__.py").write_text(
+        "import width_debias as wd\n"
+        "def nominal():\n"
+        "    return wd.Experiment(D=0.02).true_variance\n")
+    for flags, code, where in (
+            ([], "import width_debias as wd\nwd.Experiment(D=0.02).true_variance\n", "<string>:2"),
+            (["-W", "always::DeprecationWarning"],
+             "import width_debias_tools\nwidth_debias_tools.nominal()\n",
+             os.path.join("width_debias_tools", "__init__.py") + ":3")):
+        done = subprocess.run([sys.executable, *flags, "-c", code], cwd=tmp_path, capture_output=True,
+                              text=True, check=True,
+                              env={**os.environ, "PYTHONPATH": os.pathsep.join(
+                                  [str(tmp_path), *sys.path])})
+        assert "DeprecationWarning" in done.stderr and where in done.stderr, (code, done.stderr)
+
+
 def test_a_model_reading_true_variance_works_in_the_fisher_paths():
     """A model written before the rename whose noise_free_series reads
     exp.true_variance works where the package builds its own stand-in
@@ -1727,6 +1817,16 @@ def test_former_attributes_can_be_set_and_former_pickles_load(dfree_lookup):
                               for k, v in vars(dfree_lookup).items()}
     loaded = pickle.loads(pickle.dumps(former_lookup))
     np.testing.assert_array_equal(loaded.sigma2_bias_grid, dfree_lookup.sigma2_bias_grid)
+
+    slotted = _SlottedModel(max_sigma2=9.0)
+    slotted.extra = 3
+    loaded = pickle.loads(pickle.dumps(slotted))
+    assert (loaded.max_sigma2, loaded.extra) == (9.0, 3)
+
+
+class _SlottedModel(GaussianModel):
+    """A subclass that adds __slots__, so it pickles (instance dict, slots)."""
+    __slots__ = ("extra",)
 
 
 def test_a_lookup_saved_with_former_field_names_loads(tmp_path, dfree_lookup):

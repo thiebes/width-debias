@@ -22,8 +22,9 @@ still works until at least 1.0.0: it gives the same result and raises a
   inputs are nominal: its sigma^2(t), MSD, and D are the nominal mean squared
   width, MSD, and D. "Variance" is kept for noise and for the variance of an
   estimate, so `frame_variance` (the variance of the fitted sigma^2),
-  `rel_variance` (the variance of an MSD point, or of the fitted sigma^2 for a
-  lookup built from cells), the `inverse_variance` scheme, and the noise
+  `rel_variance` (the variance of an MSD point for a lookup built from an
+  ensemble sweep, and of the fitted sigma^2 for one built from cells or a
+  `CalibrationGrid`), the `inverse_variance` scheme, and the noise
   variances keep their names.
 - Renamed, with each former name kept as a deprecated alias:
 
@@ -60,18 +61,26 @@ still works until at least 1.0.0: it gives the same result and raises a
 
 ### Deprecated
 
-- The former names in the table above. Each warns at the caller's line, so the
-  warning shows under Python's default filters.
+- The former names in the table above. Each warns at the caller's line, also
+  for code run with `python -c` or `exec`, so the warning shows under Python's
+  default filters in a script, a notebook, or a test run. Called from a module
+  of the user's own library, it is hidden by those filters, as is any
+  `DeprecationWarning` raised in a library module.
 - Code written for 0.6.0 keeps working, with a warning:
-  - a subclass of a package model, experiment, or lookup that overrides a
-    former method or property warns once at its class statement, and the
-    package's own calls then use the override;
+  - a subclass of a package model, experiment, lookup, or ensemble that
+    overrides a former method or property warns at its class statement, once
+    for each former name it overrides, and the package's own calls then use
+    the override. A subclass part-way through the change, which uses both
+    names (for example a former override that calls the current name on
+    `self`), runs without recursion; the current name called from inside the
+    override gives the parent class's implementation;
   - a model with only `fit_variance`, a fit result with only `variance`, and
-    an experiment stand-in with only `true_variance` are read through those,
-    including in a model's `noise_free_series` called by the Fisher and cell
-    calibrations;
+    an experiment stand-in with only `true_variance` are read through those;
+  - a model whose `noise_free_series` reads `exp.true_variance` works in the
+    Fisher and cell calibrations, which pass it their own experiment;
   - setting a former attribute sets the current one;
-  - an object pickled with 0.6.0 loads into the current attribute names;
+  - an object pickled with 0.6.0 loads into the current attribute names, as
+    does a subclass that adds `__slots__`;
   - `dataclasses.replace` accepts a former field name.
 - Passing a former keyword and its replacement together is a TypeError, except
   in a dataclass constructor, which takes the former name's value so that
