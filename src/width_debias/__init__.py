@@ -9,8 +9,9 @@ inverse-variance weighting corrects the unequal noise across frames but cannot
 remove a mean bias from a slope fit.
 
 The package subtracts a calibrated bias ``sigma2_bias(CNR)`` from each frame's
-fitted mean squared width, then weights by inverse variance; the MSD and D
-corrections follow from the corrected widths. ``docs/DERIVATION.md`` derives
+fitted mean squared width, then weights each frame by the inverse of the
+variance of its fitted mean squared width; the MSD and D corrections follow
+from the corrected widths. ``docs/DERIVATION.md`` derives
 the additive form from the scatter of the fitted width (its estimation
 variance). The per-frame CNR is the input. Where the lowest per-frame CNR in
 the fit is below about 8, subtract at the series CNR (:func:`series_cnr`);

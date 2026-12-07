@@ -9,7 +9,8 @@ Four schemes are compared:
 * ``subtract``          -- the derived scheme and the recommended one. It
                            subtracts the additive bias s^2 of the mean squared
                            width from each frame before forming the MSD, then
-                           weights by inverse variance.
+                           weights each frame by the inverse of the variance of
+                           its fitted mean squared width.
 * ``mas``               -- a Plaszczynski-MAS-style variant of ``subtract``.
                            The subtraction is smoothly gated so it vanishes,
                            rather than overshooting, when a frame is noise

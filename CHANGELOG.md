@@ -5,11 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.7.0] - 2026-12-06
+## [0.7.0] - 2026-12-07
 
 The width quantity a fit returns is named the mean squared width, written
 `sigma2` in code, and a simulation input is named nominal. No result changes:
-the release probe's 877 outputs are byte-identical to 0.6.0. Every former name
+the 877 outputs of `scripts/release_identity_check.py` are byte-identical to
+0.6.0. Every former name
 still works until at least 1.0.0: it gives the same result and raises a
 `DeprecationWarning` that names its replacement.
 
@@ -44,7 +45,8 @@ still works until at least 1.0.0: it gives the same result and raises a
   | `CalibrationGrid.variance_grid`, `calibrate_cnr_sigma2(variance_grid=)` | `sigma2_grid` |
   | `CalibrationCells.variance_cal`, `calibrate_cells(variance_cal=)`, `LeadingOrderTerms.variance_cal`, `leading_order_terms(variance_cal=)` | `sigma2_cal` |
   | `LeadingOrderTerms.variance_grid`, `leading_order_terms(variance_grid=)` | `sigma2_grid` |
-  | `corrected_variance` (also importable from `width_debias.validate`); `variance_row`, `key_variance` in it, `msd_and_weights`, and `calibration_D_se` | `corrected_sigma2`; `sigma2_row`, `key_sigma2` |
+  | `corrected_variance` (also importable from `width_debias.validate`) | `corrected_sigma2` |
+  | `variance_row=`, `key_variance=` (in `corrected_sigma2`, `msd_and_weights`, and `calibration_D_se`) | `sigma2_row=`, `key_sigma2=` |
   | `var_of_fitted_variance`; `variance` in it and in `profile_jacobian` | `var_of_fitted_sigma2`; `sigma2` |
   | `GeneralizedGaussianModel.var_factor` | `sigma2_factor` |
   | `series_cnr(variances=)`, `SeriesCNR.template_variance`, `SeriesCNR.variance` | `sigma2=`, `template_sigma2`, `sigma2` |
@@ -69,21 +71,30 @@ still works until at least 1.0.0: it gives the same result and raises a
 - Code written for 0.6.0 keeps working, with a warning:
   - a subclass of a package model, experiment, lookup, or ensemble that
     overrides a former method or property warns at its class statement, once
-    for each former name it overrides, and the package's own calls then use
-    the override. A subclass part-way through the change, which uses both
-    names (for example a former override that calls the current name on
-    `self`), runs without recursion: while the override runs, by either name,
-    the current name gives the parent classes' implementation (including a
-    parent's own former override), so an override that recurses on purpose
-    must call itself by its former name;
-  - a model with only `fit_variance`, a fit result with only `variance`, and
-    an experiment stand-in with only `true_variance` are read through those;
+    for each former name it overrides. The package's own calls then use the
+    override;
+  - a subclass part-way through the change, which uses both names (for
+    example a former override that calls the current name on `self`), runs
+    without recursion. While the override runs, by either name, the current
+    name gives the parent classes' implementation, including a parent's own
+    former override. An override that recurses on purpose must therefore
+    call itself by its former name;
+  - a stand-in object with only a former name is read through it: a model
+    with only `fit_variance`, a fit result with only `variance`, a lookup with
+    only the former methods (`var_bias` and the others in the table), and an
+    experiment with only `true_variance` or `true_msd`;
   - a model whose `noise_free_series` reads `exp.true_variance` works in the
-    Fisher and cell calibrations, which pass it their own experiment;
+    Fisher and cell calibrations, which pass it their own experiment, and
+    warns there as well;
   - setting a former attribute sets the current one;
   - an object pickled with 0.6.0 loads into the current attribute names, as
     does a subclass that adds `__slots__`;
   - `dataclasses.replace` accepts a former field name.
+- A subclass that overrides a former name with a static or class method, or
+  with a plain value (such as `var_factor = 2.0`), is not used by the
+  package's own calls under the current name, so its results can differ from
+  0.6.0. It raises a `UserWarning` at its class statement, which the default
+  filters show; define the current name instead.
 - Passing a former keyword and its replacement together is a TypeError, except
   in a dataclass constructor, which takes the former name's value so that
   `dataclasses.replace` works.
