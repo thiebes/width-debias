@@ -1537,6 +1537,83 @@ def test_former_names_warn_and_give_the_same_results(dfree_lookup):
         np.testing.assert_array_equal(np.asarray(old, float), np.asarray(new, float))
 
 
+def test_the_other_former_names_warn_and_give_the_same_results(tmp_path, dfree_lookup):
+    """The rest of the changelog's table: the lookup methods on a 1-D and a 2-D
+    lookup, the width keys, the calibration and Fisher keywords and fields, and
+    a CalibrationGrid archive saved under the former keys."""
+    from width_debias import CalibrationGrid, msd_and_weights, per_frame_diagnostic
+    from width_debias.calibration import calibrate_cells, calibrate_cnr_sigma2
+    from width_debias.fisher import leading_order_terms, profile_jacobian
+    from width_debias.weights import calibration_D_se
+
+    import dataclasses
+    joint = _synthetic_joint_lookup()
+    with_cov = dataclasses.replace(        # a covariance factor, as from_cells gives
+        dfree_lookup, sigma2_bias_cov_factor=np.eye(dfree_lookup.cnr_grid.size))
+    cnr, sigma2 = np.array([5.0, 20.0]), np.array([1.0, 2.0])
+    x = Experiment().x
+    row = 1.0 + 0.02 * np.arange(8)
+    cnr_row, key = np.linspace(60.0, 5.0, 8), row + 0.01
+    times = np.linspace(0.0, 3.0, 8)
+    tiny = dict(pixel_x=x, cnr_grid=np.array([5.0, 20.0]), n_runs=4, seed=1)
+    pairs = [
+        (lambda: with_cov.var_bias_cov(cnr, variance=sigma2),
+         lambda: with_cov.sigma2_bias_cov(cnr, sigma2=sigma2)),
+        (lambda: with_cov.var_bias_factor(cnr, variance=sigma2),
+         lambda: with_cov.sigma2_bias_factor(cnr, sigma2=sigma2)),
+        (lambda: joint.implied_true_variance(cnr, sigma2),
+         lambda: joint.implied_sigma2(cnr, sigma2)),
+        (lambda: joint.var_bias(cnr, variance=sigma2),
+         lambda: joint.sigma2_bias(cnr, sigma2=sigma2)),
+        (lambda: dfree_lookup.implied_true_variance(cnr, sigma2),
+         lambda: dfree_lookup.implied_sigma2(cnr, sigma2)),
+        (lambda: msd_and_weights("subtract", row, cnr_row, joint, key_variance=key),
+         lambda: msd_and_weights("subtract", row, cnr_row, joint, key_sigma2=key)),
+        (lambda: calibration_D_se(times, row - row[0], np.ones(8), cnr_row, joint,
+                                  variance_row=row, key_variance=key),
+         lambda: calibration_D_se(times, row - row[0], np.ones(8), cnr_row, joint,
+                                  sigma2_row=row, key_sigma2=key)),
+        (lambda: profile_jacobian(GaussianModel(), x, variance=1.3),
+         lambda: profile_jacobian(GaussianModel(), x, 1.3)),
+        (lambda: leading_order_terms(GaussianModel(), x, variance_cal=1.0,
+                                     variance_grid=np.array([1.0, 2.0])).bias_scale,
+         lambda: leading_order_terms(GaussianModel(), x, 1.0,
+                                     sigma2_grid=np.array([1.0, 2.0])).bias_scale),
+        (lambda: leading_order_terms(GaussianModel(), x, 1.0,
+                                     sigma2_grid=np.array([1.0, 2.0])).variance_grid,
+         lambda: np.array([1.0, 2.0])),
+        (lambda: calibrate_cells(np.array([5.0]), pixel_x=x, variance_cal=1.2,
+                                 n_runs=4, seed=1).mean_bias,
+         lambda: calibrate_cells(np.array([5.0]), pixel_x=x, sigma2_cal=1.2,
+                                 n_runs=4, seed=1).mean_bias),
+        (lambda: calibrate_cnr_sigma2(variance_grid=np.array([1.0, 1.5]), **tiny).sigma2_bias,
+         lambda: calibrate_cnr_sigma2(sigma2_grid=np.array([1.0, 1.5]), **tiny).sigma2_bias),
+        (lambda: _synthetic_joint_grid().var_bias, lambda: _synthetic_joint_grid().sigma2_bias),
+        (lambda: _synthetic_joint_grid().variance_grid,
+         lambda: _synthetic_joint_grid().sigma2_grid),
+        (lambda: per_frame_diagnostic(Experiment(n_frames=4), 20.0, dfree_lookup,
+                                      n_runs=3, seed=1).true_variance,
+         lambda: per_frame_diagnostic(Experiment(n_frames=4), 20.0, dfree_lookup,
+                                      n_runs=3, seed=1).nominal_sigma2),
+    ]
+    for former, current in pairs:
+        with pytest.warns(DeprecationWarning, match="is deprecated; use"):
+            old = former()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            new = current()
+        np.testing.assert_array_equal(np.asarray(old, float), np.asarray(new, float))
+
+    grid = _synthetic_joint_grid()
+    grid.save(tmp_path / "grid.npz")
+    renamed = {"sigma2_grid": "variance_grid", "sigma2_bias": "var_bias"}
+    with np.load(tmp_path / "grid.npz") as archive:
+        np.savez(tmp_path / "former.npz", **{renamed.get(k, k): archive[k] for k in archive.files})
+    loaded = CalibrationGrid.load(tmp_path / "former.npz")
+    np.testing.assert_array_equal(loaded.sigma2_bias, grid.sigma2_bias)
+    np.testing.assert_array_equal(loaded.sigma2_grid, grid.sigma2_grid)
+
+
 def test_former_and_current_keyword_together_is_an_error(dfree_lookup):
     from width_debias import msd_and_weights
     row, cnr = np.array([1.1, 1.2, 1.3]), np.array([2.0, 5.0, 9.0])
@@ -1764,10 +1841,14 @@ def test_subclasses_mixing_former_and_current_names_do_not_recurse(dfree_lookup)
         failing.fail = False                        # the guard was released
         assert failing.fit_sigma2(x, y).sigma2 == expected
 
-        class Static(GaussianModel):                # left as it is, as in 0.6.0
-            @staticmethod
-            def fit_variance(x, y):
-                return "static"
+        with pytest.warns(UserWarning, match="fit_variance on Static .* not used"):
+            class Static(GaussianModel):            # left as it is, as in 0.6.0
+                @staticmethod
+                def fit_variance(x, y):
+                    return "static"
+        with pytest.warns(UserWarning, match="var_factor on PlainFactor .* not used"):
+            class PlainFactor(GeneralizedGaussianModel):
+                var_factor = 2.0
 
         class Factor(GeneralizedGaussianModel):     # setter and deleter kept
             _factor = 1.25
@@ -1849,10 +1930,9 @@ def test_a_model_reading_true_variance_works_in_the_fisher_paths():
             return super().noise_free_series(current)
 
     x = Experiment(D=0.02).x
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        assert (var_of_fitted_sigma2(ReadsTrueVariance(), x, 1.0, 1e-4)
-                == var_of_fitted_sigma2(GaussianModel(), x, 1.0, 1e-4))
+    with pytest.warns(DeprecationWarning, match="'true_variance'"):
+        former = var_of_fitted_sigma2(ReadsTrueVariance(), x, 1.0, 1e-4)
+    assert former == var_of_fitted_sigma2(GaussianModel(), x, 1.0, 1e-4)
 
 
 def test_former_attributes_can_be_set_and_former_pickles_load(dfree_lookup):
@@ -1912,17 +1992,22 @@ def test_a_lookup_saved_with_former_field_names_loads(tmp_path, dfree_lookup):
                       "sigma2_bias_cov_factor": "varbias_cov_factor",
                       "width_sigma2_grid": "width_variance_grid",
                       "calibration_sigma2": "calibration_variance"}
-    dfree_lookup.save(tmp_path / "current.npz")
-    with np.load(tmp_path / "current.npz") as archive:
-        assert int(archive["format_version"]) == LOOKUP_FORMAT_VERSION == 2
-        assert "sigma2_bias_grid" in archive.files and "varbias_grid" not in archive.files
-        former = {current_to_060.get(k, k): archive[k] for k in archive.files}
-    assert set(former) <= fields_060
-    former["format_version"] = np.asarray(1)
-    np.savez(tmp_path / "former.npz", **former)
-    loaded = BiasLookup.load(tmp_path / "former.npz")
-    np.testing.assert_array_equal(loaded.sigma2_bias_grid, dfree_lookup.sigma2_bias_grid)
-    np.testing.assert_array_equal(loaded.framevar_grid, dfree_lookup.framevar_grid)
+    cnr, sigma2 = np.array([2.0, 5.0, 20.0]), np.array([1.0, 1.5, 3.0])
+    for lookup in (dfree_lookup, _synthetic_joint_lookup()):     # 1-D, and 2-D fields
+        lookup.save(tmp_path / "current.npz")
+        with np.load(tmp_path / "current.npz") as archive:
+            assert int(archive["format_version"]) == LOOKUP_FORMAT_VERSION == 2
+            assert "sigma2_bias_grid" in archive.files and "varbias_grid" not in archive.files
+            former = {current_to_060.get(k, k): archive[k] for k in archive.files}
+        assert set(former) <= fields_060
+        former["format_version"] = np.asarray(1)
+        np.savez(tmp_path / "former.npz", **former)
+        loaded = BiasLookup.load(tmp_path / "former.npz")
+        np.testing.assert_array_equal(loaded.sigma2_bias_grid, lookup.sigma2_bias_grid)
+        np.testing.assert_array_equal(loaded.sigma2_bias(cnr, sigma2),
+                                      lookup.sigma2_bias(cnr, sigma2))
+        np.testing.assert_array_equal(loaded.frame_variance(cnr, sigma2),
+                                      lookup.frame_variance(cnr, sigma2))
 
 
 def test_calibration_cells_saved_with_the_former_field_name_load(tmp_path):

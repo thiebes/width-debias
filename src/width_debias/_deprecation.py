@@ -23,6 +23,19 @@ Three kinds of code written for 0.6.0 are covered:
 Every warning is attributed to the first frame outside the package
 (:func:`warn_outside`), so it points at the user's line and shows under
 Python's default filters.
+
+Removing the former names (at 1.0.0 or later) takes three steps, and
+``grep "_deprecation import"`` finds every module involved:
+
+1. Delete each module's block headed ``# Former names (deprecated)``, and the
+   former names in ``cnr.py`` (the ``@renamed_kwargs`` decorator on
+   ``series_cnr`` and the ``with_renamed_fields`` call for ``SeriesCNR``) and
+   in ``fisher.py``'s stand-in experiment.
+2. Replace every inline :func:`renamed_value`, :func:`nominal_sigma2_of` and
+   :func:`call_fit_sigma2` call in the core code by the plain attribute or
+   method it reads, and drop the archive and pickle mappings of the former
+   field names only if old files need no longer load.
+3. Delete this module.
 """
 from __future__ import annotations
 
@@ -112,37 +125,32 @@ def _is_bridge(member) -> bool:
     return getattr(getattr(member, "fget", member), "_former_bridge", False)
 
 
-def _current_member(klass, name: str):
-    """The class member that implements ``name``, skipping the bridges that
-    :func:`bridge_former_names` installs, or None for an instance attribute.
-
-    A former-name alias calls this rather than ``getattr(self, name)``: in a
-    subclass that overrides the former name and calls ``super()`` on it,
-    ``getattr`` would reach the bridge back to that override and recurse."""
-    return _current_member_from(klass.__mro__, name)
-
-
-def _alias_target(klass, old_name: str, new_name: str, is_this_alias):
-    """The member a former-name alias calls: :func:`_current_member`, except
-    when a class below the alias's owner overrides the former name.
-
-    That override reached the alias through ``super()``, so the alias must
-    resolve the current name from its own class upward; resolving it from the
-    instance's class would land on the override again (directly, or through a
-    lower current-name override that itself calls ``super()``) and recurse."""
-    mro = klass.__mro__
-    owner = next((i for i, k in enumerate(mro) if is_this_alias(k.__dict__.get(old_name))), 0)
-    overridden_below = any(old_name in k.__dict__ and not _is_alias(k.__dict__[old_name])
-                           for k in mro[:owner])
-    return _current_member_from(mro[owner:] if overridden_below else mro, new_name)
-
-
 def _current_member_from(classes, name: str):
+    """The first member named ``name`` in ``classes`` that is not a bridge
+    :func:`bridge_former_names` installed, or None for an instance attribute."""
     for k in classes:
         member = k.__dict__.get(name)
         if member is not None and not _is_bridge(member):
             return member
     return None
+
+
+def _alias_target(klass, old_name: str, new_name: str, is_this_alias):
+    """The member a former-name alias calls.
+
+    The alias looks the current name up in the class dictionaries, skipping
+    bridges, rather than calling ``getattr(self, name)``: in a subclass that
+    overrides the former name and calls ``super()`` on it, ``getattr`` would
+    reach the bridge back to that override and recurse. When a class below the
+    alias's owner overrides the former name, that override reached the alias
+    through ``super()``, so the lookup starts at the alias's own class; from
+    the instance's class it would land on the override again (directly, or
+    through a lower current-name override that itself calls ``super()``)."""
+    mro = klass.__mro__
+    owner = next((i for i, k in enumerate(mro) if is_this_alias(k.__dict__.get(old_name))), 0)
+    overridden_below = any(old_name in k.__dict__ and not _is_alias(k.__dict__[old_name])
+                           for k in mro[:owner])
+    return _current_member_from(mro[owner:] if overridden_below else mro, new_name)
 
 
 def renamed_method(old_name: str, new_name: str, kwargs: dict[str, str] | None = None):
@@ -243,7 +251,7 @@ def _inherited(bridge, name: str, instance):
     raise AttributeError(name)               # pragma: no cover
 
 
-def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
+def _bridge(member, kwargs: dict[str, str] | None, current: str):
     """The pair (former, current) of members that :func:`bridge_former_names`
     installs on a subclass whose ``member`` overrides the former name, or None.
 
@@ -255,8 +263,10 @@ def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
     override is wrapped to record that it is running, and the former name's
     own recursion (an override calling itself) is unaffected.
 
-    A static or class method under the former name is left as it is: it has
-    no instance to guard, and the package never called one through ``self``.
+    A static or class method, or a plain value, under the former name gets no
+    bridge (None): a static or class method has no instance to guard, and a
+    value cannot be wrapped. :func:`bridge_former_names` warns that such an
+    override is not used under the current name.
     """
     def key(instance):
         # The override itself identifies the subclass, also in the copy that
@@ -298,7 +308,12 @@ def bridge_former_names(cls, mapping: dict[str, str], kwargs: dict[str, str] | N
     When such a subclass is created, the current name is bound to its override,
     with ``kwargs`` (former -> current keyword names) translated back, and one
     warning points at the class statement. Every call the package makes through
-    the current name then reaches the override, as the former name did."""
+    the current name then reaches the override, as the former name did.
+
+    An override that cannot be bridged (a static or class method, or a plain
+    value such as ``var_factor = 2.0``) is not used by the package's own calls,
+    so results can differ from 0.6.0; that warning is a UserWarning, shown by
+    the default filters wherever the class is defined."""
     names = dict(getattr(cls, "_former_names", {}))
     names.update(mapping)
     translations = dict(getattr(cls, "_former_kwargs", {}))
@@ -312,8 +327,11 @@ def bridge_former_names(cls, mapping: dict[str, str], kwargs: dict[str, str] | N
             member = sub.__dict__.get(former)
             if member is None or _is_alias(member) or current in sub.__dict__:
                 continue
-            members = _bridge(member, sub._former_kwargs.get(former), sub, current)
+            members = _bridge(member, sub._former_kwargs.get(former), current)
             if members is None:
+                warn_outside(f"{former} on {sub.__name__} is deprecated and, as a static or "
+                             f"class method or a plain value, is not used by the package's "
+                             f"own calls; define {current} instead", UserWarning)
                 continue
             _warn(f"{former} on {sub.__name__}", current)
             setattr(sub, former, members[0])

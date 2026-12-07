@@ -37,15 +37,19 @@ from .models import ConstantBaselineModel, check_spreading_peak
 from .simulate import Experiment, noise_sigma_for_cnr0
 
 
+class _StandInExperiment(SimpleNamespace):
+    """The experiment a model's ``noise_free_series`` sees on the Fisher paths:
+    only the geometry and the per-frame widths. A model written before the
+    rename may read ``exp.true_variance``; the former-names block below gives
+    it that name, with a warning."""
+
+
 def _profile_stack(model, x: np.ndarray, sigma2: np.ndarray,
                    amplitude: np.ndarray, mean: float = 0.0) -> np.ndarray:
     """Noise-free profiles at the given per-frame mean squared widths on grid ``x``."""
-    sigma2 = np.asarray(sigma2, float)
-    # The former name as well, for a model written before the rename whose
-    # noise_free_series reads exp.true_variance.
-    stand_in = SimpleNamespace(x=np.asarray(x, float), mean=mean,
-                               amplitude=np.asarray(amplitude, float),
-                               nominal_sigma2=sigma2, true_variance=sigma2)
+    stand_in = _StandInExperiment(x=np.asarray(x, float), mean=mean,
+                                  amplitude=np.asarray(amplitude, float),
+                                  nominal_sigma2=np.asarray(sigma2, float))
     return model.noise_free_series(stand_in)
 
 
@@ -200,8 +204,10 @@ def crlb_D(model, exp: Experiment, cnr0: float) -> float:
 
 
 # Former names (deprecated); each warns and gives the same result.
-from ._deprecation import renamed_function, renamed_kwargs, with_renamed_fields  # noqa: E402
+from ._deprecation import (renamed_attribute, renamed_function, renamed_kwargs,  # noqa: E402
+                           with_renamed_fields)
 
+_StandInExperiment.true_variance = renamed_attribute("true_variance", "nominal_sigma2")
 with_renamed_fields(LeadingOrderTerms, {"variance_cal": "sigma2_cal", "variance_grid": "sigma2_grid"})
 profile_jacobian = renamed_kwargs({"variance": "sigma2"})(profile_jacobian)
 var_of_fitted_sigma2 = renamed_kwargs({"variance": "sigma2"})(var_of_fitted_sigma2)
