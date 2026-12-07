@@ -1763,6 +1763,41 @@ def test_subclasses_mixing_former_and_current_names_do_not_recurse(dfree_lookup)
             failing.fit_sigma2(x, y)
         failing.fail = False                        # the guard was released
         assert failing.fit_sigma2(x, y).sigma2 == expected
+
+        class Static(GaussianModel):                # left as it is, as in 0.6.0
+            @staticmethod
+            def fit_variance(x, y):
+                return "static"
+
+        class Factor(GeneralizedGaussianModel):     # setter and deleter kept
+            _factor = 1.25
+
+            @property
+            def var_factor(self):
+                return self._factor
+
+            @var_factor.setter
+            def var_factor(self, value):
+                self._factor = value
+
+            @var_factor.deleter
+            def var_factor(self):
+                self._factor = 1.0
+
+        @dataclass(slots=True)
+        class SlottedFactor(GeneralizedGaussianModel):
+            @property
+            def var_factor(self):
+                return 1.0 + self.sigma2_factor
+
+        assert Static().fit_variance(x, y) == "static"
+        factor = Factor(shape=1.5)
+        factor.var_factor = 2.0
+        assert factor.sigma2_factor == 2.0
+        del factor.var_factor
+        assert factor.sigma2_factor == 1.0
+        slotted = SlottedFactor()
+        assert slotted.var_factor == slotted.sigma2_factor == 2.0
         run_ensemble(Experiment(D=0.0, n_frames=3), 8.0, n_runs=1, seed=1,
                      model=CallsCurrent(), workers=1)
         np.testing.assert_array_equal(Law(D=0.05).nominal_sigma2,

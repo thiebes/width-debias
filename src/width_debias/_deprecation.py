@@ -229,10 +229,18 @@ def _run_override(key, call):
             del depth[key]
 
 
-def _inherited(sub, name: str, instance):
-    """``name`` on ``instance`` as ``sub``'s parent classes give it, through
-    a parent's own bridge where the parent overrides the former name too."""
-    return getattr(super(sub, instance), name)
+def _inherited(bridge, name: str, instance):
+    """``name`` on ``instance`` as the parents of the class holding ``bridge``
+    give it, through a parent's own bridge where the parent overrides the
+    former name too.
+
+    The class is looked up on the instance's own MRO rather than remembered:
+    ``@dataclass(slots=True)`` builds a new class and copies the members of
+    the one :func:`bridge_former_names` saw."""
+    for klass in type(instance).__mro__:
+        if klass.__dict__.get(name) is bridge:
+            return getattr(super(klass, instance), name)
+    raise AttributeError(name)               # pragma: no cover
 
 
 def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
@@ -245,9 +253,15 @@ def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
     the current name gives the parent classes' implementation, which is what
     the call meant before the bridge existed, instead of recursing. So the
     override is wrapped to record that it is running, and the former name's
-    own recursion (an override calling itself) is unaffected."""
+    own recursion (an override calling itself) is unaffected.
+
+    A static or class method under the former name is left as it is: it has
+    no instance to guard, and the package never called one through ``self``.
+    """
     def key(instance):
-        return (id(instance), sub, current)
+        # The override itself identifies the subclass, also in the copy that
+        # @dataclass(slots=True) makes of it.
+        return (id(instance), id(member), current)
 
     if isinstance(member, property):
         def former_getter(self):
@@ -255,12 +269,12 @@ def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
 
         def getter(self):
             if key(self) in _running():
-                return _inherited(sub, current, self)
+                return _inherited(bridge, current, self)
             return former_getter(self)
         getter._former_bridge = True
-        return (property(former_getter, member.fset, doc=member.__doc__),
-                property(getter, member.fset, doc=member.__doc__))
-    if not callable(member):
+        bridge = property(getter, member.fset, member.fdel, doc=member.__doc__)
+        return property(former_getter, member.fset, member.fdel, doc=member.__doc__), bridge
+    if isinstance(member, (staticmethod, classmethod)) or not callable(member):
         return None
     to_former = {new: old for old, new in (kwargs or {}).items()}
 
@@ -270,7 +284,7 @@ def _bridge(member, kwargs: dict[str, str] | None, sub, current: str):
 
     def bridge(self, *args, **kw):
         if key(self) in _running():
-            return _inherited(sub, current, self)(*args, **kw)
+            return _inherited(bridge, current, self)(*args, **kw)
         return former(self, *args, **{to_former.get(k, k): v for k, v in kw.items()})
     bridge.__name__ = getattr(member, "__name__", "bridge")
     bridge._former_bridge = True
