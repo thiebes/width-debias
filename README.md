@@ -162,9 +162,9 @@ calibration's geometry but does not check it against the data.
   series CNR is signed, so a frame whose fitted amplitude has the other sign
   reads a negative CNR and fails the cutoff; the single-frame CNR is a
   magnitude and passes it. When more frames read a series CNR of -1 or below
-  than +1 or above, `series_cnr` issues an `OppositeContrastWarning`: the
-  declared contrast is most likely wrong, or the rows carry a baseline
-  offset that the fit has no constant for.
+  than +1 or above, and at least two do, `series_cnr` issues an
+  `OppositeContrastWarning`: the declared contrast is most likely wrong, or
+  the rows carry a baseline offset that the fit has no constant for.
 - **A stalled fit warns.** A width fit that stops within one step of its
   start issues a `FitStalledWarning` and returns that width with `ok` True.
   None of the profiles tried stalls, pure noise included, so a stall means the

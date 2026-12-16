@@ -36,7 +36,8 @@ from width_debias import (BiasLookup, ConstantBaselineModel, Experiment,
                           calibrate_d_free, model_from_spec, series_cnr, spec_tag)
 from width_debias import cnr as cnr_module
 from width_debias.cnr import (SERIES_FFT_CNR_MIN, _installed_fft_cnr_version,
-                              _template_centres, _template_sigma2, _theil_sen)
+                              _template_centres, _template_sigma2, _theil_sen,
+                              _unit_peak_templates, _warn_if_opposite_contrast)
 from width_debias.fisher import var_of_fitted_sigma2
 
 FIXTURE = Path(__file__).parent / "data" / "series_cnr_reference.npz"
@@ -785,16 +786,17 @@ def _peak_and_dip(cnr0=30.0, seed=20261216):
 
 
 def _assert_same_fields(a, b, skip=()):
-    """Every SeriesCNR field of ``a`` equals that of ``b``, bit for bit (NaN equals NaN)."""
+    """Every SeriesCNR field of ``a`` equals that of ``b``, bit for bit: dtype, shape and bytes."""
     import dataclasses
     for field in dataclasses.fields(a):
         if field.name in skip:
             continue
         x, y = getattr(a, field.name), getattr(b, field.name)
-        if isinstance(x, np.ndarray):
-            np.testing.assert_array_equal(x, y, err_msg=field.name)
+        if isinstance(x, (np.ndarray, float)):
+            x, y = np.asarray(x), np.asarray(y)
+            assert (x.dtype, x.shape, x.tobytes()) == (y.dtype, y.shape, y.tobytes()), field.name
         else:
-            assert x == y or (isinstance(x, float) and np.isnan(x) and np.isnan(y)), field.name
+            assert x == y, field.name
 
 
 def _analytic_lookup():
@@ -811,7 +813,7 @@ def test_series_cnr_of_a_dip_is_negative_and_fails_every_frame_at_the_cutoff():
 
     Every frame then fails the cutoff, and the function warns.
     """
-    from width_debias import OppositeContrastWarning, msd_and_weights
+    from width_debias import msd_and_weights
     exp, model, peak, dip, sigma2, sigma = _peak_and_dip()
     kw = dict(sigma2=sigma2, centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
     up = series_cnr(peak, exp.x, exp.times, model, **kw)
@@ -904,7 +906,6 @@ def test_series_cnr_accepts_a_numpy_or_float_contrast():
 
 def test_contrast_minus_one_on_a_peak_warns():
     """The warning is symmetric: a peak passed as a dip reads negative more often than positive."""
-    from width_debias import OppositeContrastWarning
     exp, model, peak, _, sigma2, sigma = _peak_and_dip()
     with pytest.warns(OppositeContrastWarning, match="if the feature is a peak, pass contrast=1"):
         series_cnr(peak, exp.x, exp.times, model, sigma2=sigma2, contrast=-1,
@@ -915,9 +916,10 @@ def test_pure_noise_series_does_not_warn_and_scatters_as_documented():
     """Pure noise does not warn, with given widths or with the function's own width fit.
 
     With given widths the series CNR's standard deviation is the documented
-    1 / sqrt(sum(G**2)): 0.17 on the default grid, about 0.20 with a free
-    constant. A width fit on pure noise can collapse and narrow the template,
-    which widens that spread; the two-frame minimum keeps those series quiet.
+    1 / sqrt(sum(G**2)), 0.17 on the default grid, and with a free constant
+    1 / sqrt(sum((G - mean(G))**2)), 0.20. A width fit on pure noise can
+    collapse and narrow the template, which widens that spread; the two-frame
+    minimum keeps those series quiet.
     """
     exp = Experiment(D=0.02)
     model = GaussianModel()
@@ -928,15 +930,21 @@ def test_pure_noise_series_does_not_warn_and_scatters_as_documented():
         warnings.simplefilter("error", OppositeContrastWarning)
         for run in range(100):
             noise = rng.normal(0.0, 1.0, size=(exp.n_frames, exp.x.size))
-            given.append(series_cnr(noise, exp.x, exp.times, model,
-                                    sigma2=exp.nominal_sigma2, **common).cnr)
+            result = series_cnr(noise, exp.x, exp.times, model, sigma2=exp.nominal_sigma2,
+                                **common)
+            given.append(result.cnr)
             constant.append(series_cnr(noise, exp.x, exp.times, model, fit_constant=True,
                                        sigma2=exp.nominal_sigma2, **common).cnr)
             if run < 40:
                 series_cnr(noise, exp.x, exp.times, model, **common)   # widths fitted here
-    # 1200 frames each: the standard error of each standard deviation is about 0.004
-    assert np.std(given) == pytest.approx(0.17, abs=0.012)
-    assert np.std(constant) == pytest.approx(0.20, abs=0.012)
+    g = _unit_peak_templates(model, exp.x, result.template_sigma2, result.template_centre)
+    centred = g - g.mean(axis=1, keepdims=True)
+    for sample, norms, documented in ((given, np.sum(g * g, axis=1), 0.17),
+                                      (constant, np.sum(centred * centred, axis=1), 0.20)):
+        expected = float(np.sqrt(np.mean(1.0 / norms)))      # pooled over the frames
+        assert round(expected, 2) == documented
+        se = expected / np.sqrt(2 * np.size(sample))           # 1200 frames per sample
+        assert abs(np.std(sample) - expected) <= 3 * se, (np.std(sample), expected)
 
 
 def test_a_dip_whose_late_frames_fade_into_the_noise_still_warns():
@@ -972,16 +980,30 @@ def test_a_dip_whose_late_frames_fade_into_the_noise_still_warns():
     ([-2.0, -2.0, -2.0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 1.0], True),  # faded frames do not count
 ])
 def test_opposite_contrast_rule_at_its_edges(cnr, warns):
-    from width_debias.cnr import _warn_if_opposite_contrast
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
         _warn_if_opposite_contrast(np.array(cnr), 1)
     assert [w.category for w in record] == ([OppositeContrastWarning] if warns else [])
 
 
+def test_series_cnr_pickled_before_the_contrast_field_loads_as_a_peak():
+    """The field's default lets a result pickled before it existed load with contrast 1."""
+    import copy
+    import pickle
+    clean, x, t, v = _toy_series()
+    result = series_cnr(clean, x, t, GaussianModel(), sigma2=v, centres=np.zeros(t.size),
+                        noise_level=0.1)
+    former = copy.copy(result)
+    state = dict(vars(result))
+    del state["contrast"]
+    object.__setattr__(former, "__dict__", state)                   # as 0.7.0 pickled it
+    loaded = pickle.loads(pickle.dumps(former))
+    assert loaded.contrast == 1
+    np.testing.assert_array_equal(loaded.cnr, result.cnr)
+
+
 def test_opposite_contrast_message_does_not_depend_on_the_counts():
     """One text per contrast, so the default filter shows it once per call site in a loop."""
-    from width_debias.cnr import _warn_if_opposite_contrast
     with warnings.catch_warnings(record=True) as record:
         warnings.simplefilter("always")
         _warn_if_opposite_contrast(np.array([-2.0, -2.0]), 1)

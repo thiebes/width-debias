@@ -44,9 +44,9 @@ Series CNR (:func:`series_cnr`)
     and under that noise, the estimate does not carry the width error into the
     bias it sets. It needs a series whose width changes smoothly with delay.
     It is signed: the template has a positive peak, as for a feature of
-    positive contrast, a feature of negative contrast is inverted first
-    (``contrast=-1``), and a frame whose fitted amplitude is negative reads a
-    negative CNR and fails the per-frame cutoff. The single-frame CNR is a
+    positive contrast, and a frame whose fitted amplitude is negative reads a
+    negative CNR and fails the per-frame cutoff; a feature of negative
+    contrast is inverted first (``contrast=-1``). The single-frame CNR is a
     magnitude and cannot fail a frame on its sign.
 
 Which to use. Choose by the lowest per-frame CNR in the fit: the nominal
@@ -143,12 +143,11 @@ def per_frame_cnr(profiles: np.ndarray,
     amplitude over the noise level), so it has no sign: a dip passes a
     per-frame cutoff, and so does a frame whose feature has the opposite sign
     to the rest of the series. The series CNR is signed and fails such a
-    frame (:func:`series_cnr`, ``contrast``). The value for a dip matches the
-    mirrored peak's only where ``fft-cnr`` keeps its generalized-Gaussian fit
-    in both orientations: on fft-cnr 0.4.3 they agreed to 2e-8 of the value at
-    an initial CNR of 30, but near the noise the fit can be refused in one
-    orientation and kept in the other, and one frame in 120 at an initial CNR
-    of 8 read 0.83 of the value apart. This package's width fits bound the
+    frame (:func:`series_cnr`, ``contrast``). At high CNR the value for a dip
+    matches the mirrored peak's to the optimiser's rounding. Near the noise
+    ``fft-cnr``'s generalized-Gaussian fit can be refused in one orientation
+    and kept in the other, or converge to a different amplitude, and the two
+    values can then differ widely. This package's width fits bound the
     amplitude at zero and so take a peak: fit the widths of a dip on the
     inverted rows.
 
@@ -205,9 +204,10 @@ class SeriesCNR:
     Attributes
     ----------
     cnr : (n_frames,) series CNR, dimensionless: ``amplitude / noise_level``.
-        Signed: negative for a frame whose fitted amplitude has the opposite
-        sign to ``contrast``, whether from the feature or from noise. NaN for a
-        frame that could not get a template.
+        Signed, with the sign of ``amplitude``: negative for a frame whose
+        feature, in the rows as given, has the sign opposite to ``contrast``,
+        or whose noise outweighs it. NaN for a frame that could not get a
+        template.
     amplitude : (n_frames,) least-squares amplitude of each frame, after the
         inversion that ``contrast=-1`` applies, on its template, in the
         profile's units.
@@ -258,10 +258,11 @@ class SeriesCNR:
 class OppositeContrastWarning(UserWarning):
     """More frames of a delay series read a series CNR of -1 or below than +1 or above.
 
-    The template has a positive peak and ``contrast=-1`` inverts the rows
-    first, so a series whose frames read negative more often than positive
-    most likely has the other sign: a dip passed with ``contrast=1``, or a
-    peak with ``contrast=-1``. A baseline offset left in the rows, fitted
+    The rule also asks that at least two frames read -1 or below (the Warns
+    section of :func:`series_cnr`). The template has a positive peak and
+    ``contrast=-1`` inverts the rows first, so such a series most likely has
+    the other sign: a dip passed with ``contrast=1``, or a peak with
+    ``contrast=-1``. A baseline offset left in the rows, fitted
     without a constant, can also pull the amplitudes negative; subtract it or
     use :class:`~width_debias.models.ConstantBaselineModel`. Every frame at -1
     or below fails any positive per-frame cutoff. The warning changes nothing:
@@ -273,10 +274,11 @@ class OppositeContrastWarning(UserWarning):
 # -_OPPOSITE_CNR or below than +_OPPOSITE_CNR or above, and at least
 # _OPPOSITE_MIN_FRAMES do. 1 mirrors the per-frame cutoff of 1 the validations
 # use. Under white noise alone a frame's series CNR has a standard deviation of
-# 1 / sqrt(sum(G**2)) for the unit-peak template G (0.17 on the default
-# Experiment grid, about 0.20 with a free constant), so noise rarely reaches 1;
-# two frames, not one, because a width fit that collapses on pure noise narrows
-# the template and widens that spread.
+# 1 / sqrt(sum(G**2)) for the unit-peak template G, 0.17 on the default
+# Experiment grid (with a free constant 1 / sqrt(sum((G - mean(G))**2)), 0.20),
+# so noise rarely reaches 1; two frames, not one, because a width fit that
+# collapses on pure noise narrows the template and widens that spread. The
+# warning's text is built from these values.
 _OPPOSITE_CNR = 1.0
 _OPPOSITE_MIN_FRAMES = 2
 
@@ -287,9 +289,10 @@ def _warn_if_opposite_contrast(cnr: np.ndarray, contrast: int) -> None:
     if opposite >= _OPPOSITE_MIN_FRAMES and opposite > np.count_nonzero(cnr >= _OPPOSITE_CNR):
         # One fixed text per contrast, so the default filter shows it once per call site.
         other = "dip" if contrast == 1 else "peak"
-        warn_outside(f"more frames read a series CNR of -1 or below than +1 or above with "
-                     f"contrast={contrast}, and every one at -1 or below fails any positive "
-                     f"per-frame cutoff; if the feature is a {other}, pass "
+        low, high = f"{-_OPPOSITE_CNR:g}", f"{_OPPOSITE_CNR:+g}"
+        warn_outside(f"more frames read a series CNR of {low} or below than {high} or above "
+                     f"with contrast={contrast}, and every one at {low} or below fails any "
+                     f"positive per-frame cutoff; if the feature is a {other}, pass "
                      f"contrast={-contrast}, and if the rows carry a baseline offset, "
                      "subtract it or fit a constant", OppositeContrastWarning)
 
@@ -352,9 +355,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     that rises instead fails. A dip passed with the default reads a negative
     CNR on every frame with signal (exactly the negative of the mirrored
     peak's, given the same ``sigma2`` and centres), so every such frame fails
-    the cutoff; :class:`OppositeContrastWarning` flags a series whose frames
-    read negative more often than positive. The single-frame CNR is a
-    magnitude and does not see the sign (:func:`per_frame_cnr`).
+    the cutoff; :class:`OppositeContrastWarning` flags such a series (the
+    rule is under Warns). The single-frame CNR is a magnitude and does not
+    see the sign (:func:`per_frame_cnr`).
 
     Why it differs from the single-frame CNR. A joint fit's amplitude error is
     correlated with its width error (for the Gaussian, to first order
@@ -407,14 +410,13 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         them, which this function cannot check.
     contrast : the sign of the feature: ``1`` (the default) for a peak, a
         feature of positive contrast, or ``-1`` for a dip. ``-1`` inverts
-        the rows once, after the argument checks, and the template keeps its
-        positive peak, so ``contrast=-1`` is the same as inverting the
-        profiles and passing them with the default: every step sees the
-        inverted rows (the width fit when
-        ``sigma2`` is ``None``, the ``fft-cnr`` noise level and centres, and
-        the amplitude fit), so every output is identical and only
-        ``SeriesCNR.contrast`` differs. Caller-supplied ``sigma2`` for a dip
-        must likewise come from a fit of the inverted rows, because this
+        the rows once and the template keeps its positive peak, so
+        ``contrast=-1`` is the same as inverting the profiles and passing
+        them with the default: every step sees the inverted rows (the width
+        fit when ``sigma2`` is ``None``, the ``fft-cnr`` noise level and
+        centres, and the amplitude fit), so every output but
+        ``SeriesCNR.contrast`` is identical. Caller-supplied ``sigma2`` for a
+        dip must likewise come from a fit of the inverted rows, because this
         package's width fits bound the amplitude at zero and so take a peak.
     centre_model : how the other frames' centres set the template centre.
         ``"median"`` (the default) takes their median: one centre for a spot
@@ -513,8 +515,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         +1 do not count, so a dip whose late frames have faded into the noise
         still warns. Under white noise alone a frame's series CNR has a
         standard deviation of ``1 / sqrt(sum(G**2))`` for the unit-peak
-        template G, 0.17 on the default ``Experiment`` grid (about 0.20 with
-        a free constant), so noise alone rarely reaches -1. The function only
+        template G, 0.17 on the default ``Experiment`` grid, and of
+        ``1 / sqrt(sum((G - mean(G))**2))``, 0.20, with a free constant, so
+        noise alone rarely reaches -1. The function only
         warns: it returns the same :class:`SeriesCNR` as without the warning,
         with no value changed and no frame dropped.
     """
@@ -790,7 +793,8 @@ def _resolve_fit_constant(model, fit_constant: bool | None, *, fitting: bool) ->
 def _resolve_contrast(contrast) -> int:
     """``contrast`` as the int 1 or -1; anything else raises ValueError.
 
-    A bool is refused although True == 1, and so are an array and a complex value.
+    It is a sign, not a flag, so a bool is refused although True == 1; an
+    array and a complex value are refused because neither is one sign.
     """
     value = np.asarray(contrast)
     if value.ndim != 0 or value.dtype.kind not in "iuf" or value not in (1, -1):
