@@ -22,6 +22,15 @@ how many outputs are byte-identical, in three groups:
   weights, ``calibration_D_se``, and a lookup without ``framevar_grid``
   (744 outputs). It runs after the other two groups with its own seeds, so
   it cannot change their outputs.
+* ``series`` -- ``series_cnr`` for the same four shapes at two initial CNRs
+  on one seeded noisy series each: with the widths, centres and noise level
+  given (both centre models), and, when fft-cnr is installed (the same
+  installation serves both trees), with the function's own width fit and
+  fft-cnr's ``noise_rms`` level and centres, with a constant in both fits, and
+  with fft-cnr's floor level (240 outputs with fft-cnr, 96 without). It runs
+  last with its own seeds. A tree without ``series_cnr`` (before 0.6.0)
+  records no ``series`` outputs, and the group is then reported as not
+  compared rather than as differing.
 
 Usage, from the repository root::
 
@@ -49,6 +58,9 @@ NC_SOLID_CALIBRATION = ROOT / "experiments" / "nc-solid" / "calibration_nc_solid
 SPECS = ("gaussian", "voigt", "generalized_gaussian:1.5", "generalized_gaussian:4")
 PIPELINE_CAL_CNR0 = np.array([5.0, 8.0, 13.0, 21.0])
 PIPELINE_NAN_FRAME = 4
+SERIES_CNR0 = (8.0, 21.0)
+GROUPS = ("paths", "fisher", "pipeline", "series")
+OPTIONAL_GROUPS = ("series",)   # absent from trees that predate the function they probe
 
 
 def probe(src: str, out: str) -> None:
@@ -112,6 +124,7 @@ def probe(src: str, out: str) -> None:
             getattr(nz, name)().sample(clean, 5.0, np.random.default_rng(3)))
     outputs["paths/anomalous/true_variance"] = wd.AnomalousExperiment(D=0.02, alpha=0.8).true_variance
     probe_pipeline(wd, outputs)
+    probe_series(wd, outputs)
     np.savez(out, **outputs)
 
 
@@ -198,6 +211,50 @@ def _record_scheme(outputs, key, scheme, times, row, cnr, lookup) -> None:
         calibration_D_se(times, msd, weights, cnr, lookup, variance_row=row))
 
 
+def probe_series(wd, outputs: dict) -> None:
+    """Add the ``series`` group: the series CNR's outputs on each shape (module docstring).
+
+    Records nothing for a tree without ``series_cnr``. The calls use the
+    former keyword ``variances`` and the former field names, which every
+    release with ``series_cnr`` accepts.
+    """
+    if not hasattr(wd, "series_cnr"):
+        return
+    from width_debias import cnr as cnr_module
+
+    exp = wd.Experiment(D=0.02)
+    centres = np.full(exp.n_frames, exp.mean)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")   # deprecation and fit warnings do not change outputs
+        for spec in SPECS:
+            tag = spec.replace(":", "_")
+            model = wd.model_from_spec(spec)
+            clean = model.noise_free_series(exp)
+            for cnr0 in SERIES_CNR0:
+                sigma = exp.amplitude0 / cnr0
+                rows = clean + np.random.default_rng(789).normal(0.0, sigma, clean.shape)
+                widths = np.array([model.fit_variance(exp.x, row).variance for row in rows])
+                key = f"series/{tag}/cnr{cnr0:g}"
+                for centre_model in ("line", "median"):
+                    _record_series(outputs, f"{key}/given_{centre_model}", wd.series_cnr(
+                        rows, exp.x, exp.times, model, variances=widths, centres=centres,
+                        noise_level=sigma, centre_model=centre_model))
+                if cnr_module.HAVE_FFT_CNR:
+                    _record_series(outputs, f"{key}/own_fit",
+                                   wd.series_cnr(rows, exp.x, exp.times, model))
+                    _record_series(outputs, f"{key}/own_fit_constant", wd.series_cnr(
+                        rows, exp.x, exp.times, wd.ConstantBaselineModel(model)))
+                    _record_series(outputs, f"{key}/own_fit_floor",
+                                   wd.series_cnr(rows, exp.x, exp.times, model, noise="floor"))
+
+
+def _record_series(outputs, key, result) -> None:
+    """One series CNR result's arrays, read by their former names."""
+    for field in ("cnr", "amplitude", "template_variance", "template_centre", "variance"):
+        outputs[f"{key}/{field}"] = np.asarray(getattr(result, field))
+    outputs[f"{key}/noise_level"] = np.array([result.noise_level])
+
+
 def extract_src(ref: str, dest: Path) -> Path:
     """``src/`` of ``ref`` unpacked under ``dest`` (git archive, no checkout)."""
     dest.mkdir(parents=True, exist_ok=True)
@@ -212,17 +269,22 @@ def extract_src(ref: str, dest: Path) -> Path:
 def compare(a: Path, b: Path) -> bool:
     with np.load(a) as x, np.load(b) as y:
         keys_a, keys_b = set(x.files), set(y.files)
-        ok = keys_a == keys_b
-        for group in ("paths", "fisher", "pipeline"):
-            keys = sorted(k for k in keys_a & keys_b if k.startswith(group + "/"))
+        ok = True
+        for group in GROUPS:
+            in_a = {k for k in keys_a if k.startswith(group + "/")}
+            in_b = {k for k in keys_b if k.startswith(group + "/")}
+            if group in OPTIONAL_GROUPS and not (in_a and in_b):
+                print(f"{group}: not compared, a tree records none (it predates the function)")
+                continue
+            keys = sorted(in_a & in_b)
             same = [k for k in keys if x[k].dtype == y[k].dtype and x[k].shape == y[k].shape
                     and x[k].tobytes() == y[k].tobytes()]
             print(f"{group}: {len(same)} of {len(keys)} outputs byte-identical")
             for k in sorted(set(keys) - set(same)):
                 print(f"  differs: {k}")
-            ok &= len(same) == len(keys)
-        for k in sorted(keys_a ^ keys_b):
-            print(f"  only on one side: {k}")
+            for k in sorted(in_a ^ in_b):
+                print(f"  only on one side: {k}")
+            ok &= len(same) == len(keys) and in_a == in_b
     return ok
 
 

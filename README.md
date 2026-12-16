@@ -101,12 +101,8 @@ D = fit.D * sigma0_px**2                         # px^2 per unit time
 se = np.hypot(fit.D_se, calibration_D_se(times, msd, w, cnr, lookup)) * sigma0_px**2
 ```
 
-The width fits and the series CNR's template take a feature of positive
-contrast. For a dip, invert the profiles first, or fit the widths on the
-inverted profiles and pass `contrast=-1` to `series_cnr`, which gives the same
-output. The series CNR is signed, so a frame whose feature has the other sign
-reads a negative CNR and fails the cutoff; the single-frame CNR is a magnitude
-and passes it.
+For a feature of negative contrast (a dip), see
+[On real data](#on-real-data).
 
 Where the lowest per-frame CNR in the fit is about 8 or more, calibrated
 weights at the single-frame CNR (`per_frame_cnr`) are enough; do not subtract
@@ -159,6 +155,16 @@ calibration's geometry but does not check it against the data.
   unless asked. A CNR outside the calibrated grid takes the value at the
   nearest grid edge, and `msd_and_weights` then issues a
   `CalibrationRangeWarning`.
+- **Invert a dip first.** The width fits and the series CNR's template take a
+  feature of positive contrast. For a dip, fit the widths on the inverted
+  profiles, and pass `series_cnr` either the inverted profiles or the
+  profiles as measured with `contrast=-1`, which gives the same output. The
+  series CNR is signed, so a frame whose fitted amplitude has the other sign
+  reads a negative CNR and fails the cutoff; the single-frame CNR is a
+  magnitude and passes it. When more frames read a series CNR of -1 or below
+  than +1 or above, `series_cnr` issues an `OppositeContrastWarning`: the
+  declared contrast is most likely wrong, or the rows carry a baseline
+  offset that the fit has no constant for.
 - **A stalled fit warns.** A width fit that stops within one step of its
   start issues a `FitStalledWarning` and returns that width with `ok` True.
   None of the profiles tried stalls, pure noise included, so a stall means the
