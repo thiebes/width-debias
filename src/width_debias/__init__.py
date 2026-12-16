@@ -64,7 +64,7 @@ from .calibration import (CalibrationCells, CalibrationGrid, calibrate_cells,
 from .fisher import LeadingOrderTerms, leading_order_terms
 from .cnr import OppositeContrastWarning, SeriesCNR, per_frame_cnr, series_cnr
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = [
     "Experiment", "AnomalousExperiment", "MultiExpExperiment",

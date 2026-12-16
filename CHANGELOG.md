@@ -5,7 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-16
+
+`series_cnr` takes a feature of negative contrast (a dip) with `contrast=-1`,
+and warns when a series reads as the opposite contrast to the one declared.
+No result changes for positive contrast: the 1317 outputs of
+`scripts/release_identity_check.py`, including its `series` group, are
+byte-identical to 0.7.0.
 
 ### Added
 
