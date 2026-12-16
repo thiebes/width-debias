@@ -23,6 +23,7 @@ reproduces them within 5e-5 of the variance from nominal CNR 2 up.
 from __future__ import annotations
 
 import importlib.metadata
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -766,6 +767,179 @@ def test_series_cnr_fft_cnr_path_on_white_noise(noise):
     assert np.all(np.isfinite(res.template_centre))
     np.testing.assert_allclose(res.cnr, nominal, rtol=0.25, atol=0.5)
     assert res.single_frame_cnr.shape == (exp.n_frames,) and len(res.status) == exp.n_frames
+
+
+# --------------------------------------------------------------------------
+# the sign of the contrast
+# --------------------------------------------------------------------------
+def _peak_and_dip(cnr0=30.0, seed=20261216):
+    """One noisy Gaussian delay series as a peak, and the same series as a dip."""
+    exp = Experiment(D=0.02)
+    model = GaussianModel()
+    clean = model.noise_free_series(exp)
+    sigma = exp.amplitude0 / cnr0
+    peak = clean + np.random.default_rng(seed).normal(0.0, sigma, size=clean.shape)
+    sigma2 = np.array([model.fit_sigma2(exp.x, row).sigma2 for row in peak])
+    return exp, model, peak, -peak, sigma2, sigma
+
+
+def _analytic_lookup():
+    """A 1-D lookup with bias 0.0564 / CNR^2 and Var(sigma_hat^2) 0.1 / CNR^2 per frame."""
+    grid = np.geomspace(0.5, 1000.0, 400)
+    return BiasLookup(cnr_grid=grid, p_grid=np.zeros_like(grid),
+                      relvar_grid=np.ones_like(grid),
+                      sigma2_bias_grid=0.0564 / grid ** 2,
+                      framevar_grid=0.1 / grid ** 2)
+
+
+def test_series_cnr_of_a_dip_is_negative_and_fails_every_frame_at_the_cutoff():
+    """The default template has a positive peak, so a dip reads the negative of its mirrored peak.
+
+    Every frame then fails the cutoff, and the function warns.
+    """
+    from width_debias import OppositeContrastWarning, msd_and_weights
+    exp, model, peak, dip, sigma2, sigma = _peak_and_dip()
+    kw = dict(sigma2=sigma2, centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
+    up = series_cnr(peak, exp.x, exp.times, model, **kw)
+    with pytest.warns(OppositeContrastWarning, match="pass contrast=-1") as record:
+        down = series_cnr(dip, exp.x, exp.times, model, **kw)
+    assert record[0].filename == __file__                  # points at the caller
+    np.testing.assert_array_equal(down.cnr, -up.cnr)
+    assert np.all(up.cnr >= 1.0) and np.all(down.cnr < 0.0)
+    _, w = msd_and_weights("subtract", sigma2, down.cnr, _analytic_lookup(), min_cnr=1.0)
+    assert not np.any(w)                                   # every frame of the dip is left out
+
+
+def test_contrast_minus_one_reads_a_dip_as_its_mirrored_peak():
+    """With contrast=-1 a dip gives the peak's series CNR, amplitude, and weights exactly."""
+    from width_debias import msd_and_weights
+    exp, model, peak, dip, sigma2, sigma = _peak_and_dip()
+    lookup = _analytic_lookup()
+    for fit_model, widths in ((model, sigma2),
+                              (ConstantBaselineModel(model), None)):  # the function fits them
+        kw = dict(sigma2=widths, centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
+        up = series_cnr(peak, exp.x, exp.times, fit_model, **kw)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            down = series_cnr(dip, exp.x, exp.times, fit_model, contrast=-1, **kw)
+        assert up.contrast == 1 and down.contrast == -1
+        for field in ("cnr", "amplitude", "template_sigma2", "template_centre", "sigma2"):
+            np.testing.assert_array_equal(getattr(down, field), getattr(up, field))
+        assert np.all(down.cnr >= 1.0)
+        msd_up, w_up = msd_and_weights("subtract", up.sigma2, up.cnr, lookup, min_cnr=1.0)
+        msd_down, w_down = msd_and_weights("subtract", down.sigma2, down.cnr, lookup,
+                                           min_cnr=1.0)
+        np.testing.assert_array_equal(w_down, w_up)
+        np.testing.assert_array_equal(msd_down, msd_up)
+        assert np.all(w_down > 0.0)
+
+
+def test_a_frame_of_the_wrong_sign_fails_the_cutoff_under_either_contrast():
+    """The sign is kept: a frame whose feature has the other sign reads negative and is left out."""
+    from width_debias import msd_and_weights
+    exp, model, peak, dip, sigma2, sigma = _peak_and_dip()
+    kw = dict(sigma2=sigma2, centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
+    wrong = 3
+    for rows, contrast in ((peak, 1), (dip, -1)):
+        flipped = rows.copy()
+        flipped[wrong] *= -1.0
+        res = series_cnr(flipped, exp.x, exp.times, model, contrast=contrast, **kw)
+        assert res.cnr[wrong] < -1.0 and np.all(np.delete(res.cnr, wrong) >= 1.0)
+        _, w = msd_and_weights("subtract", sigma2, res.cnr, _analytic_lookup(), min_cnr=1.0)
+        assert w[wrong] == 0.0 and np.all(np.delete(w, wrong) > 0.0)
+
+
+def test_contrast_one_leaves_a_peak_unchanged_and_does_not_warn(reference):
+    """Passing contrast=1 is the default, bit for bit, and a peak raises no warning."""
+    ref = reference
+    for model, cell in _cells(ref):
+        kw = dict(sigma2=ref["sigma2"][cell], centres=ref["centres"][cell],
+                  noise_level=float(ref["noise"][cell]), centre_model="line")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            default = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model, **kw)
+            explicit = series_cnr(ref["profiles"][cell], ref["x"], ref["times"], model,
+                                  contrast=1, **kw)
+        np.testing.assert_array_equal(explicit.cnr, default.cnr)
+        assert default.contrast == explicit.contrast == 1
+
+
+@pytest.mark.parametrize("contrast", [0, 2, -2, 0.5, True, "dip", None, np.nan, [1], (-1,)])
+def test_series_cnr_rejects_a_contrast_other_than_one_or_minus_one(contrast):
+    clean, x, t, v = _toy_series()
+    with pytest.raises(ValueError, match="contrast must be 1 .a peak. or -1 .a dip."):
+        series_cnr(clean, x, t, GaussianModel(), sigma2=v, centres=np.zeros(t.size),
+                   noise_level=0.1, contrast=contrast)
+
+
+def test_series_cnr_accepts_a_numpy_or_float_contrast():
+    clean, x, t, v = _toy_series()
+    kw = dict(sigma2=v, centres=np.zeros(t.size), noise_level=0.1)
+    for contrast in (np.int64(-1), -1.0, np.float64(-1.0)):
+        res = series_cnr(-clean, x, t, GaussianModel(), contrast=contrast, **kw)
+        assert res.contrast == -1 and type(res.contrast) is int
+        np.testing.assert_array_equal(res.cnr, series_cnr(clean, x, t, GaussianModel(), **kw).cnr)
+
+
+def test_contrast_minus_one_on_a_peak_warns():
+    """The warning is symmetric: a peak passed as a dip reads mostly negative too."""
+    from width_debias import OppositeContrastWarning
+    exp, model, peak, _, sigma2, sigma = _peak_and_dip()
+    with pytest.warns(OppositeContrastWarning, match="if the feature is a peak, pass contrast=1"):
+        series_cnr(peak, exp.x, exp.times, model, sigma2=sigma2, contrast=-1,
+                   centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
+
+
+def test_pure_noise_series_does_not_warn():
+    """Under pure noise few frames read -1 or below, so the warning does not fire."""
+    exp = Experiment(D=0.02)
+    model = GaussianModel()
+    rng = np.random.default_rng(11)
+    sigma2 = exp.nominal_sigma2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for _ in range(20):
+            noise = rng.normal(0.0, 1.0, size=(exp.n_frames, exp.x.size))
+            series_cnr(noise, exp.x, exp.times, model, sigma2=sigma2,
+                       centres=np.full(exp.n_frames, exp.mean), noise_level=1.0)
+
+
+@pytest.mark.parametrize("noise", ["noise_rms", "floor"])
+def test_contrast_minus_one_is_the_same_as_inverting_the_profiles_first(noise):
+    """Every output of series_cnr(dip, contrast=-1) equals that of series_cnr(-dip), bit for bit.
+
+    The fft-cnr path included: its noise level, centres and single-frame CNR
+    are read on the inverted rows, and the widths are fitted on them. Only
+    ``contrast`` differs.
+    """
+    import dataclasses
+    if not _has_series_fft_cnr():
+        pytest.skip("needs fft-cnr 0.4.3 or later")
+    exp, model, _, dip, _, _ = _peak_and_dip()
+    inverted = series_cnr(-dip, exp.x, exp.times, model, noise=noise)
+    declared = series_cnr(dip, exp.x, exp.times, model, noise=noise, contrast=-1)
+    assert (inverted.contrast, declared.contrast) == (1, -1)
+    for field in dataclasses.fields(inverted):
+        if field.name == "contrast":
+            continue
+        a, b = getattr(inverted, field.name), getattr(declared, field.name)
+        if isinstance(a, np.ndarray):
+            np.testing.assert_array_equal(b, a, err_msg=field.name)
+        else:
+            assert b == a or (np.isnan(a) and np.isnan(b)), field.name
+    assert np.all(declared.cnr[:4] > 1.0)
+
+
+def test_single_frame_cnr_is_the_same_for_a_dip_and_its_mirrored_peak():
+    """fft-cnr's single-frame CNR is a magnitude, so it cannot tell a dip from a peak.
+
+    Equal to the optimiser's rounding (4e-9 of the value on fft-cnr 0.4.3), not bit for bit.
+    """
+    if not _has_series_fft_cnr():
+        pytest.skip("needs fft-cnr 0.4.3 or later")
+    from width_debias import per_frame_cnr
+    _, _, peak, dip, _, _ = _peak_and_dip()
+    np.testing.assert_allclose(per_frame_cnr(dip), per_frame_cnr(peak), rtol=1e-6)
 
 
 # --------------------------------------------------------------------------

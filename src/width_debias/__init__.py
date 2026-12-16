@@ -62,7 +62,7 @@ from .validate import (FrameDiagnostic, SchemeResult, calibrate,
 from .calibration import (CalibrationCells, CalibrationGrid, calibrate_cells,
                           calibrate_cnr_sigma2)
 from .fisher import LeadingOrderTerms, leading_order_terms
-from .cnr import SeriesCNR, per_frame_cnr, series_cnr
+from .cnr import OppositeContrastWarning, SeriesCNR, per_frame_cnr, series_cnr
 
 __version__ = "0.7.0"
 
@@ -77,7 +77,7 @@ __all__ = [
     "FrameStats", "BiasLookup", "frame_stats",
     "SCHEMES", "msd_and_weights", "corrected_sigma2",
     "corrected_variance", "calibration_D_se",
-    "CalibrationRangeWarning", "FitStalledWarning",
+    "CalibrationRangeWarning", "FitStalledWarning", "OppositeContrastWarning",
     "SchemeResult", "calibrate", "calibrate_d_free", "calibrate_fisher",
     "evaluate", "sweep_stats",
     "FrameDiagnostic", "per_frame_diagnostic",
