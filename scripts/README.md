@@ -40,13 +40,16 @@ Windows. Outputs go to `output/` with matching base names.
 - **`release_identity_check.py <ref_a> <ref_b>`** -- extracts `src/` at two git
   refs and byte-compares the outputs of the calibration, ensemble, scheme and
   fit paths (105 outputs), of the Fisher-information functions (28 outputs),
-  and of the calibration-to-D pipeline under each noise law, with a NaN frame
-  and a save and load round trip (744 outputs), under each. Run it against
-  the previous release (for example `v0.5.0`) before a release: a change that
-  should leave those paths alone must give every output byte-identical, and a
-  change that moves them (such as the width-fit scaling in 0.6.0) has its
-  differences stated in the changelog. Exit status 1 on any difference. It
-  takes about 5 minutes on one core.
+  of the calibration-to-D pipeline under each noise law, with a NaN frame
+  and a save and load round trip (744 outputs), and of `series_cnr` on the
+  four validation shapes (440 outputs with fft-cnr 0.4.3 or later, 176
+  without), under each. Run it against the previous release (for example
+  `v0.6.0`) before a release: a change that should leave those paths alone
+  must give every output byte-identical, and a change that moves them (such
+  as the width-fit scaling in 0.6.0) has its differences stated in the
+  changelog. Exit status 1 on any difference. A reference before 0.6.0 has
+  no `series_cnr`, and its `series` group is then reported as not compared.
+  It takes about 4 minutes on one core.
 
 ## Summary figures
 

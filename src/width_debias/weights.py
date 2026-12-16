@@ -135,8 +135,8 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
         of the fitted mean squared widths, for a width-aware lookup; see Notes.
     min_cnr : optional per-frame cutoff. Frames below it get weight 0, so
         :func:`~width_debias.fit.fit_D` and :func:`calibration_D_se` leave
-        them out. A negative series CNR, which marks a frame whose fitted
-        amplitude has the opposite sign to the declared contrast
+        them out. A negative series CNR, which marks a frame whose feature
+        has the sign opposite to the declared contrast
         (:func:`~width_debias.cnr.series_cnr`), is below any positive
         cutoff. Off by default; the validations use 1 (1.3 on measured
         data), set near the per-profile floor below which the correction no

@@ -4,7 +4,7 @@ A forthcoming study's results describe this package only as far as the
 paths it used are unchanged, so a release states which of their outputs it
 changes. This script measures that: it extracts ``src/`` at two refs,
 evaluates the same probe under each tree in a fresh interpreter, and reports
-how many outputs are byte-identical, in three groups:
+how many outputs are byte-identical, in four groups:
 
 * ``paths`` -- calibration, ensembles, the four schemes and the slope fit for
   the four validation shapes, a joint (CNR, sigma^2) lookup, the noise models
@@ -20,29 +20,32 @@ how many outputs are byte-identical, in three groups:
   Fickian and an anomalous bed under each law with one NaN frame per
   realisation, through all four schemes, ``fit_D`` with the library's own
   weights, ``calibration_D_se``, and a lookup without ``framevar_grid``
-  (744 outputs). It runs after the other two groups with its own seeds, so
-  it cannot change their outputs.
-* ``series`` -- ``series_cnr`` for the same four shapes at two initial CNRs
-  on one seeded noisy series each: with the widths, centres and noise level
-  given (both centre models), and, when fft-cnr is installed (the same
-  installation serves both trees), with the function's own width fit and
-  fft-cnr's ``noise_rms`` level and centres, with a constant in both fits, and
-  with fft-cnr's floor level (240 outputs with fft-cnr, 96 without). It runs
-  last with its own seeds. A tree without ``series_cnr`` (before 0.6.0)
-  records no ``series`` outputs, and the group is then reported as not
-  compared rather than as differing.
+  (744 outputs). It runs after the paths and fisher groups with its own
+  seeds, so it cannot change their outputs.
+* ``series`` -- every field of ``series_cnr``'s result for the same four
+  shapes at two initial CNRs on one seeded noisy series each: with the
+  widths, centres and noise level given (both centre models), and, when
+  fft-cnr 0.4.3 or later is installed (the same installation serves both
+  trees), with the function's own width fit and fft-cnr's ``noise_rms`` level
+  and centres, with a constant in both fits, and with fft-cnr's floor level
+  (440 outputs with fft-cnr, 176 without). It runs last with its own seeds.
 
 Usage, from the repository root::
 
     .venv/Scripts/python.exe scripts/release_identity_check.py v0.5.0 HEAD
 
 Every random draw is seeded, so identical code gives identical bytes. Exit
-status 1 if any output differs or is missing from either side.
+status 1 if any output differs or is missing from either side, or falls in no
+group. The one exception: when the reference tree (the first ref) predates
+``series_cnr`` (before 0.6.0) it records no ``series`` outputs, and that group
+is reported as not compared; a checked tree that records none fails.
 """
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import importlib.metadata
+import re
 import shutil
 import subprocess
 import sys
@@ -59,8 +62,9 @@ SPECS = ("gaussian", "voigt", "generalized_gaussian:1.5", "generalized_gaussian:
 PIPELINE_CAL_CNR0 = np.array([5.0, 8.0, 13.0, 21.0])
 PIPELINE_NAN_FRAME = 4
 SERIES_CNR0 = (8.0, 21.0)
+SERIES_FFT_CNR_MIN = (0, 4, 3)   # the fft-cnr series_cnr needs for its own readings
 GROUPS = ("paths", "fisher", "pipeline", "series")
-OPTIONAL_GROUPS = ("series",)   # absent from trees that predate the function they probe
+OPTIONAL_GROUPS = ("series",)    # absent from a reference tree that predates its function
 
 
 def probe(src: str, out: str) -> None:
@@ -131,7 +135,7 @@ def probe(src: str, out: str) -> None:
 def probe_pipeline(wd, outputs: dict) -> None:
     """Add the ``pipeline`` group: calibration to D under each noise law and experiment.
 
-    Runs after the other two groups, with its own seeds, so it cannot change
+    Runs after the paths and fisher groups, with its own seeds, so it cannot change
     their outputs. Per shape it calibrates under the default (white) and the
     shot-noise law, applies each lookup to a Fickian and an anomalous bed under
     every noise law with one NaN frame per realisation, and records what each
@@ -222,6 +226,7 @@ def probe_series(wd, outputs: dict) -> None:
         return
     from width_debias import cnr as cnr_module
 
+    own_readings = cnr_module.HAVE_FFT_CNR and _series_fft_cnr_installed()
     exp = wd.Experiment(D=0.02)
     centres = np.full(exp.n_frames, exp.mean)
     with warnings.catch_warnings():
@@ -239,7 +244,7 @@ def probe_series(wd, outputs: dict) -> None:
                     _record_series(outputs, f"{key}/given_{centre_model}", wd.series_cnr(
                         rows, exp.x, exp.times, model, variances=widths, centres=centres,
                         noise_level=sigma, centre_model=centre_model))
-                if cnr_module.HAVE_FFT_CNR:
+                if own_readings:
                     _record_series(outputs, f"{key}/own_fit",
                                    wd.series_cnr(rows, exp.x, exp.times, model))
                     _record_series(outputs, f"{key}/own_fit_constant", wd.series_cnr(
@@ -248,11 +253,24 @@ def probe_series(wd, outputs: dict) -> None:
                                    wd.series_cnr(rows, exp.x, exp.times, model, noise="floor"))
 
 
+def _series_fft_cnr_installed() -> bool:
+    """Whether the installed fft-cnr is recent enough for ``series_cnr``'s own readings."""
+    try:
+        text = importlib.metadata.version("fft-cnr")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", text)
+    return match is not None and tuple(map(int, match.groups())) >= SERIES_FFT_CNR_MIN
+
+
 def _record_series(outputs, key, result) -> None:
-    """One series CNR result's arrays, read by their former names."""
-    for field in ("cnr", "amplitude", "template_variance", "template_centre", "variance"):
+    """Every field of one series CNR result that 0.6.0 has, read by its former name."""
+    for field in ("cnr", "amplitude", "template_variance", "template_centre", "centre_frames",
+                  "frame_noise", "single_frame_cnr", "variance"):
         outputs[f"{key}/{field}"] = np.asarray(getattr(result, field))
     outputs[f"{key}/noise_level"] = np.array([result.noise_level])
+    outputs[f"{key}/status"] = np.array(result.status, dtype=str)
+    outputs[f"{key}/fit_constant"] = np.array([result.fit_constant])
 
 
 def extract_src(ref: str, dest: Path) -> Path:
@@ -273,8 +291,11 @@ def compare(a: Path, b: Path) -> bool:
         for group in GROUPS:
             in_a = {k for k in keys_a if k.startswith(group + "/")}
             in_b = {k for k in keys_b if k.startswith(group + "/")}
-            if group in OPTIONAL_GROUPS and not (in_a and in_b):
-                print(f"{group}: not compared, a tree records none (it predates the function)")
+            if group in OPTIONAL_GROUPS and not in_a:
+                # Only the reference may predate the function; a checked tree
+                # that records none fails below, as "only on one side".
+                print(f"{group}: not compared, the reference tree records none "
+                      "(it predates the function)")
                 continue
             keys = sorted(in_a & in_b)
             same = [k for k in keys if x[k].dtype == y[k].dtype and x[k].shape == y[k].shape
@@ -285,6 +306,11 @@ def compare(a: Path, b: Path) -> bool:
             for k in sorted(in_a ^ in_b):
                 print(f"  only on one side: {k}")
             ok &= len(same) == len(keys) and in_a == in_b
+        prefixes = tuple(group + "/" for group in GROUPS)
+        stray = sorted(k for k in keys_a | keys_b if not k.startswith(prefixes))
+        for k in stray:
+            print(f"  in no group: {k}")
+        ok &= not stray
     return ok
 
 

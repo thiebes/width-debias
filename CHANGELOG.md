@@ -10,18 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `series_cnr(contrast=-1)` for a feature of negative contrast (a dip). It
-  inverts the rows once, after the argument checks, and the template keeps
-  its positive peak, so a dip's frames read a positive series CNR, and a
-  frame whose fitted amplitude has the other sign still reads a negative one
-  and fails the per-frame cutoff. It is the same as inverting the profiles
-  first: every step sees the inverted rows, so the outputs are identical. The
-  steps are the width fit when `sigma2=None`, the fft-cnr noise level and
-  centres, and the amplitude fit; the width fit needs the peak because the
-  width fits bound the amplitude at zero. The default, `contrast=1`, gives
-  the same output as 0.7.0, byte for byte: 240 of 240 outputs in the
-  `series` group of `scripts/release_identity_check.py`, and every output of
-  its other three groups. `SeriesCNR.contrast` records the sign.
-- `OppositeContrastWarning`, raised by `series_cnr` when more frames read a
+  inverts the rows once and the template keeps its positive peak, so a dip's
+  frames read a positive series CNR, and a frame whose feature has the other
+  sign still reads a negative one and fails the per-frame cutoff. It is the
+  same as inverting the profiles first: every step sees the inverted rows, so
+  every output but `SeriesCNR.contrast` is identical. The steps are the width
+  fit when `sigma2=None`, the fft-cnr noise level and centres, and the
+  amplitude fit; the width fit needs the peak because the width fits bound
+  the amplitude at zero. The default, `contrast=1`, gives the same output as
+  0.7.0, byte for byte: 440 of 440 outputs in the `series` group of
+  `scripts/release_identity_check.py`, and every output of its other three
+  groups. `SeriesCNR.contrast` records the sign.
+- `OppositeContrastWarning`: `series_cnr` warns when more frames read a
   series CNR of -1 or below than +1 or above, and at least two do. That most
   likely means a dip passed with `contrast=1` (or a peak with
   `contrast=-1`), or a baseline offset fitted without a constant. Frames
@@ -29,10 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the noise still warns. Without the warning, `series_cnr` returned such a
   series with every frame below the cutoff and `fit_D` returned NaN with no
   message.
-- A `series` group in `scripts/release_identity_check.py`: `series_cnr` on
-  the four validation shapes, with given inputs and, when fft-cnr is
-  installed, with its own width fit and fft-cnr's noise level and centres.
-  The group is reported as not compared when a tree predates `series_cnr`.
+- A `series` group in `scripts/release_identity_check.py`: every field of
+  `series_cnr`'s result on the four validation shapes, with given inputs and,
+  when fft-cnr 0.4.3 or later is installed, with its own width fit and
+  fft-cnr's noise level and centres. The group is reported as not compared
+  when the reference tree predates `series_cnr`; the check also fails on an
+  output that falls in no group.
 
 ### Documentation
 
@@ -40,8 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `msd_and_weights`, and the README state the sign convention: the series CNR
   is signed, its template has a positive peak, and a dip is inverted first;
   the single-frame CNR from fft-cnr is a magnitude. The single-frame CNR of a
-  dip matches the mirrored peak's only where fft-cnr keeps its fit in both
-  orientations; near the noise the two can differ widely.
+  dip matches the mirrored peak's to the optimiser's rounding at high CNR;
+  near the noise fft-cnr's fit can be refused in one orientation, or converge
+  to a different amplitude, and the two can then differ widely.
 
 ## [0.7.0] - 2026-12-07
 
