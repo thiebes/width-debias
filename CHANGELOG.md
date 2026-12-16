@@ -5,6 +5,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `series_cnr(contrast=-1)` for a feature of negative contrast (a dip). The
+  template is the model's profile at unit peak times `contrast`, so a dip's
+  frames read a positive series CNR and a frame whose feature has the other
+  sign still reads a negative one and fails the per-frame cutoff. It is the
+  same as inverting the profiles first: every step (the width fit when
+  `sigma2=None`, which needs a peak because the width fits bound the
+  amplitude at zero, the fft-cnr noise level and centres, and the amplitude
+  fit) sees the inverted rows, so the outputs are identical. The default,
+  `contrast=1`, gives the same output as before, byte for byte.
+  `SeriesCNR.contrast` records the sign.
+- `OppositeContrastWarning`, raised by `series_cnr` when more than half the
+  frames with a finite series CNR read -1 or below, which most likely means
+  a dip passed with `contrast=1` (or a peak with `contrast=-1`). Before, such
+  a series passed silently with every frame below the cutoff.
+
+### Changed
+
+- The docstrings of `series_cnr` and `per_frame_cnr` state the sign
+  convention: the series CNR is signed, and the single-frame CNR from fft-cnr
+  is a magnitude, the same for a dip as for the mirrored peak.
+
 ## [0.7.0] - 2026-12-07
 
 The width quantity a fit returns is named the mean squared width, written

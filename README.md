@@ -101,6 +101,13 @@ D = fit.D * sigma0_px**2                         # px^2 per unit time
 se = np.hypot(fit.D_se, calibration_D_se(times, msd, w, cnr, lookup)) * sigma0_px**2
 ```
 
+The width fits and the series CNR's template take a feature of positive
+contrast. For a dip, invert the profiles first, or fit the widths on the
+inverted profiles and pass `contrast=-1` to `series_cnr`, which gives the same
+output. The series CNR is signed, so a frame whose feature has the other sign
+reads a negative CNR and fails the cutoff; the single-frame CNR is a magnitude
+and passes it.
+
 Where the lowest per-frame CNR in the fit is about 8 or more, calibrated
 weights at the single-frame CNR (`per_frame_cnr`) are enough; do not subtract
 at it (see the next section).
