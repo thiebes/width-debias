@@ -18,9 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   steps are the width fit when `sigma2=None`, the fft-cnr noise level and
   centres, and the amplitude fit; the width fit needs the peak because the
   width fits bound the amplitude at zero. The default, `contrast=1`, gives
-  the same output as 0.7.0, byte for byte (the `series` group of
-  `scripts/release_identity_check.py`, SERIESCOUNT). `SeriesCNR.contrast`
-  records the sign.
+  the same output as 0.7.0, byte for byte: 240 of 240 outputs in the
+  `series` group of `scripts/release_identity_check.py`, and every output of
+  its other three groups. `SeriesCNR.contrast` records the sign.
 - `OppositeContrastWarning`, raised by `series_cnr` when more frames read a
   series CNR of -1 or below than +1 or above, and at least two do. That most
   likely means a dip passed with `contrast=1` (or a peak with
