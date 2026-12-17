@@ -154,10 +154,12 @@ calibration's geometry but does not check it against the data.
   `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
   unless asked. A CNR outside the calibrated grid, or for a width-aware
   lookup a width outside its width grid, takes the value at the nearest grid
-  edge; nothing is extrapolated. `msd_and_weights` (for the frames it keeps)
-  and `corrected_sigma2` then issue a `CalibrationRangeWarning`, and
-  `lookup.outside_calibration(cnr, sigma2)` returns the same test per frame
-  as a boolean array, for a script to act on.
+  edge; nothing is extrapolated. `msd_and_weights` (for the frames that enter
+  the fit) and `corrected_sigma2` then issue a `CalibrationRangeWarning`.
+  `lookup.outside_calibration(cnr, sigma2)` returns the test of the bias read
+  per frame as a boolean array, with `sigma2` the width the bias is read at
+  (`key_sigma2`, or each frame's own fitted mean squared width), for a script
+  to act on.
 - **Know what the standard error covers.** `fit_D`'s `D_se` propagates the
   calibrated per-frame variances through the weighted fit, and
   `calibration_D_se` returns the calibration's own Monte Carlo error
@@ -166,47 +168,59 @@ calibration's geometry but does not check it against the data.
   or signal-dependent noise that the calibration does not model, or the
   variability between acquisitions. Their validity rests on the assumptions
   behind the calibrated variances and their propagation: a calibration whose
-  noise law, geometry and profile model match the data, independent frame
+  noise law, geometry, and profile model match the data, independent frame
   errors, and per-frame variances that hold at each frame's own width (the
   D-free calibration measures them at sigma_0^2). In a forthcoming study, on
-  measured profiles this standard error was well below one from a
-  leave-one-batch-out jackknife over the acquisition, and in simulations
-  matched to the measured design its 95% interval covered the nominal D far
-  less often than 95%.
+  measured profiles this standard error was well below a standard error from
+  a leave-one-batch-out jackknife over the acquisition, and in simulations
+  matched to the measured design its nominal 0.95 interval covered the
+  nominal D far less often than that.
 - **Check the uncertainty with a simulation matched to the measurement.**
   Simulate the measurement's own design (pixel grid and window in units of
-  sigma_0, delays, initial CNR, decay, a D near the estimate, and the noise
-  law), pass every realisation through the same calibration, cutoff and fit,
-  and compare the spread of D with the reported standard error:
+  sigma_0, delays, the per-frame CNR series, a D near the estimate, and the
+  noise law), pass every realisation through the same calibration, cutoff,
+  and fit, and compare the spread of D with the reported standard error:
 
   ```python
-  from width_debias import Experiment, run_ensemble
+  import numpy as np
+  from width_debias import (Experiment, calibration_D_se, fit_D, msd_and_weights,
+                            run_ensemble)
 
-  # n_pixels, sigma0_px, model and lookup as in the quick start; cnr0, tau,
-  # t_max (in units of tau) and n_frames from the measurement; D_est the
+  # n_pixels, sigma0_px, model, and lookup as in the quick start; cnr0_data,
+  # tau, t_max (in units of tau), and n_frames from the measurement; D_est the
   # corrected D in units of sigma_0^2 per unit time
   exp = Experiment(D=D_est, tau=tau, t_max=t_max, n_frames=n_frames,
                    half_window=(n_pixels / 2) / sigma0_px, n_pixels=n_pixels)
-  ens = run_ensemble(exp, cnr0, n_runs=500, seed=1, model=model)
-  D, se = [], []
+  # a seed far from the calibration's (calibrate_d_free uses 1, 2, 3, ...),
+  # so the check does not reuse the calibration's noise
+  ens = run_ensemble(exp, cnr0_data, n_runs=500, seed=10**6, model=model)
+  D, D_se, se = [], [], []
   for row in ens.sigma2:
       msd, w = msd_and_weights("subtract", row, ens.cnr_frame, lookup, min_cnr=1.3)
       fit = fit_D(exp.times, msd, w)
       D.append(fit.D)
+      D_se.append(fit.D_se)
       se.append(np.hypot(fit.D_se,
                          calibration_D_se(exp.times, msd, w, ens.cnr_frame, lookup)))
-  D, se = np.array(D), np.array(se)
-  print(np.std(D) / np.median(se))                 # near 1 if the SE matches
+  D, D_se, se = np.array(D), np.array(D_se), np.array(se)
+  print(np.std(D) / np.median(D_se))               # near 1 if the fit's SE matches
   print(np.mean(np.abs(D - D_est) <= 1.96 * se))   # coverage, near 0.95
   ```
 
-  `Experiment` spaces the delays evenly from 0 to `t_max`; for other delays,
-  subclass it and override `times`. Pass the measurement's noise law as
-  `run_ensemble(..., noise_model=...)`. This check keys the lookup on the
-  nominal per-frame CNR; to include the error of an estimated CNR, simulate
-  the profiles (`noisy_series`) and estimate it as on the data. It tests the
-  model as simulated, not the differences between the simulation and the
-  measurement.
+  The spread is compared with `D_se` alone because every realisation shares
+  one lookup, so the calibration's error does not show in it. `Experiment`
+  spaces the delays evenly from 0 to `t_max * tau`; for other delays,
+  subclass it and override `times`. Match the per-frame CNR series the lookup
+  keys on: `MultiExpExperiment` for a decay that is not single-exponential,
+  `Experiment(spread_dims=...)` for a peak that also falls as the profile
+  spreads, and `AnomalousExperiment` for a trajectory that is not linear in
+  time. Pass the measurement's noise law as `run_ensemble(...,
+  noise_model=...)`. This check keys the lookup on the nominal per-frame CNR;
+  to include the error of an estimated CNR, simulate the profiles
+  (`noisy_series`) and estimate it as on the data. It tests the model as
+  simulated, not the differences between the simulation and the measurement;
+  where repeated acquisitions exist, their spread also carries the
+  variability between them.
 - **Invert a dip first.** The width fits and the series CNR's template take a
   feature of positive contrast. For a dip, fit the widths on the inverted
   profiles, and pass `series_cnr` either the inverted profiles or the

@@ -10,20 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `BiasLookup.outside_calibration(cnr, sigma2=None)`: True per frame where
-  the lookup is read outside its calibrated range. That is a CNR outside the
-  CNR grid, or, for a width-aware lookup given a width, a noise-free width
-  outside the width grid or a width-equivalent CNR outside the CNR grid.
-  Every lookup takes its edge value there; nothing is extrapolated. A script
-  can act on this array instead of on the warning.
+  `sigma2_bias` reads the lookup at an edge value, given the CNR and the
+  reading width. That is a CNR outside the CNR grid (for a width table, the
+  width-equivalent CNR the curve is read at), or, for a width-aware lookup,
+  the noise-free width the fixed-point iteration reads at outside the width
+  grid. Every lookup takes its edge value there; nothing is extrapolated. A
+  NaN CNR, or a NaN width on a width-aware lookup, reads False. A script can
+  act on this array instead of on the warning.
 
 ### Changed
 
-- `CalibrationRangeWarning` is raised from the same test. It also covers the
-  width axis of a width-aware lookup, and `corrected_sigma2` raises it too
-  (for `subtract` and `mas`, on every frame, so also through
-  `per_frame_diagnostic`), as `msd_and_weights` does for the frames it keeps.
-  An infinite CNR now raises it; the former check skipped non-finite values
-  (#10 still covers treating such a frame as unusable). No value changes.
+- `CalibrationRangeWarning` covers every lookup read the correction makes,
+  each tested at its own point: the bias as `outside_calibration` tests it,
+  and in `msd_and_weights` also the weights, read at the CNR alone unless
+  `key_sigma2` is given. It now covers the width axis of a width-aware
+  lookup, and `corrected_sigma2` raises it too (for `subtract` and `mas`, so
+  also through `per_frame_diagnostic`). It reports only frames that enter the
+  fit: in `msd_and_weights`, those kept by the cutoff with a finite MSD; in
+  `corrected_sigma2`, those with a finite corrected width. Each message names
+  the quantity tested. An infinite CNR now raises it; the former check skipped
+  non-finite values (#10 still covers treating such a frame as unusable). A
+  lookup that is not a `BiasLookup` is tested on its CNR grid alone. No value
+  changes.
 
 ### Documentation
 

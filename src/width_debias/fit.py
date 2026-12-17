@@ -264,17 +264,15 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     range), the choice of fit range, correlated or signal-dependent noise that
     the calibration does not model, or the variability between acquisitions.
     Its validity rests on the assumptions behind the calibrated variances and
-    their propagation: that the calibration's noise law, geometry and profile
-    model match the data, that the frames' errors are independent, and that
-    the per-frame variances hold at each frame's own width (the D-free
-    calibration measures them at sigma_0^2, so they understate the later
-    frames' variance as the width grows). In a forthcoming study, on measured
-    profiles it was well below a standard error from a leave-one-batch-out
-    jackknife over the acquisition, and in simulations matched to the measured
-    design its 95% interval covered the nominal D far less often than 95%,
-    while in simulations of the base Gaussian design it covered close to the
-    nominal rate. Check it with a simulation matched to the measurement
-    (README, "On real data").
+    their propagation: that the calibration's noise law, geometry, and
+    profile model match the data, that the frames' errors are independent,
+    and that the per-frame variances hold at each frame's own width (which
+    the D-free calibration's do not when D is large, as above). In a
+    forthcoming study, on measured profiles it was well below a standard
+    error from a leave-one-batch-out jackknife over the acquisition, and in
+    simulations matched to the measured design its nominal 0.95 interval
+    covered the nominal D far less often than that. Check it with a
+    simulation matched to the measurement (README, "On real data").
     """
     t = np.asarray(times, float)
     m = np.asarray(msd, float)
