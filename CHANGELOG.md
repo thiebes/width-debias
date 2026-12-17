@@ -5,7 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-17
+
+`BiasLookup.outside_calibration` reports, per frame, where the correction
+reads a calibration lookup at an edge value, and `CalibrationRangeWarning`
+covers every lookup read on the CNR and width axes. The docstrings and README
+say what the standard error of D includes and leaves out, and how to check it
+with a simulation matched to the measurement. No result changes: the 1317
+outputs of `scripts/release_identity_check.py` are byte-identical to 0.8.0.
 
 ### Added
 
