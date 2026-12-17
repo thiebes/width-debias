@@ -280,7 +280,9 @@ class BiasLookup:
         table). When present, a mean squared width passed to :meth:`sigma2_bias`
         rescales the lookup to that width; see :meth:`_width_lookup_point`.
     lowest_calibrated_cnr : the lowest CNR the calibration covers, for
-        provenance. Every lookup takes the edge value outside ``cnr_grid``.
+        provenance. Every lookup takes the edge value outside ``cnr_grid``
+        (and outside a width grid); :meth:`outside_calibration` says, per
+        frame, where it does.
         It does not mark where the correction stops holding; drop those frames
         with the per-frame cutoff, ``min_cnr``, of
         :func:`~width_debias.weights.msd_and_weights`.
@@ -490,6 +492,43 @@ class BiasLookup:
         """
         sigma2 = np.asarray(sigma2, float)
         return sigma2 - self.sigma2_bias(cnr, sigma2, n_iter)
+
+    def outside_calibration(self, cnr, sigma2=None, n_iter: int = 4) -> np.ndarray:
+        """Where the lookup is read outside its calibrated range: True per frame.
+
+        Every lookup takes its edge value outside its grids; nothing is
+        extrapolated. A frame is True when its CNR lies outside ``cnr_grid``,
+        or, for a width-aware lookup given ``sigma2``, when the noise-free
+        width the lookup is read at (:meth:`implied_sigma2`) lies outside the
+        width grid, or the width-equivalent CNR a width table reads the curve
+        at lies outside ``cnr_grid``. A frame with a NaN CNR or width is False:
+        it is unusable, and its corrected width is NaN. Pass the arguments the
+        correction read the lookup with: the per-frame CNR, and the reading
+        width (``key_sigma2``, or each frame's own fitted mean squared width).
+
+        :class:`~width_debias.weights.CalibrationRangeWarning` is raised from
+        the same test, so a script can act on this array instead of on the
+        warning.
+        """
+        cnr_out, width_out = self._calibration_range_axes(cnr, sigma2, n_iter)
+        return cnr_out | width_out
+
+    def _calibration_range_axes(self, cnr, sigma2=None,
+                                n_iter: int = 4) -> tuple[np.ndarray, np.ndarray]:
+        """:meth:`outside_calibration` split by axis: (outside on CNR, outside on width)."""
+        cnr = np.asarray(cnr, float)
+        lo, hi = float(self.cnr_grid[0]), float(self.cnr_grid[-1])
+        cnr_out = (cnr < lo) | (cnr > hi)              # NaN compares False
+        if sigma2 is None or not self.is_width_aware:
+            return cnr_out, np.zeros_like(cnr_out)
+        free = self.implied_sigma2(cnr, np.asarray(sigma2, float), n_iter)
+        grid = self.sigma2_grid if self.is_2d else self.width_sigma2_grid
+        width_out = (free < grid[0]) | (free > grid[-1])
+        if not self.is_2d:
+            # A width table reads the 1-D curve at the width-equivalent CNR.
+            _, cnr_eq = self._width_lookup_point(cnr, free)
+            cnr_out = cnr_out | (cnr_eq < lo) | (cnr_eq > hi)
+        return np.broadcast_to(cnr_out, width_out.shape).copy(), width_out
 
     def p(self, cnr) -> np.ndarray:
         """Interpolated truncation fraction at the given per-frame CNR."""

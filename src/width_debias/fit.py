@@ -227,7 +227,8 @@ class DFit:
     D: float              # estimated diffusion coefficient (slope / 2)
     intercept: float
     ok: bool
-    D_se: float = np.nan  # covariance-based standard error of D (= SE_slope / 2)
+    D_se: float = np.nan  # covariance-based standard error of D (= SE_slope / 2):
+    #                       the propagated point variances only (see fit_D)
 
 
 def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
@@ -251,6 +252,29 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     0.96 of runs for D <= 0.02 sigma_0^2/tau and 0.89 to 0.95 at D = 0.1
     (``experiments/dfree-calibration/slope_fit_check.py``). For OLS-style unit
     weights it omits the residual-variance scaling and is not a calibrated SE.
+
+    What ``D_se`` includes. It propagates the point variances the weights
+    stand for through the fit: with
+    :func:`~width_debias.weights.msd_and_weights` these are the lookup's
+    calibrated per-frame variances of the fitted mean squared width. The
+    calibration's own Monte Carlo error is a separate term,
+    :func:`~width_debias.weights.calibration_D_se`, to be combined in
+    quadrature. Neither term includes profile-model mismatch, curvature of the
+    trajectory (a mean squared width that is not linear in time over the fit
+    range), the choice of fit range, correlated or signal-dependent noise that
+    the calibration does not model, or the variability between acquisitions.
+    Its validity rests on the assumptions behind the calibrated variances and
+    their propagation: that the calibration's noise law, geometry and profile
+    model match the data, that the frames' errors are independent, and that
+    the per-frame variances hold at each frame's own width (the D-free
+    calibration measures them at sigma_0^2, so they understate the later
+    frames' variance as the width grows). In a forthcoming study, on measured
+    profiles it was well below a standard error from a leave-one-batch-out
+    jackknife over the acquisition, and in simulations matched to the measured
+    design its 95% interval covered the nominal D far less often than 95%,
+    while in simulations of the base Gaussian design it covered close to the
+    nominal rate. Check it with a simulation matched to the measurement
+    (README, "On real data").
     """
     t = np.asarray(times, float)
     m = np.asarray(msd, float)
