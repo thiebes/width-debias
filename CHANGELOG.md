@@ -5,6 +5,39 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `BiasLookup.outside_calibration(cnr, sigma2=None)`: True per frame where
+  the lookup is read outside its calibrated range. That is a CNR outside the
+  CNR grid, or, for a width-aware lookup given a width, a noise-free width
+  outside the width grid or a width-equivalent CNR outside the CNR grid.
+  Every lookup takes its edge value there; nothing is extrapolated. A script
+  can act on this array instead of on the warning.
+
+### Changed
+
+- `CalibrationRangeWarning` is raised from the same test. It also covers the
+  width axis of a width-aware lookup, and `corrected_sigma2` raises it too
+  (for `subtract` and `mas`, on every frame, so also through
+  `per_frame_diagnostic`), as `msd_and_weights` does for the frames it keeps.
+  An infinite CNR now raises it; the former check skipped non-finite values
+  (#10 still covers treating such a frame as unusable). No value changes.
+
+### Documentation
+
+- What the standard error covers. `fit_D` (and `DFit.D_se`),
+  `calibration_D_se`, `msd_and_weights`, and the README's "On real data" say
+  that `D_se` propagates the calibrated per-frame variances, that
+  `calibration_D_se` is the calibration's own term, what neither includes
+  (profile-model mismatch, curvature of the trajectory, the choice of fit
+  range, noise the calibration does not model, the variability between
+  acquisitions), and the assumptions their validity rests on, with a
+  forthcoming study's findings on measured profiles stated in words.
+- The README's "On real data" shows how to check the uncertainty with a
+  simulation matched to the measurement.
+
 ## [0.8.0] - 2026-12-16
 
 `series_cnr` takes a feature of negative contrast (a dip) with `contrast=-1`,

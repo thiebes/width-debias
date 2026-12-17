@@ -50,22 +50,45 @@ SCHEMES = ("ols", "inverse_variance", "subtract", "mas")
 
 
 class CalibrationRangeWarning(UserWarning):
-    """A frame's CNR lies outside the lookup's calibrated range.
+    """A frame is read outside the lookup's calibrated range.
 
-    The lookup takes its edge value there instead of extrapolating, so the
-    subtracted bias and the weight of that frame are the edge values. Extend
-    the calibration's CNR grid, or leave such frames out with ``min_cnr``.
+    Its CNR lies outside the CNR grid, or, for a width-aware lookup, the
+    noise-free width it is read at lies outside the width grid (or a width
+    table's width-equivalent CNR outside the CNR grid). The lookup takes its
+    edge value there instead of extrapolating, so the subtracted bias and the
+    weight of that frame are the edge values. Extend the calibration's grid,
+    or leave such frames out with ``min_cnr``. :func:`msd_and_weights` raises
+    it for the frames it keeps and :func:`corrected_sigma2` for every frame it
+    corrects, from the test of
+    :meth:`~width_debias.bias_lookup.BiasLookup.outside_calibration`, which
+    returns that test per frame for a script to act on.
     """
 
 
-def _warn_outside_calibration(cnr: np.ndarray, model: BiasLookup) -> None:
+def _warn_outside_calibration(cnr: np.ndarray, model: BiasLookup,
+                              sigma2: np.ndarray | None = None) -> None:
+    """Warn once per axis on which a frame is read outside the calibrated range.
+
+    A stand-in lookup without :meth:`BiasLookup.outside_calibration` is
+    tested on its CNR grid alone.
+    """
+    cnr = np.asarray(cnr, float)
     lo, hi = float(model.cnr_grid[0]), float(model.cnr_grid[-1])
-    cnr = cnr[np.isfinite(cnr)]
-    if cnr.size and (cnr.min() < lo or cnr.max() > hi):
-        # The message names only the model's range, so a loop over many
-        # realisations warns once per lookup, not once per call.
+    axes = getattr(model, "_calibration_range_axes", None)
+    if axes is None:
+        cnr_out, width_out = (cnr < lo) | (cnr > hi), np.zeros(cnr.shape, bool)
+    else:
+        cnr_out, width_out = axes(cnr, sigma2)
+    # Each message names only the model's range, so a loop over many
+    # realisations warns once per lookup and axis, not once per call.
+    if np.any(cnr_out):
         warn_outside(f"per-frame CNR outside the calibrated range [{lo:.3g}, {hi:.3g}]; "
                      "the lookup takes its edge value there", CalibrationRangeWarning)
+    if np.any(width_out):
+        grid = model.sigma2_grid if model.is_2d else model.width_sigma2_grid
+        warn_outside(f"mean squared width outside the calibrated range "
+                     f"[{float(grid[0]):.3g}, {float(grid[-1]):.3g}]; the lookup takes "
+                     "its edge value there", CalibrationRangeWarning)
 
 
 def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
@@ -92,7 +115,23 @@ def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
     with a width table) reads the bias; by default each frame's own fitted
     mean squared width, refined by the lookup's fixed-point iteration. A model with no
     width dependence ignores it.
+
+    ``subtract`` and ``mas`` warn (:class:`CalibrationRangeWarning`) when a
+    frame is read outside the calibrated range; this function has no cutoff,
+    so every frame counts. :func:`msd_and_weights` warns only for the frames
+    it keeps.
     """
+    corrected = _corrected_sigma2(scheme, sigma2_row, cnr_frame, model, key_sigma2)
+    if scheme in ("subtract", "mas"):
+        key = sigma2_row if key_sigma2 is None else key_sigma2
+        _warn_outside_calibration(np.asarray(cnr_frame, float), model,
+                                  np.asarray(key, float))
+    return corrected
+
+
+def _corrected_sigma2(scheme: str, sigma2_row: np.ndarray, cnr_frame: np.ndarray,
+                      model: BiasLookup, key_sigma2: np.ndarray | None = None) -> np.ndarray:
+    """:func:`corrected_sigma2` without its range warning, for callers that warn themselves."""
     sigma2_row = np.asarray(sigma2_row, float)
     cnr = np.asarray(cnr_frame, float)
     key = sigma2_row if key_sigma2 is None else np.asarray(key_sigma2, float)
@@ -184,6 +223,15 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     0.88 to 1.09 for the width-averaged weight
     (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
     at the frame's own width errs only at O(1/CNR^4).
+
+    Because the weights are the calibrated per-frame variances, the
+    covariance SE of :func:`~width_debias.fit.fit_D` propagates those and
+    nothing else; its docstring says what that leaves out. Every lookup takes
+    its edge value outside its grids:
+    :meth:`~width_debias.bias_lookup.BiasLookup.outside_calibration` gives,
+    per frame, where it did (pass ``cnr_frame`` and the reading width,
+    ``key_sigma2`` or ``sigma2_row``), and :class:`CalibrationRangeWarning`
+    is raised from the same test for the frames kept.
     """
     sigma2_row = np.asarray(sigma2_row, float)
     cnr = np.asarray(cnr_frame, float)
@@ -198,7 +246,7 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
                          f"{sigma2_row.shape}; got {np.shape(key_sigma2)}")
 
     # --- bias correction ------------------------------------------------
-    corrected = corrected_sigma2(scheme, sigma2_row, cnr, model, key_sigma2)
+    corrected = _corrected_sigma2(scheme, sigma2_row, cnr, model, key_sigma2)
     msd = corrected - corrected[0]
 
     # --- weights --------------------------------------------------------
@@ -233,7 +281,16 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     kept = np.ones(cnr.shape, bool) if min_cnr is None else cnr >= min_cnr
     w = np.where(kept, w, 0.0)
     if scheme != "ols":
-        _warn_outside_calibration(cnr[kept], model)
+        # The width the lookup was read at: the bias's reading width for the
+        # schemes that subtract, and for inverse_variance only a given key
+        # (without one its weights do not depend on width).
+        if key_sigma2 is not None:
+            read_width = np.asarray(key_sigma2, float)[kept]
+        elif scheme in ("subtract", "mas"):
+            read_width = sigma2_row[kept]
+        else:
+            read_width = None
+        _warn_outside_calibration(cnr[kept], model, read_width)
     return msd, w
 
 
@@ -270,6 +327,11 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     (``experiments/dfree-calibration/slope_fit_check.txt``); the weight term is
     at most 0.04 of it from CNR_0 5 up and 0.22 of it at CNR_0 3
     (``calibration_se_check.txt``). Returns NaN when the model has no SE.
+    The two terms together still leave out what
+    :func:`~width_debias.fit.fit_D` lists under "What D_se includes":
+    profile-model mismatch, curvature of the trajectory, the choice of fit
+    range, noise the calibration does not model, and the variability between
+    acquisitions.
 
     A smoothed model (:meth:`~width_debias.bias_lookup.BiasLookup.from_cells`)
     correlates the biases of neighbouring frames, so the sum uses the full
