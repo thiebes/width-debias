@@ -34,7 +34,7 @@ CNR of about 1.5 the bounded and unbounded fits are identical, and both carry
 the full bias. Below a per-frame CNR of about 1 the fits spread into a broad
 upper tail and the correction no longer holds (see [On real
 data](#on-real-data)). The derivation of the additive form is in
-[`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.8.0/docs/DERIVATION.md).
+[`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/DERIVATION.md).
 
 ## Install
 
@@ -261,7 +261,7 @@ calibration's geometry but does not check it against the data.
   cell. Use one of the two methods in
   [Which per-frame CNR](#which-per-frame-cnr-single-frame-or-series) instead.
   See also
-  [`experiments/wse2-strobescat`](https://github.com/thiebes/width-debias/tree/v0.8.0/experiments/wse2-strobescat).
+  [`experiments/wse2-strobescat`](https://github.com/thiebes/width-debias/tree/v0.9.0/experiments/wse2-strobescat).
 - **Estimate the CNR on the spot.** Cut each profile to about ±4 sigma_0 around
   the spot before calling `per_frame_cnr`. Background and fringe structure in a
   full line cut corrupts the spectral CNR estimate at low signal. The cut must
@@ -491,7 +491,7 @@ Limits:
 - It corrects the anomalous exponent of subdiffusive transport as well as D
   (`experiments/subdiffusive-alpha`, `experiments/nc-solid`).
 
-[`docs/REPO_MAP.md`](https://github.com/thiebes/width-debias/blob/v0.8.0/docs/REPO_MAP.md)
+[`docs/REPO_MAP.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/REPO_MAP.md)
 lists every experiment set with its result, and each set's README gives the
 details and how to run it.
 
@@ -554,7 +554,7 @@ is updated.
 
 If you use width-debias in published work, please cite it with the concept DOI
 below, which always resolves to the latest release, and report the version you
-used (`pip install width-debias==0.8.0`).
+used (`pip install width-debias==0.9.0`).
 
 > Joseph J. Thiebes. width-debias: correction of the noise bias in fitted
 > profile widths for MSD diffusion measurements. Zenodo.
@@ -564,7 +564,7 @@ used (`pip install width-debias==0.8.0`).
 @software{thiebes_width_debias,
   author    = {Thiebes, Joseph J.},
   title     = {width-debias: correction of the noise bias in fitted profile widths for MSD diffusion measurements},
-  version   = {0.8.0},
+  version   = {0.9.0},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24617596},
@@ -578,4 +578,4 @@ GitHub's "Cite this repository" button generates APA and BibTeX from it.
 
 ## License
 
-MIT, see [`LICENSE`](https://github.com/thiebes/width-debias/blob/v0.8.0/LICENSE).
+MIT, see [`LICENSE`](https://github.com/thiebes/width-debias/blob/v0.9.0/LICENSE).
