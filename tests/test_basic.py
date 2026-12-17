@@ -12,7 +12,8 @@ import warnings
 import numpy as np
 import pytest
 
-from width_debias import (AnomalousExperiment, ConstantBaselineModel, Experiment,
+from width_debias import (AnomalousExperiment, CalibrationRangeWarning,
+                            ConstantBaselineModel, Experiment,
                             GaussianModel, GeneralizedGaussianModel, MomentModel,
                             MultiExpExperiment, UnboundedGaussianModel,
                             VoigtModel, WhiteNoise, calibrate_d_free,
@@ -1379,12 +1380,35 @@ def test_cnr_outside_the_calibration_warns(dfree_lookup):
         msd_and_weights("subtract", row, low, dfree_lookup, min_cnr=0.5)
 
 
-def _analytic_1d_lookup():
-    """A 1-D lookup with bias 0.0564 / CNR^2 and frame variance 0.1 / CNR^2 on CNR [0.5, 1000]."""
-    from width_debias import BiasLookup
-    grid = np.geomspace(0.5, 1000.0, 400)
-    return BiasLookup(cnr_grid=grid, p_grid=np.zeros_like(grid), relvar_grid=np.ones_like(grid),
-                      sigma2_bias_grid=0.0564 / grid ** 2, framevar_grid=0.1 / grid ** 2)
+def _range_lookup(which):
+    """A lookup of each kind the range tests read, on grids that vary.
+
+    "1d" has no width axis; "table" is a width table with per-frame
+    variances and "table_no_framevar" one without (whose weights are then
+    read at the CNR alone); "joint" is a joint (CNR, sigma^2) lookup. Every
+    grid the tests read varies with CNR and width, so a small change of a
+    read that is not clamped changes its value.
+    """
+    table = _synthetic_width_scaled_model()          # CNR 0.5 to 1000, widths 0.25 to 16
+    grid = table.cnr_grid
+    if which == "1d":
+        return dataclasses.replace(table, width_sigma2_grid=None, width_scale_grid=None,
+                                   calibration_sigma2=None, framevar_grid=0.1 / grid ** 2)
+    if which == "table":
+        return dataclasses.replace(table, framevar_grid=0.1 / grid ** 2)
+    if which == "table_no_framevar":
+        return dataclasses.replace(table, relvar_grid=1.0 / grid ** 2)
+    return _synthetic_joint_lookup()                  # CNR 0.3 to 200, widths 0.3 to 6
+
+
+def _range_messages(record):
+    """Which CalibrationRangeWarning messages a call raised: (CNR, equivalent CNR, width)."""
+    texts = [str(w.message) for w in record if issubclass(w.category, CalibrationRangeWarning)]
+    found = (any(t.startswith("per-frame CNR") for t in texts),
+             any(t.startswith("width-equivalent CNR") for t in texts),
+             any(t.startswith("noise-free mean squared width") for t in texts))
+    assert len(texts) == sum(found), texts                     # once per quantity
+    return found
 
 
 def test_outside_calibration_flags_each_bias_read_at_an_edge(dfree_lookup):
@@ -1400,18 +1424,18 @@ def test_outside_calibration_flags_each_bias_read_at_an_edge(dfree_lookup):
 
     # a width table (widths 0.25 to 16, CNR 0.5 to 1000) reads the curve at the
     # width-equivalent CNR, CNR * sqrt(width / sqrt(width)) for its sqrt(width) table
-    table = _synthetic_width_scaled_model()
+    table = _range_lookup("table")
     flag = table.outside_calibration(np.array([10.0, 10.0, 10.0, 600.0, 0.45, 0.1, 10.0]),
                                      np.array([1.0, 0.1, 40.0, 16.0, 16.0, 1.0, np.nan]))
     np.testing.assert_array_equal(flag, [False, True, True, True, False, True, False])
     cnr_out, width_out = table._outside_calibration_by_axis(np.array([600.0, 0.45]),
                                                             np.array([16.0, 16.0]))
-    np.testing.assert_array_equal(cnr_out, [True, False])        # read at 1200, and at 0.9
+    np.testing.assert_array_equal(cnr_out, [True, False])        # read near 1200, and near 0.9
     np.testing.assert_array_equal(width_out, [False, False])
 
     # a joint lookup (CNR 0.3 to 200, widths 0.3 to 6) reads the width axis at the
     # noise-free width, so a fitted width inside the grid can be read outside it
-    joint = _synthetic_joint_lookup()
+    joint = _range_lookup("joint")
     flag = joint.outside_calibration(np.array([50.0, 50.0, 50.0, 0.1, 0.1]),
                                      np.array([1.0, 0.2, 9.0, 1.0, np.nan]))
     np.testing.assert_array_equal(flag, [False, True, True, True, False])
@@ -1420,99 +1444,122 @@ def test_outside_calibration_flags_each_bias_read_at_an_edge(dfree_lookup):
     assert joint.implied_sigma2(np.array([1.0]), observed)[0] < joint.sigma2_grid[0]
     assert joint.outside_calibration(np.array([1.0]), observed)[0]
 
+    # a NaN CNR reads False for any number of fixed-point steps, even where the
+    # width alone would read outside
+    for model in (table, joint):
+        for n_iter in (1, 4):
+            assert not model.outside_calibration(np.array([np.nan]), np.array([100.0]),
+                                                 n_iter=n_iter)[0]
+
 
 @pytest.mark.parametrize("which", ["1d", "table", "joint"])
-def test_outside_calibration_is_true_exactly_where_the_bias_is_an_edge_value(which):
-    """An independent check: the bias read is clamped where the flag is True and nowhere else.
+def test_outside_calibration_is_true_exactly_where_the_bias_read_is_clamped(which):
+    """An independent check at the default four fixed-point steps.
 
-    With one fixed-point step the bias is read once, at the given width, so a
-    small change of the CNR leaves the read value unchanged exactly when the
-    CNR axis is clamped, and a small change of the width exactly when the
-    width axis is. The read value is the lookup's own interpolation, which
-    clamps by itself; sigma2_bias returns it as obs - (obs - bias), whose
-    rounding would hide a clamp.
+    The test repeats the iteration to find where its last read lands, then
+    changes the lookup's own interpolation there by 1e-6: the read value
+    stays the same exactly when the CNR axis is clamped, and under a change
+    of the width exactly when the width axis is. The value is taken from the
+    interpolation, because sigma2_bias returns it as obs - (obs - bias),
+    whose rounding would hide a clamp.
     """
-    model = {"1d": _analytic_1d_lookup, "table": _synthetic_width_scaled_model,
-             "joint": _synthetic_joint_lookup}[which]()
+    model = _range_lookup(which)
     rng = np.random.default_rng(17)
     cnr = np.exp(rng.uniform(np.log(0.05), np.log(5000.0), 2000))
     width = np.exp(rng.uniform(np.log(0.05), np.log(40.0), 2000))
-    cnr_out, width_out = model._outside_calibration_by_axis(cnr, width, n_iter=1)
+    cnr_out, width_out = model._outside_calibration_by_axis(cnr, width)
     step = 1e-6
+    if not model.is_width_aware:
+        np.testing.assert_array_equal(
+            cnr_out, model.sigma2_bias(cnr * (1 + step)) == model.sigma2_bias(cnr * (1 - step)))
+        assert not width_out.any()
+        return
+    lo, hi = model._width_grid[0], model._width_grid[-1]
+    free = read = width
+    for _ in range(4):
+        read = free
+        free = width - model._bias_at_width(cnr)(np.clip(read, lo, hi))
 
-    def bias(c, v):
-        if not model.is_width_aware:
-            return model.sigma2_bias(c)
+    def value(c, v):
         return model._bias_at_width(c)(v)
 
-    cnr_fixed = (bias(cnr * (1 + step), width) == bias(cnr * (1 - step), width))
-    np.testing.assert_array_equal(cnr_out, cnr_fixed)
-    if model.is_width_aware:
-        width_fixed = (bias(cnr, width * (1 + step)) == bias(cnr, width * (1 - step)))
-        np.testing.assert_array_equal(width_out, width_fixed)
-    else:
-        assert not width_out.any()
+    np.testing.assert_array_equal(
+        cnr_out, value(cnr * (1 + step), read) == value(cnr * (1 - step), read))
+    np.testing.assert_array_equal(
+        width_out, value(cnr, read * (1 + step)) == value(cnr, read * (1 - step)))
+    # some reads land on the other side of a width edge from the width given,
+    # so the test does reach the point where the iteration settles
+    assert np.any((read < lo) != (width < lo)) or np.any((read > hi) != (width > hi))
 
 
 @pytest.mark.parametrize("scheme", ["subtract", "mas", "inverse_variance"])
 @pytest.mark.parametrize("keyed", [False, True])
-@pytest.mark.parametrize("which", ["table", "joint"])
-def test_range_warning_covers_every_lookup_read(scheme, keyed, which):
-    """Each axis warns exactly when a read of that axis is clamped, once, for the frames used.
+@pytest.mark.parametrize("which", ["1d", "table", "table_no_framevar", "joint"])
+def test_range_warning_matches_the_reads_each_call_makes(scheme, keyed, which, monkeypatch):
+    """Each quantity warns exactly when a read the call made is clamped, for the frames that count.
 
-    The bias (subtract, mas) is read at the reading width; msd_and_weights also
-    reads the weights, at the CNR alone without a key and at the noise-free
-    width the key implies with one. corrected_sigma2 reads only the bias.
+    msd_and_weights reads the bias (subtract, mas) where outside_calibration
+    tests it, and the weights wherever it calls frame_variance or
+    rel_variance; the test records those calls and checks each recorded read
+    against a 1e-6 change of its value. The frames that count are those
+    fit_D fits, and for corrected_sigma2, which reads only the bias, those
+    with a finite corrected width.
     """
-    import warnings
-    from width_debias import CalibrationRangeWarning, corrected_sigma2, msd_and_weights
-    if which == "table":
-        # per-frame variances, so a keyed weight read is a width-table read too
-        table = _synthetic_width_scaled_model()
-        model = dataclasses.replace(table, framevar_grid=0.1 / table.cnr_grid ** 2)
-    else:
-        model = _synthetic_joint_lookup()
+    from width_debias import corrected_sigma2, msd_and_weights
+    model = _range_lookup(which)
+    table = model.is_width_scaled and not model.is_2d
+    reads = []
+    for name in ("frame_variance", "rel_variance"):
+        def spy(cnr, sigma2=None, _read=getattr(model, name)):
+            reads.append((_read, np.array(cnr, float),
+                          None if sigma2 is None else np.array(sigma2, float)))
+            return _read(cnr, sigma2)
+        monkeypatch.setattr(model, name, spy)
     rng = np.random.default_rng(5)
+    step = 1e-6
+    outcomes = set()
+    for _ in range(40):
+        cnr = np.exp(rng.uniform(np.log(0.2), np.log(2000.0), 6))
+        width = np.exp(rng.uniform(np.log(0.1), np.log(30.0), 6))
+        key = np.full(6, float(np.median(width))) if keyed else None
+        no = np.zeros(6, bool)
+        bias_cnr, bias_width = (model._outside_calibration_by_axis(
+            cnr, width if key is None else key) if scheme in ("subtract", "mas") else (no, no))
+        bias_flags = ((no, bias_cnr) if table else (bias_cnr, no)) + (bias_width,)
 
-    def warned(call):
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
-            call()
-        texts = [str(w.message) for w in record
-                 if issubclass(w.category, CalibrationRangeWarning)]
-        assert len(texts) == len(set(texts))                       # once per axis
-        return (any(t.startswith("per-frame CNR") for t in texts),
-                any(t.startswith("noise-free mean squared width") for t in texts))
-
-    for _ in range(60):
-        cnr = np.exp(rng.uniform(np.log(0.05), np.log(5000.0), 6))
-        width = np.exp(rng.uniform(np.log(0.05), np.log(40.0), 6))
-        key = np.full(6, float(np.median(width))) if keyed else None
-        reading = width if key is None else key
-        no = np.zeros(6, bool)
-        bias_c, bias_w = (model._outside_calibration_by_axis(cnr, reading)
-                          if scheme in ("subtract", "mas") else (no, no))
-        weight_width = model.implied_sigma2(cnr, key) if keyed else None
-        weight_c, weight_w = model._outside_at(cnr, weight_width)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
             corrected = corrected_sigma2(scheme, width, cnr, model, key)
-            msd, _ = msd_and_weights(scheme, width, cnr, model, key_sigma2=key, min_cnr=1.0)
-
         usable = np.isfinite(corrected)
-        assert warned(lambda: corrected_sigma2(scheme, width, cnr, model, key)) == (
-            bool((bias_c & usable).any()), bool((bias_w & usable).any()))
+        assert _range_messages(record) == tuple(bool((f & usable).any()) for f in bias_flags)
 
-        entering = (cnr >= 1.0) & np.isfinite(msd)
-        assert warned(lambda: msd_and_weights(scheme, width, cnr, model, key_sigma2=key,
-                                              min_cnr=1.0)) == (
-            bool(((bias_c | weight_c) & entering).any()),
-            bool(((bias_w | weight_w) & entering).any()))
+        reads.clear()
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            msd, w = msd_and_weights(scheme, width, cnr, model, key_sigma2=key, min_cnr=1.0)
+        (read, read_cnr, read_width), = reads                   # one weights read
+        weight_cnr, weight_width = model._outside_at(read_cnr, read_width)
+        np.testing.assert_array_equal(
+            weight_cnr, read(read_cnr * (1 + step), read_width)
+            == read(read_cnr * (1 - step), read_width))
+        if read_width is None:
+            assert not weight_width.any()
+        else:
+            np.testing.assert_array_equal(
+                weight_width, read(read_cnr, read_width * (1 + step))
+                == read(read_cnr, read_width * (1 - step)))
+        weight_flags = (((no, weight_cnr) if table and read_width is not None
+                         else (weight_cnr, no)) + (weight_width,))
+        fitted = np.isfinite(msd) & np.isfinite(w) & (w > 0)
+        expected = tuple(bool(((b | g) & fitted).any())
+                         for b, g in zip(bias_flags, weight_flags))
+        assert _range_messages(record) == expected
+        outcomes.add(expected)
+    assert len(outcomes) > 1                                   # the draws reach both sides
 
 
 def test_corrected_sigma2_warns_at_the_caller_and_ols_reads_no_lookup(dfree_lookup):
-    import warnings
-    from width_debias import CalibrationRangeWarning, corrected_sigma2
+    from width_debias import corrected_sigma2
     row = np.linspace(1.0, 1.1, 12)
     cnr = np.geomspace(80.0, 0.5, 12)
     with pytest.warns(CalibrationRangeWarning, match="per-frame CNR") as caught:
@@ -1531,10 +1578,9 @@ def test_corrected_sigma2_warns_at_the_caller_and_ols_reads_no_lookup(dfree_look
     np.testing.assert_array_equal(out, row - dfree_lookup.sigma2_bias(cnr))
 
 
-def test_range_warning_skips_frames_that_do_not_enter_the_fit(dfree_lookup):
-    """A frame below the cutoff, or with a NaN MSD, does not warn; frame 0 counts at weight 0."""
-    import warnings
-    from width_debias import CalibrationRangeWarning, msd_and_weights
+def test_range_warning_counts_only_the_frames_fit_d_fits(dfree_lookup):
+    """A clamped read on a frame the slope fit does not use cannot change D, so it does not warn."""
+    from width_debias import corrected_sigma2, msd_and_weights
     lo = dfree_lookup.cnr_grid[0]
     row = np.linspace(1.0, 1.1, 12)
     cnr = np.full(12, 10.0)
@@ -1545,33 +1591,50 @@ def test_range_warning_skips_frames_that_do_not_enter_the_fit(dfree_lookup):
         unusable = row.copy()
         unusable[5] = np.nan
         msd_and_weights("subtract", unusable, cnr, dfree_lookup)              # NaN MSD
-    origin = np.full(12, 10.0)
-    origin[0] = 0.5 * lo
-    stripped = dataclasses.replace(dfree_lookup, framevar_grid=None)       # frame 0 at weight 0
+        # frame 0 at weight 0 (MSD-point weights) only shifts every MSD point,
+        # which the slope fit's intercept absorbs
+        origin = np.full(12, 10.0)
+        origin[0] = 0.5 * lo
+        stripped = dataclasses.replace(dfree_lookup, framevar_grid=None)
+        msd, w = msd_and_weights("subtract", row, origin, stripped)
+        assert w[0] == 0.0
     with pytest.warns(CalibrationRangeWarning, match="per-frame CNR"):
-        msd_and_weights("subtract", row, origin, stripped)
+        msd_and_weights("subtract", row, origin, dfree_lookup)               # frame 0 weighted
+
+    # a keyed joint lookup: frame 3's reading width is far outside the grid, but
+    # its fitted width is NaN, so neither entry point counts it
+    joint = _range_lookup("joint")
+    keyed_row = np.linspace(1.0, 1.5, 12)
+    keyed_row[3] = np.nan
+    key = np.linspace(1.0, 1.5, 12)
+    key[3] = 20.0
+    assert joint.outside_calibration(np.full(12, 10.0), key)[3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", CalibrationRangeWarning)
+        corrected_sigma2("subtract", keyed_row, np.full(12, 10.0), joint, key)
+        msd_and_weights("subtract", keyed_row, np.full(12, 10.0), joint, key_sigma2=key)
 
 
 def test_a_lookup_that_is_not_a_bias_lookup_is_tested_on_its_cnr_grid():
     """A stand-in with a bias and a CNR grid warns on CNR; one with no grid is not tested."""
     import types
-    import warnings
-    from width_debias import CalibrationRangeWarning, corrected_sigma2
+    from width_debias import corrected_sigma2
     grid = np.geomspace(0.5, 100.0, 20)
     stand_in = types.SimpleNamespace(cnr_grid=grid,
                                      sigma2_bias=lambda cnr, sigma2=None: 0.05 / cnr ** 2)
-    cnr = np.array([10.0, 0.1, 5.0])
     with pytest.warns(CalibrationRangeWarning, match="per-frame CNR"):
-        corrected_sigma2("subtract", np.ones(3), cnr, stand_in)
-    bare = types.SimpleNamespace(sigma2_bias=lambda cnr, sigma2=None: 0.05 / cnr ** 2)
+        corrected_sigma2("subtract", np.ones(3), np.array([10.0, 0.1, 5.0]), stand_in)
     with warnings.catch_warnings():
         warnings.simplefilter("error", CalibrationRangeWarning)
+        corrected_sigma2("subtract", np.ones(3), np.array([10.0, 1.0, 5.0]), stand_in)
+        bare = types.SimpleNamespace(sigma2_bias=lambda cnr, sigma2=None: 0.05 / cnr ** 2)
+        cnr = np.array([10.0, 0.1, 5.0])
         np.testing.assert_allclose(corrected_sigma2("subtract", np.ones(3), cnr, bare),
                                    1.0 - 0.05 / cnr ** 2)
 
 
 def test_an_infinite_cnr_is_flagged_and_warns(dfree_lookup):
-    from width_debias import CalibrationRangeWarning, msd_and_weights
+    from width_debias import msd_and_weights
     cnr = np.full(12, 5.0)
     cnr[3] = np.inf
     assert dfree_lookup.outside_calibration(cnr)[3]
