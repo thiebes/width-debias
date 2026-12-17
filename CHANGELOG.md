@@ -22,16 +22,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CalibrationRangeWarning` covers every lookup read the correction makes,
   each tested at its own point: the bias as `outside_calibration` tests it,
-  and in `msd_and_weights` also the weights, read at the CNR alone unless
-  `key_sigma2` is given. It now covers the width axis of a width-aware
-  lookup, and `corrected_sigma2` raises it too (for `subtract` and `mas`, so
-  also through `per_frame_diagnostic`). It reports only frames that enter the
-  fit: in `msd_and_weights`, those kept by the cutoff with a finite MSD; in
-  `corrected_sigma2`, those with a finite corrected width. Each message names
-  the quantity tested. An infinite CNR now raises it; the former check skipped
-  non-finite values (#10 still covers treating such a frame as unusable). A
-  lookup that is not a `BiasLookup` is tested on its CNR grid alone. No value
-  changes.
+  and in `msd_and_weights` also the weights, at the point it read them (the
+  CNR alone, unless `key_sigma2` is given to a width-aware lookup with
+  per-frame variances). It now covers the width axis of a width-aware lookup,
+  and `corrected_sigma2` raises it too (for `subtract` and `mas`, so also
+  through `per_frame_diagnostic`). It reports only frames whose value counts:
+  in `msd_and_weights`, those `fit_D` fits (finite MSD, positive weight), as
+  an edge value on any other frame cannot change D; in `corrected_sigma2`,
+  those with a finite corrected width. The per-frame CNR, a width table's
+  width-equivalent CNR, and the noise-free width each have their own message.
+  An infinite CNR now raises it; the former check skipped non-finite values
+  (#10 still covers treating such a frame as unusable). A lookup that is not
+  a `BiasLookup` is tested on its CNR grid alone. No value changes.
 
 ### Documentation
 
@@ -42,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (profile-model mismatch, curvature of the trajectory, the choice of fit
   range, noise the calibration does not model, the variability between
   acquisitions), and the assumptions their validity rests on, with a
-  forthcoming study's findings on measured profiles stated in words.
+  forthcoming study's findings on measured profiles.
 - The README's "On real data" shows how to check the uncertainty with a
   simulation matched to the measurement.
 

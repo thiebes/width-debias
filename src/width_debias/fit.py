@@ -253,26 +253,27 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     (``experiments/dfree-calibration/slope_fit_check.py``). For OLS-style unit
     weights it omits the residual-variance scaling and is not a calibrated SE.
 
-    What ``D_se`` includes. It propagates the point variances the weights
-    stand for through the fit: with
+    **What ``D_se`` includes and leaves out.** It propagates the point
+    variances the weights stand for through the fit: with
     :func:`~width_debias.weights.msd_and_weights` these are the lookup's
-    calibrated per-frame variances of the fitted mean squared width. The
-    calibration's own Monte Carlo error is a separate term,
+    calibrated per-frame variances of the fitted mean squared width. It
+    leaves out the calibration's own Monte Carlo error, a separate term,
     :func:`~width_debias.weights.calibration_D_se`, to be combined in
     quadrature. Neither term includes profile-model mismatch, curvature of the
     trajectory (a mean squared width that is not linear in time over the fit
     range), the choice of fit range, correlated or signal-dependent noise that
     the calibration does not model, or the variability between acquisitions.
-    Its validity rests on the assumptions behind the calibrated variances and
-    their propagation: that the calibration's noise law, geometry, and
+    Their validity rests on the assumptions behind the calibrated variances
+    and their propagation: that the calibration's noise law, geometry, and
     profile model match the data, that the frames' errors are independent,
     and that the per-frame variances hold at each frame's own width (which
     the D-free calibration's do not when D is large, as above). In a
-    forthcoming study, on measured profiles it was well below a standard
-    error from a leave-one-batch-out jackknife over the acquisition, and in
-    simulations matched to the measured design its nominal 0.95 interval
-    covered the nominal D far less often than that. Check it with a
-    simulation matched to the measurement (README, "On real data").
+    forthcoming study, on measured profiles the two terms combined were well
+    below a standard error from a leave-one-batch-out jackknife over the
+    acquisition, and in simulations matched to the measured design their
+    nominal 0.95 interval covered the nominal D far less often than that.
+    Check them with a simulation matched to the measurement (README, "On real
+    data").
     """
     t = np.asarray(times, float)
     m = np.asarray(msd, float)

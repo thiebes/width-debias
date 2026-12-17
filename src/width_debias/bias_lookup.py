@@ -216,24 +216,16 @@ def _interp_matrix(x: np.ndarray, xp: np.ndarray) -> np.ndarray:
     return weights
 
 
-def _fixed_point_bias(sigma2_obs: np.ndarray, bias_at, sigma2_lo: float,
-                      sigma2_hi: float, n_iter: int):
-    """Bias read at the implied noise-free mean squared width, v = v_obs - b(v).
+def _fixed_point_read(sigma2_obs: np.ndarray, bias_at, sigma2_lo: float,
+                      sigma2_hi: float, n_iter: int) -> tuple[np.ndarray, np.ndarray]:
+    """Bias read at the implied noise-free mean squared width, v = v_obs - b(v), and where.
 
     The lookup is calibrated against the nominal mean squared width but only the
     biased observed one is known, so a few fixed-point steps refine the width
     at which the lookup is read. The iterate is clipped to the calibrated
-    range each step (no extrapolation).
-    """
-    return _fixed_point_read(sigma2_obs, bias_at, sigma2_lo, sigma2_hi, n_iter)[0]
-
-
-def _fixed_point_read(sigma2_obs: np.ndarray, bias_at, sigma2_lo: float,
-                      sigma2_hi: float, n_iter: int) -> tuple[np.ndarray, np.ndarray]:
-    """:func:`_fixed_point_bias`, and the width of its last read before clipping.
-
-    The returned bias is the lookup at that width clipped to the grid, so the
-    width says whether the bias is an edge value on the width axis.
+    range each step (no extrapolation). Returns the bias and the width of the
+    last read before clipping, which says whether the bias is an edge value
+    on the width axis.
     """
     sigma2_free = sigma2_obs.copy()
     read = sigma2_free
@@ -513,23 +505,28 @@ class BiasLookup:
         frame's own fitted mean squared width). A frame is True when the read
         lies outside the CNR grid or, for a width-aware lookup, outside the
         width grid. A joint lookup reads the CNR axis at the CNR itself; a
-        width table reads it at the width-equivalent CNR, so a CNR just below
-        the grid can still be read inside it. The width axis is read at the
-        noise-free width the fixed-point iteration settles on, not at
-        ``sigma2`` itself, so a fitted width inside the grid can still be
-        read outside it. A lookup without a width axis, such as one from
+        width table reads it at the width-equivalent CNR, so a CNR just
+        outside the grid can be read inside it and one just inside can be
+        read outside it. The width axis is read at the noise-free width the
+        fixed-point iteration settles on, not at ``sigma2`` itself, so a
+        fitted width inside the grid can still be read outside it. A lookup
+        without a width axis, such as one from
         :func:`~width_debias.validate.calibrate_d_free`, ignores ``sigma2``.
+        The test is of this class's read; a subclass that overrides
+        :meth:`sigma2_bias` reads where its override does.
 
         A frame with a NaN CNR is False, and so is one with a NaN width on a
         width-aware lookup: its bias is NaN, so the frame is unusable, not out
         of range.
 
-        :func:`~width_debias.weights.msd_and_weights` also reads the weights,
-        at the CNR alone unless ``key_sigma2`` is given, and
         :class:`~width_debias.weights.CalibrationRangeWarning` covers every
-        read the correction makes, for the frames that enter the fit. For the
-        bias, the usual case, this array is the same test, so a script can
-        act on it instead of on the warning.
+        read the correction makes, for the frames the slope fit uses, and
+        :func:`~width_debias.weights.msd_and_weights` also reads the weights.
+        For a lookup without a width axis both are read at the CNR, so this
+        array is exactly the warning's test. For a width-aware lookup the
+        weights are read at the CNR alone unless ``key_sigma2`` is given and
+        the lookup has per-frame variances; ``outside_calibration(cnr)``
+        tests that read.
         """
         cnr_out, width_out = self._outside_calibration_by_axis(cnr, sigma2, n_iter)
         return np.asarray(cnr_out | width_out)
@@ -548,7 +545,7 @@ class BiasLookup:
         """(CNR axis, width axis) outside flags of one read at a noise-free width.
 
         ``sigma2_free`` None, or a lookup without a width axis, reads the CNR
-        alone. A NaN width reads False on both axes, as its value is NaN.
+        alone. A NaN CNR or width reads False on both axes, as its value is NaN.
         """
         cnr = np.asarray(cnr, float)
         lo, hi = float(self.cnr_grid[0]), float(self.cnr_grid[-1])
@@ -563,7 +560,7 @@ class BiasLookup:
             # A width table reads the 1-D curve at the width-equivalent CNR.
             _, cnr_eq = self._width_lookup_point(cnr, sigma2_free)
             cnr_out = (cnr_eq < lo) | (cnr_eq > hi)
-        usable = ~np.isnan(sigma2_free)
+        usable = ~np.isnan(sigma2_free) & ~np.isnan(cnr)
         return cnr_out & usable, width_out & usable
 
     def p(self, cnr) -> np.ndarray:
@@ -622,9 +619,9 @@ class BiasLookup:
             return np.interp(cnr, self.cnr_grid, self.sigma2_bias_grid,
                              left=self.sigma2_bias_grid[0],
                              right=self.sigma2_bias_grid[-1])
-        return _fixed_point_bias(np.asarray(sigma2, float), self._bias_at_width(cnr),
+        return _fixed_point_read(np.asarray(sigma2, float), self._bias_at_width(cnr),
                                  float(self._width_grid[0]), float(self._width_grid[-1]),
-                                 n_iter)
+                                 n_iter)[0]
 
     @property
     def _width_grid(self) -> np.ndarray:
