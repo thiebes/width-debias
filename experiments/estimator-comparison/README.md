@@ -46,8 +46,14 @@ evaluation SE; the calibration SE is not included), with SD(D/D_ref) 0.19 to
 0.81 against 0.60 to 4.85 for the bounded OLS fit. Below CNR0 21 the last
 frames fall under per-frame CNR 1 and it reads 0.82 to 1.03 (0.82 at CNR0 9,
 about 4 evaluation SE low). The moment estimator gives a negative mean D at
-every CNR0 here; the figures leave it out and the tables carry it
-(`method_comparison.txt`, `unbounded_fit_comparison.txt`).
+every CNR0 with the OLS slope fit (`unbounded_fit_comparison.txt`) and at 5 of
+7 CNR0 with inverse-variance weights, reading 0.359 and 0.645 at CNR0 55 and 90
+(`method_comparison.txt`); the figures leave it out.
+
+`method_comparison.txt` and its figure use the legacy D-aware calibration on
+Gaussian profiles only, and are kept as run. The current comparison of MAS and
+`subtract` is the dense four-shape sweep in `experiments/dfree-calibration`
+(`dense_calibration_and_test_four_shapes.txt`).
 
 Figures: `method_comparison.png`, `unbounded_fit_comparison.png`, each with a
 `_caption.md`; tables `method_comparison.txt` and `unbounded_fit_comparison.txt`.

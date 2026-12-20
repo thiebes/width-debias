@@ -102,7 +102,8 @@ unbiased estimate of D from one measurement has a standard deviation several
 times larger than D itself. The limit is set by the information content of the
 data and holds for every method. Validation: at high CNR, where the
 least-squares fit is maximum-likelihood and attains the CRLB, the empirical
-variance of the fitted width matches the bound to within 2–6 % (`crlb.py`).
+variance of the fitted width matches the bound to within a relative 0.02 to
+0.06 (`crlb.py`).
 
 ## 5. Consequences
 

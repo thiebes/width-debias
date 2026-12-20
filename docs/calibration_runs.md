@@ -29,13 +29,12 @@ PYTHON=.venv-linux/bin/python bash scripts/run_calibration.sh \
 
 ## Dataset presets
 
-A preset is a thin wrapper that calls `run_calibration.sh` with one dataset's
-fixed parameters, so the run is reproducible by name:
+A preset fixes one dataset's parameters, so the run is reproducible by name.
+`experiments/nc-solid/run_nc_solid_calibration.sh`, the NC-solid Gaussian
+calibration, sets the same threading environment as `run_calibration.sh` and
+calls `build_calibration.py` directly.
 
-- `run_nc_solid_calibration.sh` -- the NC-solid Gaussian calibration.
-- `run_cspbbr_calibration.sh` -- CsPbBr3 single-crystal diffusion, Gaussian.
-
-To add a dataset: copy a preset, set the geometry from your reduced data
+To add a dataset: copy the preset, or call `run_calibration.sh`; set the geometry from your reduced data
 (`--n-pixels`, `--half-window` to match the application's spatial grid;
 `--sigma-min/max` to cover the true width range; `--cnr-min/max` to span the
 measured per-frame CNR), and choose the noise model.
@@ -63,8 +62,6 @@ How to tell which: run fft-cnr's photon-transfer fit on a bright raw-count
 frame. If it reports a clear `gain` with `signal_dependent=True` and a small
 floor, the data is shot-limited -- use Poisson. If the floor dominates and
 `signal_dependent` is False, the data is white-floor-dominated -- use gaussian.
-The CsPbBr3 single-crystal data is the second case (scanned APD; the fit is
-floor-dominated), so its preset uses gaussian.
 
 ## Key tunables
 

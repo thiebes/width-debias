@@ -38,7 +38,6 @@ import numpy as np
 HERE = os.path.dirname(__file__)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "src"))
-sys.path.insert(0, os.path.join(HERE, "..", "halide-mixing-brI-legacy"))
 
 CNR0_FIG = 15.0
 N_SEEDS_FIG = int(os.environ.get("HIGHN_FIG_SEEDS", 800))
@@ -92,7 +91,7 @@ def _panel(frac):
 
 
 def _d(t, traj, use):
-    from br_halide_validation import fit_msd_powerlaw
+    from powerlaw_fit import fit_msd_powerlaw
     d, _ = fit_msd_powerlaw(t, traj, mask=use)
     return d
 
@@ -131,7 +130,7 @@ def _calibration_se(trunc, t, cnrf, raw, keys, use, rng):
 
 def main():
     import br_halide_highn_perframe as hp
-    from br_halide_validation import fit_msd_powerlaw
+    from powerlaw_fit import fit_msd_powerlaw
 
     from br_halide_highn_validation import STRIDE, subsample
     from br_highn_data import MAP_DIR, load_all

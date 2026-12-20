@@ -13,9 +13,8 @@
 # For the Poisson / photon-transfer noise model add:
 #     --noise poisson --gain G --read-noise R --background B
 #
-# Dataset presets (run_<dataset>_calibration.sh) are thin wrappers that call
-# this with a fixed parameter set. To add a dataset, copy a preset and edit the
-# geometry and noise flags from your reduced data. See docs/calibration_runs.md.
+# For a dataset, set the geometry and noise flags from your reduced data. See
+# docs/calibration_runs.md.
 #
 # Env:
 #   PYTHON   python interpreter (default: python3)

@@ -459,9 +459,11 @@ Limits:
 
 - Above a per-frame CNR of about 1.5 the bounded and unbounded fits agree:
   they return the same widths and the same biased D
-  (`experiments/estimator-comparison`). Below a per-frame CNR of about 1,
-  where the bound carries appreciable mass, the bounded fit reflects rather
-  than clips at it (`experiments/boundary-diagnostic`).
+  (`experiments/estimator-comparison`). Down to a per-frame CNR of 1, the
+  lowest the diagnostic tests, the bounded fit reflects rather than clips at
+  the bound: the fitted mean squared widths form a right-skewed tail, and a
+  small pile-up at the bound appears only at CNR 1, for Voigt and
+  generalized-Gaussian p = 1.5 (`experiments/boundary-diagnostic`).
 - With the calibration's own Monte Carlo error included, 4 of 140 cells lie
   beyond two combined standard errors of the reference, about 6 expected by
   chance (Gaussian, Voigt, and generalized-Gaussian p = 1.5 and p = 4
@@ -489,7 +491,10 @@ Limits:
   alone; a peak that also falls as the profile spreads needs a higher initial
   CNR, the more so at larger D.
 - It corrects the anomalous exponent of subdiffusive transport as well as D
-  (`experiments/subdiffusive-alpha`, `experiments/nc-solid`).
+  (`experiments/subdiffusive-alpha`). On de-noised nanocrystal-solid maps the
+  corrected exponent stays within 0.009 of the reference from an initial CNR of
+  30 up; on the raw maps, whose finite walker count adds sampling noise of its
+  own, the correction does not rescue the low-CNR cells (`experiments/nc-solid`).
 
 [`docs/REPO_MAP.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/REPO_MAP.md)
 lists every experiment set with its result, and each set's README gives the

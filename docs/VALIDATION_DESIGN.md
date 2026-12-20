@@ -2,8 +2,8 @@
 
 This note fixes the goal of the pipeline, what the reference quantity is, how it
 is obtained, and how to choose the width estimator. It applies to every test bed in
-the repository (the analytic profiles, the Saha reaction-diffusion model, the
-Mn-doped and nanocrystal-solid maps) and to real measurements.
+the repository (the analytic profiles, the Mn-doped and nanocrystal-solid maps,
+and the halide-mixing maps) and to real measurements.
 
 ## The goal
 
@@ -122,11 +122,8 @@ second moment; deconvolve first, or use the forward fit.
   the recorded profile differs from that profile's own second moment when the
   profile is multi-population. It is a selection issue (use a matched estimator
   or the moment estimator), not something the noise correction removes. On the
-  Saha emission, a generalized-Gaussian fit at the profile's best-fit exponent
-  (≈ 1.93) gives the same α as a Gaussian fit to within 0.001, and both exceed
-  the recorded profile's second-moment α by up to ≈ 0.09; the Mn maps show the
-  same (Gaussian-fit width 0.089 µm² against a recorded second moment of
-  0.122 µm²).
+  Mn maps the Gaussian-fit width is 0.089 μm² against a recorded second moment
+  of 0.122 μm².
 - The **emission-to-carrier gap** is the forward-model stage: the recorded
   profile's second moment differs from the carrier distribution's second moment
   when emission is nonlinear in n. It is inverted by the model, not by any width
@@ -171,4 +168,4 @@ avoid. The noise-bias correction's scope is distortion 1 only.
 - Per-frame and MSD-to-D fits, and the validation sweep: `fit.py`, `validate.py`.
 - Forward models (the emission-to-carrier mapping, for both simulation and the
   experimental inversion): `simulate.py` and the per-bed models under
-  `experiments/`, including `experiments/saha-reaction-diffusion/`.
+  `experiments/`, such as `experiments/mn-trapping/diffusion_map.py`.

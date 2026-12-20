@@ -46,7 +46,7 @@ geometry-matched to the bed; it is cached to ``output/`` after the first build.
 
 Run from the repository root::
 
-    .venv/Scripts/python.exe scripts/subdiffusive_alpha.py [profile_model] [--quick]
+    .venv/Scripts/python.exe experiments/subdiffusive-alpha/subdiffusive_alpha.py [profile_model] [--quick]
 
 Set ``WIDTH_DEBIAS_WORKERS=0`` to use all cores for the Monte Carlo.
 Outputs ``output/subdiffusive_alpha[_<model>].{png,txt}``.
@@ -85,7 +85,7 @@ INCH = 1 / 2.54
 FONT = 9
 
 # True exponents: subdiffusive (the disorder case), Fickian control, mild
-# superdiffusive (the Saha bed spans both directions).
+# superdiffusive (non-Fickian transport can depart in either direction).
 ALPHA_TRUE = (0.6, 0.8, 1.0, 1.2)
 MSD_END = 0.12               # matched end-point MSD (sigma0^2); L_D/FWHM_0 ~ 0.15
 CNR0_EVAL = (5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 90.0)

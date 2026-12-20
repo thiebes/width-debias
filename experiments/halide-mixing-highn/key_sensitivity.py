@@ -42,7 +42,6 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "halide-mixing-brI-legacy"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 N_SEEDS = int(os.environ.get("KEYSENS_SEEDS", 300))
@@ -111,14 +110,14 @@ def _keys(trunc, t, var_true, cnrf, raw, floor):
 
 
 def _d_ratio(t, mean_traj, use, d_ref):
-    from br_halide_validation import fit_msd_powerlaw
+    from powerlaw_fit import fit_msd_powerlaw
     d, _ = fit_msd_powerlaw(t, mean_traj, mask=use)
     return d / d_ref
 
 
 def main() -> None:
     import br_halide_highn_perframe as hp
-    from br_halide_validation import fit_msd_powerlaw
+    from powerlaw_fit import fit_msd_powerlaw
     from br_halide_highn_validation import STRIDE, subsample
     from br_highn_data import MAP_DIR, load_all
 

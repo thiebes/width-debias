@@ -38,7 +38,7 @@ WIDTH_DEBIAS_WORKERS=0 .venv/Scripts/python.exe experiments/crlb-precision/effic
 
 ## Key result + figure
 
-`sqrt(CRLB)/D` is several times D at low CNR: a single low-CNR measurement cannot
+`sqrt(CRLB)` is several times D at low CNR: a single low-CNR measurement cannot
 pin D. `render_crlb_panel.py` renders the CRLB figure
 (`poster_panel4_crlb.png`); `scripts/poster_figures.py` imports that builder.
 
@@ -51,11 +51,11 @@ per cell), and its mean D/D_in there is 0.78 to 1.10 (0.95 to 1.03 at
 D >= 0.02). This table prints no SE on the means;
 `dfree-calibration/slope_fit_check.py` scores the same evaluation sets in
 combined SE (2 of 96 cells beyond 2 SE). Below CNR0 21 the spread rises to
-1.05 to 3.2 x sqrt(CRLB) at CNR0 3 to 13. The former MSD-point weights (1 / (v_i + v_0), frame 0 at weight
-0) gave 1.30 to 1.43 x sqrt(CRLB) at CNR0 34 to 90, about half the available
-information, because they treat the MSD points as independent although they
-share sigma_hat^2(0) and give frame 0 no weight; inverse-CRLB weights on the
-MSD points do not recover it.
+1.05 to 3.2 x sqrt(CRLB) at CNR0 3 to 13. MSD-point weights (1 / (v_i + v_0),
+frame 0 at weight 0) lose about half the available information, because they
+treat the MSD points as independent although they share sigma_hat^2(0) and
+give frame 0 no weight: even with the exact per-frame CRLB variances (the
+oracle arm) they reach only 1.31 to 1.44 x sqrt(CRLB) at CNR0 34 to 90.
 
 ## Depends on
 

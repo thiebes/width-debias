@@ -29,7 +29,6 @@ FOLDERS = {
     collaborator_data.simulated_map_dir: "simulated_map",
     collaborator_data.halide_mixing_dir: "halide_mixing",
     collaborator_data.halide_mixing_highn_dir: "halide_mixing_highn",
-    collaborator_data.cspbbr_sample_1_dir: "cspbbr_sample_1",
 }
 # A drive letter, a colon and a slash or backslash, not preceded by a letter, so
 # URLs ("http" + "://") do not match. Drive C is the local disk.

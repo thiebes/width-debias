@@ -67,12 +67,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "halide-mixing-brI-legacy"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from br_halide_highn_validation import (FLOOR_CNR, MAX_VAR, STRIDE, fit_each_row,  # noqa: E402
                                         subsample)
-from br_halide_validation import fit_msd_powerlaw  # noqa: E402
+from powerlaw_fit import fit_msd_powerlaw  # noqa: E402
 from br_highn_data import CASES, MAP_DIR, available, load_case  # noqa: E402
 
 FRAME_TIMES_NS = (0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0)

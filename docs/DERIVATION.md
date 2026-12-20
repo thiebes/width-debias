@@ -7,14 +7,14 @@ squared width. Above a per-frame CNR of about 1.5 the bounded and unbounded
 fits agree: they return the same widths and the same biased D
 (`experiments/estimator-comparison`), and the bound itself carries negligible
 mass above about 1 (Section 3). The correction itself works down to a CNR of
-about 1 per profile (Section 9, the per-profile floor). Below about 1,
+about 1 per profile (Section 9, the per-profile floor). From a per-frame CNR
+of 30 down to 1, the lowest it tests,
 `experiments/boundary-diagnostic/diagnose_boundary.py` found the distribution
-of the fitted mean squared width strictly interior and right-skewed with no
-delta-mass at the lower bound for the Gaussian, Voigt, and generalized-Gaussian
-p = 1.5 and p = 4 fits (a small pile-up at the bound appears only at CNR ≈ 1,
-for Voigt and p = 1.5) — **reflection, not clipping**. The model below covers
-both regimes, and in the model the reflection does not change the result
-(Section 1).
+of the fitted mean squared width interior and right-skewed for the Gaussian,
+Voigt, and generalized-Gaussian p = 1.5 and p = 4 fits, with a small pile-up at
+the bound only at CNR 1, for Voigt and p = 1.5 — **reflection, not clipping**.
+The model below holds with or without the bound, and in the model the
+reflection does not change the result (Section 1).
 
 ## 1. Model
 

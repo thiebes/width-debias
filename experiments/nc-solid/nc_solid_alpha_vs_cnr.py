@@ -25,7 +25,7 @@ seeds) rather than a single fit to the seed-mean trajectory.
 
 Run from the repository root::
 
-    .venv/Scripts/python.exe scripts/nc_solid_alpha_vs_cnr.py
+    .venv/Scripts/python.exe experiments/nc-solid/nc_solid_alpha_vs_cnr.py
 
 Outputs ``output/nc_solid_alpha_vs_cnr.{png,txt}``.
 """

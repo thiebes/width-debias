@@ -28,9 +28,6 @@ moment needs the forward model.
   p = 2, a Gaussian profile fitted by scale (its calibration was also built at
   p = 2), so it differs from the Gaussian arm only in its fit bounds and
   calibration.
-- `marc_mn_trapping_plan_a.py` -- per-frame variance recovery on the 0.51% Mn
-  diffmap (Gaussian on the map as given; Voigt on the PSF-convolved map),
-  scored against the noiseless fit.
 
 ## Data
 
@@ -43,7 +40,6 @@ Collaborator `.dat` diffmaps in the local (gitignored) `data/` dir; see
 
 ```bash
 .venv/Scripts/python.exe -X utf8 experiments/mn-trapping/marc_diffmap_validation.py
-.venv/Scripts/python.exe experiments/mn-trapping/marc_mn_trapping_plan_a.py
 ```
 
 Outputs to repo-root `output/`; committed snapshots are here. The validation
@@ -81,8 +77,8 @@ reference|.
 The practical path to the carrier distribution on this bed is the forward fit
 of the reaction-diffusion model. The undoped case never has every frame above
 CNR 1 in this sweep (minimum per-frame CNR 0.31 at CNR₀ 200). Figure:
-`marc_diffmap_validation.png` (caption beside it), plus
-`marc_mn_trapping_plan_a.png` and the calibration diagnostics.
+`marc_diffmap_validation.png` (caption beside it), plus the calibration
+diagnostics.
 
 ## Depends on
 

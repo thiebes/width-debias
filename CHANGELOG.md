@@ -5,6 +5,56 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The experiment sets keep the work this repository maintains, and their text
+matches the committed tables. The package changes only in one docstring.
+
+### Removed
+
+- The `saha-reaction-diffusion`, `zhang-qd-control`, `cspbbr-strobescat`, and
+  `halide-mixing-brI-legacy` experiment sets, which this repository no longer
+  maintains. `halide-mixing-highn` replaces the 20,000-walker halide bed and
+  holds its `rerun/` folder and the power-law MSD fit its scripts share
+  (`powerlaw_fit.py`, the same function).
+- From `nc-solid`, the hopping-model simulator, which no committed result
+  used; from `mn-trapping`, the per-frame recovery script and figure that
+  `marc_diffmap_validation` supersedes; from `wse2-strobescat`, the alloy
+  panel, which `render_realdata_panel.py` now writes to the untracked
+  `diagnostics/`.
+- Files nothing read: two earlier dense-sweep and p = 2 tables in
+  `dfree-calibration`, the per-frame table in `correction-floor`, and a fft-cnr
+  figure in `noise-law` that the set's scripts do not make.
+- `collaborator_data.cspbbr_sample_1_dir`, which no script calls.
+
+### Documentation
+
+- The text matches the committed tables:
+  - The boundary diagnostic's reflection finding is stated for the range it
+    tests, per-frame CNR 1 to 30 (README, `docs/DERIVATION.md`, the repository
+    map, the set README).
+  - The README no longer cites the nanocrystal-solid bed as exponent
+    recovery without qualification: on the de-noised maps the corrected
+    exponent stays within 0.009 of the reference from an initial CNR of 30,
+    and on the raw maps the correction does not rescue the low-CNR cells. The
+    set README and the repository map give the raw-map exponents as the table
+    prints them, and the bias note's summary matches its body.
+  - The moment estimator gives a negative mean D at every initial CNR with
+    the OLS slope fit and at 5 of 7 with inverse-variance weights.
+  - The `msd_and_weights` docstring and `crlb-precision` quote the efficiency
+    of MSD-point weights from the committed table's oracle arm: 1.31 to 1.44 x
+    sqrt(CRLB) at initial CNR 34 to 90.
+  - The `dfree-calibration` poster-panel caption names the p = 2 shape and
+    gives the range of its decile means.
+- Records kept as run say so: the nanocrystal-solid poster figure and bias
+  note (a June 2026 run), the method comparison (the legacy D-aware
+  calibration), the Fisher switch test (run on the code before 0.4.0, with
+  #6 as a second candidate cause), and the fft-cnr recovery figure (fft-cnr
+  0.4.0). The `correction-floor` poster panel has a caption.
+- `wse2-strobescat` states its real-data findings in words; the per-scan
+  numbers stay in the untracked `diagnostics/`.
+- Script docstrings give run paths under `experiments/`.
+
 ## [0.9.0] - 2026-12-17
 
 `BiasLookup.outside_calibration` reports, per frame, where the correction

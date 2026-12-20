@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if not (ROOT / "experiments").is_dir():
     pytest.skip("needs a full checkout of the repository (experiments/ is absent)",
                 allow_module_level=True)
-sys.path.insert(0, str(ROOT / "experiments" / "halide-mixing-brI-legacy" / "rerun"))
+sys.path.insert(0, str(ROOT / "experiments" / "halide-mixing-highn" / "rerun"))
 
 import average_diffmaps  # noqa: E402
 import collapse_diffmaps as cd  # noqa: E402

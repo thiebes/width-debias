@@ -8,9 +8,8 @@ that read it:
 
   ``stroboscat_scans/``     ``wse2-strobescat``
   ``simulated_map/``        ``nc-solid``
-  ``halide_mixing/``        ``halide-mixing-brI-legacy``
+  ``halide_mixing/``        ``halide-mixing-highn`` (inputs of ``rerun/``)
   ``halide_mixing_highn/``  ``halide-mixing-highn``
-  ``cspbbr_sample_1/``      ``cspbbr-strobescat``
 
 Each set's ``DATASETS.md`` lists the files its folder holds. ``mn-trapping``
 keeps its own local ``data/`` copy. Result files of a forthcoming
@@ -50,8 +49,3 @@ def halide_mixing_dir() -> Path:
 def halide_mixing_highn_dir() -> Path:
     """The ``halide_mixing_highn/`` folder of the data root."""
     return data_root() / "halide_mixing_highn"
-
-
-def cspbbr_sample_1_dir() -> Path:
-    """The ``cspbbr_sample_1/`` folder of the data root."""
-    return data_root() / "cspbbr_sample_1"

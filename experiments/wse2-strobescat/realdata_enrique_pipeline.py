@@ -33,7 +33,7 @@ point.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/realdata_enrique_pipeline.py
+    .venv/Scripts/python.exe experiments/wse2-strobescat/realdata_enrique_pipeline.py
 """
 from __future__ import annotations
 

@@ -60,4 +60,7 @@ the bias. Figure:
 
 ## See also
 
-`docs/DERIVATION.md` section 10 (closed-form scaling).
+`docs/DERIVATION.md` section 3 (the scale of the bias).
+`experiments/fisher-calibration` tests a different question: whether one
+calibration at sigma_0, rescaled by width, serves other widths (not
+established there). This set tests the leading term at each width.

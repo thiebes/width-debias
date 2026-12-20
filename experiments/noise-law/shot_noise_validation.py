@@ -30,7 +30,7 @@ scheme across an initial-CNR sweep; uncorrected OLS is the raw bias to remove.
 Run from the repository root (serial by default; set WIDTH_DEBIAS_WORKERS to
 parallelise)::
 
-    .venv/Scripts/python.exe scripts/shot_noise_validation.py
+    .venv/Scripts/python.exe experiments/noise-law/shot_noise_validation.py
 
 Sweep sizes are set by the SHOT_* environment variables below (small defaults
 for a quick serial smoke run; raise for the full run).

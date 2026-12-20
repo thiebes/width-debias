@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # Rebuild the NC-solid Gaussian (CNR, sigma^2) calibration at high statistics.
 #
-# The poster figure's noise-bias correction reads var_bias from
-# output/calibration_nc_solid_gaussian.npz, a Monte Carlo lookup on a
-# (CNR, sigma^2) grid. The committed calibration is 1000 runs/cell, whose MC
-# noise imprints a reproducible wiggle on the corrected-alpha series. This
-# rebuild raises it to 8000 runs/cell (~2.8x less grid noise) and closes two
-# coverage gaps (CNR 100 -> 250; sigma-max 0.28 -> 0.35). ~96M small fits.
+# The NC-solid noise-bias correction reads var_bias from a Monte Carlo lookup
+# on a (CNR, sigma^2) grid: 8000 runs per cell, CNR 1 to 250, sigma 0.15 to
+# 0.35 (about 96M small fits). The committed copy is
+# experiments/nc-solid/calibration_nc_solid_gaussian.npz; this script writes
+# output/calibration_nc_solid_gaussian.npz.
 #
 # Run on a multi-core Linux machine (or WSL).
 #   PYTHON=.venv-linux/bin/python bash experiments/nc-solid/run_nc_solid_calibration.sh
