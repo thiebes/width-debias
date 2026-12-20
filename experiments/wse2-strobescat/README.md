@@ -76,8 +76,8 @@ tested the combination on the four validation shapes.
   versions return occasional runaway generalized-Gaussian fits on frames below
   CNR 1 (CNR of tens to thousands); some stroboSCAT scans pass the triage
   screen only with the fix, because a runaway frame makes their merged D
-  negative. `pyproject.toml` requires `fft-cnr>=0.3.3`, and `uv.lock` pins the
-  PyPI release with its hash.
+  negative. The package's `cnr` extra requires fft-cnr 0.4.3 or later
+  (`pyproject.toml`), and `uv.lock` pins the PyPI release with its hash.
 
 ## Contents
 
@@ -142,12 +142,11 @@ CPU contention.
   `Power_var/250224/0.020` scan is not used: it is degenerate (negative D)
   under per-sweep re-zeroing.
 - Per-measurement views: `diagnostics/<measurement>/msd_enrique_pipeline.png`,
-  `msd_deparity.png`; summary in `diagnostics/index.md`. Reported in px^2 or
-  um^2; the pixel is 0.060 um at the sample for every scan (Enrique Arévalo
+  `msd_deparity.png`; summary in `diagnostics/index.md`. Reported in px² or
+  μm²; the pixel is 0.060 μm at the sample for every scan (Enrique Arévalo
   Rodríguez; `UM_PER_PX` in `realdata_diagnostics.py`). Do not take the scale
-  from his `X(um)` array (it steps by 0.0036 = 0.060^2) or from the ratio of his
-  fitted sigma (um) to our px fit (fit-dependent, 0.065 to 0.089 um/px). The
-  unit-free ratio is the headline.
+  from his `X(um)` array (it steps by 0.0036 = 0.060²) or from the ratio of his
+  fitted sigma (μm) to our px fit, which depends on the fit model and window.
 - Excluded scans: `WSe2/Power_var/250904_skong/5MHz/bad` (spot out of focus;
   Enrique advises not to use it) appears in `diagnostics/triage.csv` and
   `triage_deparity.csv` as a screened row only and must not be used. In
@@ -157,7 +156,8 @@ CPU contention.
 
 ## Depends on
 
-`width_debias` (`calibrate_d_free`, `GaussianModel`, `bias_lookup`, `fit`). `fft-cnr` for per-frame CNR. The diagnostic scripts share
+`width_debias` (`calibrate_d_free`, `GaussianModel`, `bias_lookup`, `fit`,
+`noise`). `fft-cnr` for per-frame CNR. The diagnostic scripts share
 `realdata_diagnostics.py` (local sibling), which reads the scans through
 `scripts/collaborator_data.py` (the data root and its folders).
 

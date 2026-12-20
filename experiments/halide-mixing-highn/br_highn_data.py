@@ -14,34 +14,32 @@ are read here -- never the multi-GB map.
 
 Geometry: 600 bins over a 3000 nm window (5 nm/bin), 601 frames at 5 ps to 3.0
 ns, initial 1-D sigma ~25 nm. The wide box leaves the spot well inside even the
-fastest fraction (last-frame +/-7.6 sigma at x=0.25), so the binned moment is not
-clipped -- unlike the legacy 150 nm maps in :mod:`br_data`.
+fastest fraction (last-frame +/-7.6 sigma at x=0.25), so the binned moment is
+not clipped.
 
 The carrier (transport) truth is the particle second moment V in
 ``variance.x_<frac>.avg.dat`` (the 2-D trace var_x + var_y, computed from the
 walkers' unwrapped positions and so free of any binning or box truncation);
-halving it gives the isotropic 1-D truth, the same convention as
-:mod:`br_data`. That rests on two assumptions: the second moments along the
-two axes are equal, so V/2 is the 1-D truth, and the collapsed 1-D profile
-carries the walkers' moment along its axis. ``axis_check.py`` compares the
-profiles with both (``axis_check.txt``). With M the binned second moment of
-each projection about its own centroid, on the bin centres and with
-Sheppard's bin-width term subtracted, M/(V/2) is within 0.0123 of 1 on each
-axis over all 601 frames. (M_x + M_y)/V, which needs no assumption about the
-axes, departs from 1 by up to 0.0108, growing with time, which walker sampling
-cannot produce. The files' x axis, which the fits use, spaces
-the bins by 600/599 of their 5 nm width, so every second moment on it is
-larger by a factor 1.0033.
+halving it gives the isotropic 1-D truth. That rests on two assumptions: the
+second moments along the two axes are equal, so V/2 is the 1-D truth, and the
+collapsed 1-D profile carries the walkers' moment along its axis.
+``axis_check.py`` compares the profiles with both (``axis_check.txt``). With M
+the binned second moment of each projection about its own centroid, on the bin
+centres and with Sheppard's bin-width term subtracted, M/(V/2) is within 0.0123
+of 1 on each axis over all 601 frames. (M_x + M_y)/V, which needs no assumption
+about the axes, departs from 1 by up to 0.0108, growing with time, which walker
+sampling cannot produce. The files' x axis, which the fits use, spaces the bins
+by 600/599 of their 5 nm width, so every second moment on it is larger by a
+factor 1.0033.
 
-Two modelling points the validation depends on (shared with :mod:`br_data`):
+Two modelling points the validation depends on:
 
   * **Imposed decay.** The maps are per-frame normalised, so a real transient-PL
     measurement's decaying integral is absent. Each frame is multiplied by
     ``N0 * exp(-t/tau)`` to set the per-frame contrast-to-noise. Over the 3 ns
     window a 2D-perovskite lifetime (tau ~ 1 ns) decays ~20x, which -- together
     with the diffusive spreading -- drives the late-frame per-frame CNR down
-    through ~1, the regime the correction is built for. (The legacy 0.1 ns
-    window never reached it.)
+    through ~1, the regime the correction is built for.
   * **Clean truth.** With 400,000 walkers the map's own sampling noise is small
     (intrinsic peak CNR ~50 for this geometry), so the imposed measurement noise
     dominates across the CNR sweep up to ~50; above that the map's own noise
@@ -66,11 +64,7 @@ DEFAULT_TAU_NS = 1.0
 
 @dataclass
 class BrCase:
-    """One Br-fraction map: geometry, decay-weighted 1-D profiles, carrier truth.
-
-    The field names match the loader of the earlier 20,000-walker maps, so the
-    validation pipeline written for those maps consumes these unchanged.
-    """
+    """One Br-fraction map: geometry, decay-weighted 1-D profiles, carrier truth."""
     name: str
     x: np.ndarray          # spatial axis (centred), nm
     t: np.ndarray          # time axis, ns

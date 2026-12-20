@@ -34,10 +34,10 @@ A preset fixes one dataset's parameters, so the run is reproducible by name.
 calibration, sets the same threading environment as `run_calibration.sh` and
 calls `build_calibration.py` directly.
 
-To add a dataset: copy the preset, or call `run_calibration.sh`; set the geometry from your reduced data
-(`--n-pixels`, `--half-window` to match the application's spatial grid;
-`--sigma-min/max` to cover the true width range; `--cnr-min/max` to span the
-measured per-frame CNR), and choose the noise model.
+To add a dataset: copy the preset, or call `run_calibration.sh`; set the
+geometry from your reduced data (`--n-pixels`, `--half-window` to match the
+application's spatial grid; `--sigma-min/max` to cover the true width range;
+`--cnr-min/max` to span the measured per-frame CNR), and choose the noise model.
 
 ## Choosing the noise model
 

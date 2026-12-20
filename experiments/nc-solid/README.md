@@ -54,7 +54,7 @@ Naive alpha reads ~0.09 high at CNR0 = 30 and climbs to the ballistic ceiling
 alpha ~ 0.88 across the measured regime (residual ~0.01 at CNR0 = 30). The bias
 only raises alpha, so it can mask subdiffusion but cannot manufacture it. Figure:
 `nc_solid_poster_figure.png`; table `nc_solid_poster_figure.txt`. That result is
-on the de-noised maps (`denoise=True`) at CNR0 30 to 250, with the inset
+on the de-noised small (C16) map (`denoise=True`) at CNR0 30 to 250, with the inset
 extending lower. The figure and its table come from a June 2026 run (code
 before 0.4.0) and have not been regenerated; they predate the change that keeps
 a failed fit's fallback value in `nc_solid_alpha_vs_cnr.py` (the raw-map run
@@ -68,8 +68,9 @@ labelled sub-floor in the table), the correction does not rescue the low-CNR0
 cells. At CNR0 5 and 10 on every map, and on the large map at 20, the naive
 and the corrected alpha both sit at the fit's bound of 2. At CNR0 3 the
 corrected alpha sits at the bound on every map; the naive alpha does on the
-small map, and reads 1.654 +/- 0.183 (medium) and 1.136 +/- 0.150 (large). The whole MSD is only about 0.004 um^2
-(noiseless fit 0.040 to 0.044 um^2 over the measurement), so whatever per-frame
+small map, and reads 1.654 +/- 0.183 (medium) and 1.136 +/- 0.150 (large).
+The whole MSD is only about 0.004 μm² (noiseless fit 0.040 to 0.046 μm² over
+the measurement), so whatever per-frame
 bias the 2-D lookup leaves in the late, low-CNR frames is enough to make the
 mean trajectory convex; most likely that residual is what pins the exponent.
 From CNR0 20 up (50 on the large map) the correction moves alpha by at most
@@ -80,10 +81,11 @@ failed fits are handled does not matter on this bed.
 
 ## Depends on
 
-`width_debias` (`CalibrationGrid`, `fit`, `noise`, `bias_lookup`, `weights`). Local sibling modules `nc_data.py` and
-`nc_solid_alpha_vs_cnr.py`. Optional `curved_text` (the figure's curved label;
-`pip install -e ../curved-text`). The loader reads its folder through
-`scripts/collaborator_data.py` (the data root and its folders).
+`width_debias` (`CalibrationGrid`, `fit`, `noise`, `bias_lookup`, `weights`).
+Local sibling modules `nc_data.py` and `nc_solid_alpha_vs_cnr.py`. Optional
+`curved_text` (the figure's curved label; `pip install -e ../curved-text`). The
+loader reads its folder through `scripts/collaborator_data.py` (the data root
+and its folders).
 
 ## See also
 

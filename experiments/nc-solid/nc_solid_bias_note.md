@@ -185,7 +185,7 @@ result; it is the reason to fit rather than to read the raw peak.
 The cost is the Gaussian assumption. Here it is benign: the maps are
 near-Gaussian (generalized-Gaussian shape exponent p ≈ 1.9 to 2.0, kurtosis ≈ 0),
 so the fitted Gaussian and the actual profile agree, and the bias measured on the
-Gaussian bed is representative. On a strongly non-Gaussian profile the truncation
+Gaussian bed is representative. On a strongly non-Gaussian profile the noise
 bias could differ, and the bed would have to be built differently — either from a
 shape-matched fit or, more cleanly, from a model run at high walker count, which
 needs no shape assumption.

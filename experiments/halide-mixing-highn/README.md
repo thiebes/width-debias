@@ -303,9 +303,8 @@ implementation:
   `None` keeps the `span^2` bound.
 - `src/width_debias/models.py` -- `GaussianModel(max_var=...)` forwards it.
 
-The scripts share `fit_msd_powerlaw` and its exponent bounds (`ALPHA_BOUNDS`)
-from `powerlaw_fit.py`, and the
-loader reads its folder through `scripts/collaborator_data.py` (the data root and its folders).
+The loader reads its folder through `scripts/collaborator_data.py` (the data
+root and its folders).
 
 ## Running
 
@@ -328,3 +327,10 @@ to the repo's `output/` (not tracked); `render_perframe_figure.py` writes the
 committed figure and table into this folder. `br_halide_highn_validation.py`
 writes its committed table into this folder, and its working figure and cached
 calibration to `output/`.
+
+## See also
+
+- `docs/DERIVATION.md` (Section 3, how the bias scales with the width at a
+  fixed pixel pitch).
+- `docs/VALIDATION_DESIGN.md` (the carrier reference and the two gaps).
+- `docs/calibration_runs.md` (`--max-var`, the width-fit cap).

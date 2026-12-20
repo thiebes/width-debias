@@ -50,5 +50,5 @@ experiments/**/data/
 # Per-scan outputs derived from unpublished measurements; regenerated locally.
 experiments/wse2-strobescat/diagnostics/
 
-# Origin project binaries (raw published-figure data; extracted CSVs are committed)
+# Origin project binaries (raw published-figure data)
 *.opju

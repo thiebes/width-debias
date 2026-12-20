@@ -89,7 +89,7 @@ reference, with a 1000-run calibration and the fixed floor rule
 `genGauss_p1.5`, `genGauss_p4`), `analytical_floor.txt`.
 `per_frame_in_diffusion_experiment.py` prints its table; none is committed. The
 poster figure `poster_panel5_floor.png` (caption
-`poster_panel5_floor_caption.md`) was rendered in July 2026 from the earlier
+`poster_panel5_floor_caption.md`) was rendered in July 2026 from the June 2026
 Gaussian, Voigt, and p = 2 tables (1000-run calibration);
 `render_floor_panel.py` reads the committed tables, so a re-render uses the
 5000-run Gaussian and Voigt tables above.

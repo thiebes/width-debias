@@ -82,7 +82,7 @@ from width_debias.fit import fit_variance as _fit_gaussian  # noqa: E402
 from width_debias.simulate import Experiment  # noqa: E402
 from width_debias.weights import corrected_variance  # noqa: E402
 
-# The power-law fit and its exponent bounds, shared with the legacy bed.
+# The power-law fit and its exponent bounds, shared by the high-N scripts.
 from powerlaw_fit import ALPHA_BOUNDS, fit_msd_powerlaw  # noqa: E402
 
 from br_highn_data import (  # noqa: E402
