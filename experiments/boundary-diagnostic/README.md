@@ -28,16 +28,20 @@ Outputs to repo-root `output/`; committed snapshots are in this folder.
 
 ## Key result + figure
 
-The fit **reflects** rather than clips, so the additive bias model of
-`docs/DERIVATION.md` (Section 1) applies (not Tobit/clipping). Voigt and the
+Over the tested range, per-frame CNR 1 to 30, the fit **reflects** rather than
+clips, so the additive bias model of `docs/DERIVATION.md` (Section 1) applies
+(not Tobit/clipping). The diagnostic does not test below CNR 1. Voigt and the
 generalized-Gaussian p = 1.5 show a minor pile-up at the bound only at CNR 1;
 the script's overall verdict line reads that single CNR 1 row, so it prints "CLIPPING" for them although
 every row from CNR 1.5 up is reflection-like. The flat-topped p = 4 shows no
 pile-up; its mean fitted variance is slightly low at CNR 1 (0.98 sigma_0^2).
 Tables: `diagnose_boundary_genGauss_p1.5.txt`, `diagnose_boundary_genGauss_p4.txt`.
-Figures: `boundary_diagnostic.png`, `boundary_diagnostic_voigt.png`, and
+Figures: `boundary_diagnostic.png` (Gaussian), `boundary_diagnostic_voigt.png`,
+`boundary_diagnostic_generalized_gaussian_p1.5.png`,
+`boundary_diagnostic_generalized_gaussian_p4.png`, and
 `boundary_diagnostic_generalized_gaussian.png` (a p = 2 run, which is a Gaussian
-profile with the generalized-Gaussian fitter's bounds, kept for reference).
+profile with the generalized-Gaussian fitter's bounds, kept for reference). The
+Gaussian and Voigt runs have figures only, no committed tables.
 
 ## Depends on
 
@@ -45,4 +49,4 @@ profile with the generalized-Gaussian fitter's bounds, kept for reference).
 
 ## See also
 
-`docs/DERIVATION.md` section 2.
+`docs/DERIVATION.md` section 1.

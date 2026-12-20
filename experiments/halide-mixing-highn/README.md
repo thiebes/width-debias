@@ -48,8 +48,8 @@ measurement-level key, and the figure shows the joint grid. The x = 0.75
 remainder of 0.025 is resolved. The difference between the two joint-grid
 columns is the shape gap.
 
-The legacy 20k-walker maps do not show this effect because their narrow 150 nm
-window already bounds the wander. DICE is unaffected: it sizes its field of view
+Marc's earlier 20k-walker maps do not show this effect because their narrow
+150 nm window already bounds the wander. DICE is unaffected: it sizes its field of view
 relative to the FWHM, so its effective width bound already scales with the spot.
 The problem is specific to analysing fixed wide-window simulation maps with
 `span^2`.
@@ -217,19 +217,19 @@ walkers (16 distinct realisations of 25,000, averaged) gives a clean reference
 machine (`x_<frac>/collapsed_1d.x_<frac>.npz` in the data root's
 `halide_mixing_highn/` folder); the multi-GB maps of that set are not kept, and
 only the collapsed file and the variance file are read here (`DATASETS.md`).
-The run procedure is in `experiments/halide-mixing-brI-legacy/rerun/README.md`.
-That folder holds `collapse_diffmaps.py`, a rewrite of the collapse step: the
-script that made the profile files is not kept, and the rewrite's profiles
-cannot be verified against them, because the kept 2-D maps are a different
-average (`collapse_check.txt` there).
+The run procedure is in `rerun/README.md` in this folder. `rerun/` holds
+`collapse_diffmaps.py`, a rewrite of the collapse step: the script that made the
+profile files is not kept, and the rewrite's profiles cannot be verified against
+them, because the kept 2-D maps are a different average (`collapse_check.txt`
+there).
 
 Geometry: 600 bins over a 3000 nm window (5 nm/bin), 601 frames at 5 ps to 3.0 ns,
 initial 1-D sigma ~25 nm. The carrier (transport) reference is the particle second
 moment `variance.avg.dat / 2`. It is **Fickian** -- alpha 0.997 / 0.993 / 0.990
 for x = 0.25 / 0.5 / 0.75, with D = 6265 / 2650 / 2352 nm^2/ns^alpha -- D falling
-with Br fraction confirms that mixing inhibits transport. (The legacy maps'
-apparent subdiffusion is a short-window / narrow-box artifact, not real
-transport.)
+with Br fraction confirms that mixing inhibits transport. (The apparent
+subdiffusion of the earlier 20k-walker maps is a short-window / narrow-box
+artifact, not real transport.)
 
 `axis_check.py` (`axis_check.txt`) compares the two projections with that
 reference, on the bin centres and over all frames, through the binned second
@@ -289,6 +289,10 @@ shorter effective window, which is the fair test).
   `axis_check.txt` here. Result in "The bed" above.
 - `br_halide_highn_perframe.png` -- the figure (CNR0 = 15); caption in
   `br_halide_highn_perframe_caption.md`.
+- `powerlaw_fit.py` -- the power-law MSD fit, `fit_msd_powerlaw`, and its
+  exponent bounds, `ALPHA_BOUNDS`, which the scripts share.
+- `rerun/` -- how the 400k-walker maps were made from Marc's simulator
+  (`rerun/README.md`), and the rewrite of the collapse step.
 
 ## Depends on (in the library, not here)
 
@@ -299,8 +303,8 @@ implementation:
   `None` keeps the `span^2` bound.
 - `src/width_debias/models.py` -- `GaussianModel(max_var=...)` forwards it.
 
-The scripts reuse `fit_msd_powerlaw` and its exponent bounds (`ALPHA_BOUNDS`)
-from `experiments/halide-mixing-brI-legacy/br_halide_validation.py`, and the
+The scripts share `fit_msd_powerlaw` and its exponent bounds (`ALPHA_BOUNDS`)
+from `powerlaw_fit.py`, and the
 loader reads its folder through `scripts/collaborator_data.py` (the data root and its folders).
 
 ## Running
@@ -324,7 +328,3 @@ to the repo's `output/` (not tracked); `render_perframe_figure.py` writes the
 committed figure and table into this folder. `br_halide_highn_validation.py`
 writes its committed table into this folder, and its working figure and cached
 calibration to `output/`.
-
-## See also
-
-- `experiments/halide-mixing-brI-legacy/` (the legacy 20k-walker bed).

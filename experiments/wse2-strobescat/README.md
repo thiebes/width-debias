@@ -21,11 +21,11 @@ establish what the correction does on real measurements.
   re-zeroing and are not used; other WSe2 power dates are clean (both sweeps
   agree).
 - **What the correction does on real data (not a validation).** The
-  corrected/naive D ratio is about 1.00 for high-CNR measurements and 0.95 to
-  0.99 where the fit reaches per-frame CNR of about 1.4 to 2.5
-  (`diagnostics/index.md`). These ratios were made with the former width
-  fit, which stopped before converging on profiles as small as these
-  (#35); #40 regenerates them. A ratio below 1 that grows as CNR falls follows from
+  corrected/naive D ratio is close to 1 for high-CNR measurements and falls
+  below 1 where the fit reaches low per-frame CNR (`diagnostics/index.md`).
+  Those ratios were made with the former width fit, which stopped before
+  converging on profiles as small as these (#35); #40 regenerates them. A
+  ratio below 1 that grows as CNR falls follows from
   the construction (the subtracted bias is positive and increases as CNR falls),
   so it does not show that the corrected D is closer to the true D. No
   independent reference D exists for these scans yet, and no SE is computed for
@@ -69,13 +69,13 @@ tested the combination on the four validation shapes.
   noise, so it tests whether keying on the frame's own estimate is the cause.
   It adds a decay-trend model with its own assumptions, so it serves as a
   diagnostic, and the pipeline keys on the per-frame estimate.
-- **On the measured scans the effect is small**: only 0.035 of the retained
-  frames (18 included stroboSCAT scans) are below CNR 2.
+- **On the measured scans the effect is small**: few of the retained frames
+  are below CNR 2.
 - **fft-cnr version.** Use fft-cnr 0.3.3 or later, the first PyPI release
   that carries commit 69cd361 (0.3.2 is tagged but not published). Earlier
   versions return occasional runaway generalized-Gaussian fits on frames below
-  CNR 1 (CNR of tens to thousands); two of the 187 stroboSCAT scans pass the
-  triage screen only with the fix, because a runaway frame makes their merged D
+  CNR 1 (CNR of tens to thousands); some stroboSCAT scans pass the triage
+  screen only with the fix, because a runaway frame makes their merged D
   negative. `pyproject.toml` requires `fft-cnr>=0.3.3`, and `uv.lock` pins the
   PyPI release with its hash.
 
@@ -96,8 +96,8 @@ tested the combination on the four validation shapes.
 - `realdata_early_cut_plots.py` -- early-time (manual cutoff) MSD plots.
 - `render_recovery_demo.py` -- the simulated recovery figures (benefit frame +
   distribution), where the truth is known.
-- `render_realdata_panel.py` -- the real-data panel
-  (`realdata_panel_MoSSe-26_32.png`).
+- `render_realdata_panel.py` -- the real-data panel for one MoSSe alloy
+  measurement (`diagnostics/realdata_panel_MoSSe-26_32.png`).
 
 ## Data
 
@@ -134,18 +134,13 @@ CPU contention.
   look unusable; the ensemble distribution recentered on truth.
 - Limitation: `diagnostics/_frame_ladder/5_cnr00.5_*` -- over-subtraction
   below the cutoff.
-- **Real-data panel: `realdata_panel_MoSSe-26_32.png`** (caption
-  `realdata_panel_MoSSe-26_32_caption.md`) -- the correction on the clean
-  **MoSSe alloy** `26_32/250716` (sample `250716_MoSSe_mystery`, **not WSe2**),
-  de-parity merged, in physical um^2 (0.060 um per px). The panel fits the early
-  diffusive window (t <= 2 ns): naive D 0.0116 -> corrected 0.0113 um^2/ns
-  (ratio 0.97). The de-parity diagnostics over the retained range (tail cut at
-  4.8 ns; `diagnostics/index.md`) give 1.480 -> 1.401 px^2/ns, that is
-  0.0053 -> 0.0050 um^2/ns (ratio 0.95), with the change concentrated in the
-  low-CNR late frames. Neither number has an SE, and neither is validated against
-  an independent reference (see Key findings). Rendered by
-  `render_realdata_panel.py`. The WSe2 `Power_var/250224/0.020` scan
-  is not used: it is degenerate (negative D) under per-sweep re-zeroing.
+- Real-data panel: `diagnostics/realdata_panel_MoSSe-26_32.png`, rendered by
+  `render_realdata_panel.py` -- the correction on the clean **MoSSe alloy**
+  `26_32/250716` (**not WSe2**), de-parity merged, in physical μm² (0.060 μm
+  per px), over the early diffusive window (t <= 2 ns). It has no SE and is not
+  validated against an independent reference (see Key findings). The WSe2
+  `Power_var/250224/0.020` scan is not used: it is degenerate (negative D)
+  under per-sweep re-zeroing.
 - Per-measurement views: `diagnostics/<measurement>/msd_enrique_pipeline.png`,
   `msd_deparity.png`; summary in `diagnostics/index.md`. Reported in px^2 or
   um^2; the pixel is 0.060 um at the sample for every scan (Enrique Arévalo
@@ -162,8 +157,7 @@ CPU contention.
 
 ## Depends on
 
-`width_debias` (`calibration`, `truncation`, `weights`, `cnr`, `fit`,
-`noise`). `fft-cnr` for per-frame CNR. The diagnostic scripts share
+`width_debias` (`calibrate_d_free`, `GaussianModel`, `bias_lookup`, `fit`). `fft-cnr` for per-frame CNR. The diagnostic scripts share
 `realdata_diagnostics.py` (local sibling), which reads the scans through
 `scripts/collaborator_data.py` (the data root and its folders).
 

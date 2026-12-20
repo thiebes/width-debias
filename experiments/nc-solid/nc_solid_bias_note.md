@@ -4,7 +4,9 @@ Technical note on the width-debias method applied to the disordered perovskite
 nanocrystal-solid simulations (Marc Meléndez's maps from the Solari et al.
 hopping model, made for this work; not the runs behind the paper's Fig. 5).
 Numbers and figures are produced by [`nc_solid_alpha_vs_cnr.py`](nc_solid_alpha_vs_cnr.py)
-(1000 noise realisations per cell); figures are written to `output/`.
+(1000 noise realisations per cell); figures are written to `output/`. The
+numbers come from a June 2026 run (code before 0.4.0); its tables and figures
+are not committed.
 
 ## Summary
 
@@ -13,8 +15,9 @@ mis-estimates the transport exponent α when the per-frame contrast-to-noise
 ratio (CNR) is low. We build a Gaussian test bed whose per-frame width is taken
 from the nanocrystal-solid maps, so its true exponent is subdiffusive (α ≈ 0.88)
 and exactly known. Under white measurement noise a standard all-frames fit reads
-the motion as ballistic (α at the fit ceiling of 2) until the initial CNR exceeds
-roughly 50. The bias direction is fixed: it always
+the motion as ballistic (α at the fit ceiling of 2) below an initial CNR of about
+12, and returns the subdiffusive exponent only from an initial CNR of about 35 to
+50. The bias direction is fixed: it always
 raises the apparent exponent. It can therefore hide subdiffusion but cannot
 manufacture it, so a measured subdiffusive exponent is robust to this effect.
 The size of the bias is set by the constant, signal-independent part of the
@@ -184,9 +187,8 @@ near-Gaussian (generalized-Gaussian shape exponent p ≈ 1.9 to 2.0, kurtosis �
 so the fitted Gaussian and the actual profile agree, and the bias measured on the
 Gaussian bed is representative. On a strongly non-Gaussian profile the truncation
 bias could differ, and the bed would have to be built differently — either from a
-shape-matched fit or, more cleanly, from a model run at high walker count (the
-re-implemented hopping model in `nc_solid_sim.py` does this without any shape
-assumption).
+shape-matched fit or, more cleanly, from a model run at high walker count, which
+needs no shape assumption.
 
 ## Limits
 

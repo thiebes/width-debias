@@ -40,7 +40,9 @@ BLUE = "#0077c8"       # corrected (filled)
 GRAY = "0.6"
 INCH = 1 / 2.54
 T_FIT = 2.0            # early diffusive window (ns) shown and fit
-OUT = os.path.join(os.path.dirname(__file__),
+# Written under diagnostics/, which is not tracked: the panel is derived from
+# unpublished scans.
+OUT = os.path.join(os.path.dirname(__file__), "diagnostics",
                    "realdata_panel_MoSSe-26_32.png")
 
 

@@ -12,7 +12,7 @@ The reference is ``case.var_true``, the second moment of the PL profile. It is
 emission-weighted: each population counts by its emitted intensity, not by its
 carrier number, so it equals the carrier second moment only when every
 population has the same emission rate per carrier, which is not the case here.
-Reaching the carrier moment needs the forward model (as on the Saha bed); this
+Reaching the carrier moment needs the forward model; this
 script scores the width-extraction stage against the PL moment only. The
 profile is a mixture, so no single peaked shape matches it. Two paths are
 reported:
@@ -24,8 +24,8 @@ reported:
     On these maps that cost is severe -- under realistic noise the cross-seed
     SD reaches order 1e5 μm² and the NaN fraction about 0.2, so the bare moment
     is not usable here. The practical path to the carrier distribution for this
-    mixture is the forward fit of the reaction-diffusion model (paper-scope, as
-    on the Saha bed), not the bare moment.
+    mixture is the forward fit of the reaction-diffusion model (paper-scope),
+    not the bare moment.
   * **Single-shape fits + correction.** A Gaussian, Voigt, or
     generalized-Gaussian fit, each with its joint (CNR, sigma^2) calibration on
     Marc's geometry. The generalized-Gaussian arm is

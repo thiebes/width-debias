@@ -1,8 +1,7 @@
 """Validate the 1-D D-free lookup on the high-statistics Br-I maps.
 
-The companion to ``halide-mixing-brI-legacy/br_halide_validation.py``, run on
-the clean 400k-walker re-simulation (``br_highn_data.py``). The lookup under
-test is the package's recommended 1-D path, ``calibrate_d_free``: one
+The bed is the clean 400k-walker re-simulation (``br_highn_data.py``). The
+lookup under test is the package's recommended 1-D path, ``calibrate_d_free``: one
 calibration at D = 0 and the initial width sigma_0, read by the per-frame CNR
 alone. On this bed the width grows over the fitted frames, and at a given CNR
 the bias grows with the width (in proportion to sigma to leading order, at a
@@ -74,7 +73,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "halide-mixing-brI-legacy"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from width_debias import GaussianModel, calibrate_d_free  # noqa: E402
@@ -85,7 +83,7 @@ from width_debias.simulate import Experiment  # noqa: E402
 from width_debias.weights import corrected_variance  # noqa: E402
 
 # The power-law fit and its exponent bounds, shared with the legacy bed.
-from br_halide_validation import ALPHA_BOUNDS, fit_msd_powerlaw  # noqa: E402
+from powerlaw_fit import ALPHA_BOUNDS, fit_msd_powerlaw  # noqa: E402
 
 from br_highn_data import (  # noqa: E402
     INTRINSIC_PEAK_CNR, MAP_DIR, SIGMA0_HINT_NM, load_all)

@@ -51,9 +51,8 @@ white calibration must not be applied to shot data: it over-subtracts, D goes
 negative at CNR_0 3, and its score stays at 0.21 to 0.35 at every read-noise
 level, against 0.098 on white data. The metric is unsigned and includes Monte
 Carlo noise, so an unbiased estimator does not score zero; neither table gives
-standard errors. Figures: `read_floor_sweep.png` (caption
-`read_floor_sweep_caption.md`) and `fftcnr_white_vs_shot.png` (from
-`scripts/poster_figures.py`).
+standard errors. Figure: `read_floor_sweep.png` (caption
+`read_floor_sweep_caption.md`).
 
 ## Depends on
 

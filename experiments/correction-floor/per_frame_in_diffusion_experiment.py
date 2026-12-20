@@ -21,7 +21,7 @@ Wall time estimate: ~2 hours for all three shapes (Voigt is the slow one).
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/per_frame_dense.py
+    .venv/Scripts/python.exe experiments/correction-floor/per_frame_in_diffusion_experiment.py
 """
 from __future__ import annotations
 

@@ -13,10 +13,9 @@ Windows. Outputs go to `output/` with matching base names.
   data: the folder `WIDTH_DEBIAS_DATA_ROOT` names (`~` and relative paths are
   resolved), or else `data/` at the repository root (ignored by git), and the
   fixed folders inside it (`stroboscat_scans/`, `simulated_map/`,
-  `halide_mixing/`, `halide_mixing_highn/`, `cspbbr_sample_1/`). The loaders of
-  `nc-solid`, the two halide-mixing sets and `wse2-strobescat`, and the
-  `cspbbr-strobescat` driver, import it; each set's `DATASETS.md` lists the
-  files its folder holds. Result files of a forthcoming study are read
+  `halide_mixing/`, `halide_mixing_highn/`). The loaders of `nc-solid`,
+  `halide-mixing-highn`, and `wse2-strobescat` import it; each set's
+  `DATASETS.md` lists the files its folder holds. Result files of a forthcoming study are read
   from `WIDTH_DEBIAS_EXTERNAL_RESULTS` instead (below).
 
 ## Calibration tooling
@@ -31,9 +30,9 @@ Windows. Outputs go to `output/` with matching base names.
 - **`plot_calibration.py <calibration.npz>`** -- diagnostic heatmaps of a saved
   joint calibration (the `sigma2_bias` and `rel_variance` surfaces, with a data
   trajectory overlaid when applicable).
-- **`run_calibration.sh`** -- the generic calibration runner the per-set runners
-  call (for example `experiments/cspbbr-strobescat/run_cspbbr_calibration.sh`).
-  See [`docs/calibration_runs.md`](../docs/calibration_runs.md).
+- **`run_calibration.sh`** -- the generic calibration runner: it pins the BLAS
+  threads and forwards its arguments to `build_calibration.py`. See
+  [`docs/calibration_runs.md`](../docs/calibration_runs.md).
 
 ## Release checks
 

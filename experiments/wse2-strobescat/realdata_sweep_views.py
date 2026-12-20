@@ -19,7 +19,7 @@ original global-baseline ``msd_corrected.png`` is left untouched for comparison.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/realdata_sweep_views.py
+    .venv/Scripts/python.exe experiments/wse2-strobescat/realdata_sweep_views.py
 """
 from __future__ import annotations
 

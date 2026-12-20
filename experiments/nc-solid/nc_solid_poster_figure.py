@@ -32,7 +32,7 @@ per-CNR_0 progress line (elapsed + ETA)::
     $env:WIDTH_DEBIAS_WORKERS = 4       # PowerShell; physical-core count
     $env:OPENBLAS_NUM_THREADS = 1
     $env:OMP_NUM_THREADS = 1
-    .venv/Scripts/python.exe scripts/nc_solid_poster_figure.py
+    .venv/Scripts/python.exe experiments/nc-solid/nc_solid_poster_figure.py
 
 The two sweeps cache to ``output/nc_solid_poster_{figure,inset}.npz``; with both
 present the script only redraws (delete a cache to recompute). Outputs

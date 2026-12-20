@@ -8,7 +8,7 @@ from the analysis file; nothing is re-fit.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/realdata_frame_ladder.py
+    .venv/Scripts/python.exe experiments/wse2-strobescat/realdata_frame_ladder.py
 """
 from __future__ import annotations
 

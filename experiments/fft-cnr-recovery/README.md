@@ -1,14 +1,14 @@
 # fft-cnr-recovery
 
 **Purpose** -- show that the per-frame CNR the correction consumes is itself
-measurable, by recovering the true CNR from noisy profiles with the open-source
-fft-cnr estimator. The estimates come from a forthcoming study of the
+measurable, by recovering the nominal CNR from noisy profiles with the
+open-source fft-cnr estimator. The estimates come from a forthcoming study of the
 estimator; this set replots them in the repository's figure palette.
 
 **Contents**
 
 - `build_fft_cnr_recovery_figure.py` -- reduces the external full-trial array
-  to a small per-(N, CNR) summary and plots the recovered-vs-true CNR figure in
+  to a small per-(N, CNR) summary and plots the recovered-vs-nominal CNR figure in
   the Spanish-flag palette.
 - `fft_cnr_recovery_summary.npz` -- committed small derived artifact: per-(N, CNR)
   median and 25/75, 5/95 percentiles over the 1000 trials (~120 floats).
@@ -29,8 +29,15 @@ the source array.
 
 **Key result + figure** -- the fft-cnr 0.4.0 estimate sits on the 1:1 line from
 CNR = 2 to 100 across window sizes N = 128-1024: in every cell the median over the
-1000 trials lies on the true CNR. Figure `fft_cnr_recovery.png`, caption
-`fft_cnr_recovery_caption.md`.
+1000 trials lies on the nominal CNR. Figure `fft_cnr_recovery.png`, caption
+`fft_cnr_recovery_caption.md`. The summary and figure are kept as made with
+fft-cnr 0.4.0; the package's `cnr` extra requires fft-cnr 0.4.3 or later.
+
+The correction does not subtract at a single-frame estimate, even one whose
+median lies on the nominal CNR: it subtracts at the series CNR (`series_cnr`),
+and the single-frame CNR serves for the weights alone where the lowest
+per-frame CNR in the fit is about 8 or more (root README, "Which per-frame
+CNR: single-frame or series").
 
 **Depends on** -- no in-repo helpers; reads the external result array only to
 rebuild the summary and, when the array is available, to check its hash against

@@ -36,7 +36,6 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "halide-mixing-brI-legacy"))
 sys.path.insert(0, os.path.dirname(__file__))
 
 from width_debias import (CalibrationGrid, GaussianModel,  # noqa: E402
@@ -48,7 +47,7 @@ from width_debias.bias_lookup import BiasLookup  # noqa: E402
 from width_debias.validate import calibrate  # noqa: E402
 from width_debias.weights import corrected_variance  # noqa: E402
 
-from br_halide_validation import fit_msd_powerlaw  # noqa: E402
+from powerlaw_fit import fit_msd_powerlaw  # noqa: E402
 # The width-fit bound (max_var = (G * sigma0)^2, G = 12), the bounded fit and
 # the per-frame cutoff live with the 1-D validation, so every high-N script
 # fits with one bound and one cutoff.

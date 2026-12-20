@@ -5,7 +5,7 @@ frame carries Poisson sampling noise that, read off the peak, sets an intrinsic
 contrast-to-noise floor (~30) right inside the CNR range we want to test. To get
 a clean ground-truth profile with no shape assumption, Marc's simulator was
 re-run at high walker count and the independent instances averaged (the run
-procedure is in ``experiments/halide-mixing-brI-legacy/rerun/README.md``). The
+procedure is in ``rerun/README.md`` in this folder). The
 files are read from the ``halide_mixing_highn/`` folder of the data root
 (``scripts/collaborator_data.py``). The 2-D averaged map was collapsed to 1-D on
 the run machine (``collapsed_1d.x_<frac>.npz``: the ``prof_x``/``prof_y``
@@ -68,9 +68,8 @@ DEFAULT_TAU_NS = 1.0
 class BrCase:
     """One Br-fraction map: geometry, decay-weighted 1-D profiles, carrier truth.
 
-    Mirrors the dataclass of the legacy ``experiments/halide-mixing-brI-legacy/br_data``
-    loader (identical field names), so the validation pipeline consumes either
-    interchangeably; defined here to keep this study folder self-contained.
+    The field names match the loader of the earlier 20,000-walker maps, so the
+    validation pipeline written for those maps consumes these unchanged.
     """
     name: str
     x: np.ndarray          # spatial axis (centred), nm

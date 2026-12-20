@@ -10,9 +10,10 @@ pixel grid and peak CNR scales with the width as the Fisher width table says.
 
 ## Status
 
-Run 2026-10-28. `calibrate_fisher` did not pass the switch criterion (it passed
-on the Gaussian only), so `calibrate_d_free` stays the recommended path. Scope:
-paper. The switch criterion below was written before any full-budget result
+Run 2026-10-28 on the code before the 0.4.0 tag, and kept as run: a
+pre-registered test is not rerun to update it. `calibrate_fisher` did not pass
+the switch criterion (it passed on the Gaussian only), so `calibrate_d_free`
+stays the recommended path. Scope: paper. The switch criterion below was written before any full-budget result
 existed and is not changed after the run. It was amended once before the run
 (see Amendment); the criteria and their bands are unchanged.
 
@@ -157,7 +158,9 @@ cells).
   for p = 4, against 0.01 to 1 for the Gaussian). The reported covariance
   treats that choice as fixed, so it leaves out the scatter the choice adds.
   The fixed value in the diagnostic is the median over the same 64 draws, so
-  the diagnostic shows where the error is, not a validated fix.
+  the diagnostic shows where the error is, not a validated fix. A second
+  candidate, not measured, is the zero calibration SE above the spline's knee
+  together with a fixed asymptote that is not the Voigt one (#6).
 
 Turning this into a passing calibration would need a stable smoothing choice
 (for example restricted maximum likelihood, or one value per shape fixed from
@@ -184,7 +187,9 @@ cells with CNR >= 1:
 
 The ratio of measured bias to the leading term does not collapse onto one curve
 in S (at S of 5 to 7 it reads 0.57 to 2.06 across widths for the Gaussian, each
-+/- 0.3 to 0.4). Width scaling stays off.
++/- 0.3 to 0.4). Width scaling stays off. This is a statement about one
+calibration at sigma_0 rescaled to other widths; the leading term itself
+follows the exact Fisher value at each width (`experiments/closed-form-scaling`).
 
 ## Depends on
 
@@ -194,7 +199,7 @@ in S (at S of 5 to 7 it reads 0.57 to 2.06 across widths for the Gaussian, each
 
 ## See also
 
-`docs/DERIVATION.md` (sections 2, 8, 9); `docs/STATUS.md` 2026-10-27;
+`docs/DERIVATION.md` (sections 2, 8, 9);
 `experiments/correction-floor/analytical_floor.py` (the earlier, Monte Carlo
 estimate of the bias scale); `experiments/dfree-calibration/` (the raw path's
 validation).

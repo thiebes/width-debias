@@ -15,7 +15,7 @@ removes.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/realdata_early_cut_plots.py
+    .venv/Scripts/python.exe experiments/wse2-strobescat/realdata_early_cut_plots.py
 """
 from __future__ import annotations
 

@@ -27,7 +27,7 @@ bi-exponential with different fast/slow splits):
 
 Run from the repository root::
 
-    .venv/Scripts/python.exe scripts/multiexp_decay.py
+    .venv/Scripts/python.exe experiments/multiexp-decay/multiexp_decay.py
 
 Set ``WIDTH_DEBIAS_WORKERS=0`` to use all cores. Reuses the standard-geometry
 D-free Gaussian calibration cached by ``subdiffusive_alpha.py``

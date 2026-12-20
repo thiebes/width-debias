@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if not (ROOT / "experiments").is_dir():
     pytest.skip("needs a full checkout of the repository (experiments/ is absent)",
                 allow_module_level=True)
-SCRIPT = ROOT / "experiments" / "halide-mixing-brI-legacy" / "rerun" / "run_instances.sh"
+SCRIPT = ROOT / "experiments" / "halide-mixing-highn" / "rerun" / "run_instances.sh"
 FRAC = "0.25"
 PARAMS = """x       0.25        # Fraction of Br atoms
 tsamp   0.005       # Sampling time [ns]

@@ -18,7 +18,7 @@ Writes ``triage_deparity.csv`` to the WIP area and prints the ranked head.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/realdata_triage.py
+    .venv/Scripts/python.exe experiments/wse2-strobescat/realdata_triage.py
 """
 from __future__ import annotations
 
