@@ -34,8 +34,9 @@ matches the committed tables. The package changes only in one docstring.
     tests, per-frame CNR 1 to 30 (README, `docs/DERIVATION.md`, the repository
     map, the set README).
   - The README no longer cites the nanocrystal-solid bed as exponent
-    recovery without qualification: on the de-noised maps the corrected
-    exponent stays within 0.009 of the reference from an initial CNR of 30,
+    recovery without qualification: on the de-noised small (C16) map, in a
+    June 2026 run, the corrected exponent stays within 0.009 of the reference
+    from an initial CNR of 30,
     and on the raw maps the correction does not rescue the low-CNR cells. The
     set README and the repository map give the raw-map exponents as the table
     prints them, and the bias note's summary matches its body.
@@ -54,6 +55,9 @@ matches the committed tables. The package changes only in one docstring.
 - `wse2-strobescat` states its real-data findings in words; the per-scan
   numbers stay in the untracked `diagnostics/`.
 - Script docstrings give run paths under `experiments/`.
+- `tests/test_quoted_numbers.py` checks the values this entry quotes outside
+  their set folders against their tables, and retires the superseded
+  efficiency range.
 
 ## [0.9.0] - 2026-12-17
 

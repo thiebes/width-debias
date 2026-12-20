@@ -20,9 +20,12 @@ divided by sqrt(CRLB), for three arms:
 
 * ``library`` -- subtract with the library's weights (per-frame variance
   from the D-free calibration);
-* ``oracle``  -- the same corrected points weighted by the inverse per-frame
-  CRLB, the weights the bound itself implies; the gap between the two arms is
-  the cost of the weights, the remainder is the cost of the width fit;
+* ``oracle``  -- the same corrected MSD points with MSD-point weights built
+  from the exact per-frame Cramer-Rao variances V_i of the fitted mean squared
+  width (``fisher.per_frame_crlb``), 1 / (V_i + V_0) with frame 0 at weight
+  0. It shows what that weight form reaches with exact variances: it treats
+  the MSD points as independent and leaves frame 0 out of the slope, so it
+  stays above the bound;
 * ``robust``  -- the library arm's interquartile range / 1.349, because at low
   CNR a few heavy-tailed fits dominate the SD;
 * ``width``   -- the corrected widths fitted against time directly, every frame

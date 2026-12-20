@@ -1,7 +1,7 @@
 """Real-data panel: de-parity merged, early diffusive window (t <= T_FIT),
 in physical um^2 units.
 
-MoSSe alloy (Enrique's `mixed_tmdc/26_32/250716`, sample "250716_MoSSe_mystery").
+MoSSe alloy (Enrique's `mixed_tmdc/26_32/250716`).
 De-parity merged reduction (each interleaved sweep re-zeroed to its own t0),
 converted to um^2 with the 0.060 um pixel (``UM_PER_PX``;
 not the ratio of his sigma(um) to the px fit, which depends on the fit).
@@ -147,7 +147,7 @@ def plot(r):
 def main():
     r = build()
     plot(r)
-    print(f"material: MoSSe alloy (250716_MoSSe_mystery)")
+    print("material: MoSSe alloy (mixed_tmdc/26_32/250716)")
     print(f"scale = {r['scale']:.5f} um^2/px^2 ; noise law {r['nl']}")
     fm = r["fit_mask"]
     print(f"fit over CNR>={FLOOR} & t<={T_FIT}ns: naive D = {r['D_n']:.4f}  "

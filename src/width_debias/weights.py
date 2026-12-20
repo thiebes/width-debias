@@ -255,9 +255,10 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     ``1 / (Var_i + Var_0)`` with frame 0 at weight 0, treat the points as
     independent and leave the best-measured frame out of the slope: even with
     the exact per-frame Cramer-Rao variances they reach only 1.31 to 1.44 x
-    sqrt(CRLB) at CNR_0 34 to 90 (the same table's oracle arm). ``ols`` keeps unit weights on the MSD points with frame
-    0 at weight 0, and a 1-D model saved without a ``framevar_grid`` uses the
-    MSD-point weights (it has no per-frame variance to weight by).
+    sqrt(CRLB) at CNR_0 34 to 90 (the oracle arm of ``efficiency_check.py``'s
+    table). ``ols`` keeps unit weights on the MSD points with frame 0 at weight
+    0, and a 1-D model saved without a ``framevar_grid`` uses the MSD-point
+    weights (it has no per-frame variance to weight by).
 
     ``key_sigma2`` is a measurement-level stand-in for each frame's fitted
     width, smoothed across the measurement (for example a robust line through

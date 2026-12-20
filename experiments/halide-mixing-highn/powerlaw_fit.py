@@ -1,4 +1,12 @@
-"""The field-standard power-law fit of the MSD, MSD = 2 D t^alpha, that the high-N scripts share."""
+"""The field-standard power-law fit of the MSD, MSD = 2 D t^alpha, that the high-N scripts share.
+
+The committed high-N tables were made with exactly this function, including its
+starting point and its exponent bounds, so it stays identical to them: merging
+it with the similar fits in other sets (which start D from a different floor)
+could move those tables. The exponent bounds keep the fit away from
+unphysical values; a fit that stops at 2.0 reads as pinned at the ballistic
+limit, not as a measurement.
+"""
 from __future__ import annotations
 
 import numpy as np

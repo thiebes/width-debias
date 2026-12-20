@@ -29,3 +29,10 @@ The averaged 2-D maps of the 16-realisation set, the 11 instances added per
 fraction, the log of the top-up, and the script that made the collapsed profiles
 are not kept, so the collapsed profiles cannot be re-derived from the files
 above; the rerun README gives the check (`collapse_check.txt`).
+
+## Simulator inputs (for `rerun/` only)
+
+The re-run takes Marc's simulator binary, lattice files, and parameter files
+from the `halide_mixing/` folder of the data root, one subfolder
+`BrI_x_<frac>/` per Br fraction. No analysis script reads that folder;
+`rerun/README.md` lists the files and their SHA-256 hashes.

@@ -25,16 +25,15 @@ Units (important)
 -----------------
 The pixel is ``UM_PER_PX`` = 0.060 um at the sample for every scan. Do not derive the scale from his files: the ``X(um)`` array steps by
 0.0036 = 0.060^2 (the pixel size applied twice when the file was written), and
-the ratio of his fitted ``sigmas(um)`` to our px fit is not a calibration (its
-per-scan median ranges from 0.065 to 0.089 um/px and depends on the fit model
-and window). The diagnostics here report **px^2**; multiply by ``UM_PER_PX**2``
-for um^2. The naive per-point error uses his scale-free relative error
-``err_sigma/sigma``.
+the ratio of his fitted ``sigmas(um)`` to our px fit is not a calibration (it
+depends on the fit model and window). The diagnostics here report **px^2**;
+multiply by ``UM_PER_PX**2`` for um^2. The naive per-point error uses his
+scale-free relative error ``err_sigma/sigma``.
 
 Caveats surfaced for review (not silently handled)
 --------------------------------------------------
 * The even/odd ON/OFF parity oscillation is present in his widths (the
-  interleaved fine-delay batch reads ~2x wider); all frames are kept and the
+  interleaved fine-delay batch reads wider); all frames are kept and the
   oscillation is shown, never smoothed.
 * The corrected per-point SE currently carries only the naive fit SE; the
   calibration's MC error on ``var_bias`` is not propagated, and its size has

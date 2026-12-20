@@ -6,13 +6,12 @@ The high-N bed is analysed in one dimension (``br_highn_data.py`` reads
 float32 bins (601 frames of 600 x 600, about 865 MB, in the high-N run), is
 collapsed once into a small file. The map is normalised per frame, so each
 projection already sums to 1 and is not renormalised. A frame's rows are y and
-its columns x, so ``prof_x`` sums over the rows, as ``br_data.py`` does for this
-simulator's maps. The map is memory-mapped and summed one frame at a time, so
-memory stays at about one frame.
+its columns x, so ``prof_x`` sums over the rows. The map is memory-mapped and
+summed one frame at a time, so memory stays at about one frame.
 
 The x grid is ``linspace(-L/2, L/2, n)`` for a window L and n bins, the
-convention of ``br_data.py`` (and of the diffmap loaders ``nc_data.py`` and
-``marc_data.py``); its spacing L/(n - 1) is slightly wider than the bin width L/n.
+convention of the diffmap loaders ``nc_data.py`` and ``marc_data.py``; its
+spacing L/(n - 1) is slightly wider than the bin width L/n.
 
 The script that made the existing profile files is not kept. This one was
 written afterwards to match their grids, metadata and key order. Its profiles

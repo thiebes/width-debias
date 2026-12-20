@@ -13,9 +13,10 @@ pixel grid and peak CNR scales with the width as the Fisher width table says.
 Run 2026-10-28 on the code before the 0.4.0 tag, and kept as run: a
 pre-registered test is not rerun to update it. `calibrate_fisher` did not pass
 the switch criterion (it passed on the Gaussian only), so `calibrate_d_free`
-stays the recommended path. Scope: paper. The switch criterion below was written before any full-budget result
-existed and is not changed after the run. It was amended once before the run
-(see Amendment); the criteria and their bands are unchanged.
+stays the recommended path. Scope: paper. The switch criterion below was written
+before any full-budget result existed and is not changed after the run. It was
+amended once before the run (see Amendment); the criteria and their bands are
+unchanged.
 
 ## Contents
 

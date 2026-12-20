@@ -10,9 +10,10 @@ mass above about 1 (Section 3). The correction itself works down to a CNR of
 about 1 per profile (Section 9, the per-profile floor). From a per-frame CNR
 of 30 down to 1, the lowest it tests,
 `experiments/boundary-diagnostic/diagnose_boundary.py` found the distribution
-of the fitted mean squared width interior and right-skewed for the Gaussian,
-Voigt, and generalized-Gaussian p = 1.5 and p = 4 fits, with a small pile-up at
-the bound only at CNR 1, for Voigt and p = 1.5 — **reflection, not clipping**.
+of the fitted mean squared width interior for the Gaussian, Voigt, and
+generalized-Gaussian p = 1.5 and p = 4 fits, right-skewed at low CNR and
+near-Gaussian at high CNR, with a small pile-up at the bound only at CNR 1, for
+Voigt and p = 1.5 — **reflection, not clipping**.
 The model below holds with or without the bound, and in the model the
 reflection does not change the result (Section 1).
 
@@ -445,7 +446,9 @@ grows over the measurement it provides the width-scaled 1-D lookup
   `experiments/multiexp-decay/multiexp_decay.py` (the `MultiExpExperiment` bed)
   confirms the per-frame residual collapses across single- and bi-exponential
   decay for per-frame CNR ≥ 1 (across-law spread ≤ 0.012 σ_0²) and corrected D
-  stays within 0.93 to 1.06 of D_ref over CNR₀ 8 to 90 for three decay laws.
+  stays within 0.93 to 1.06 of D_ref over CNR₀ 8 to 90 for three decay laws,
+  with every frame kept (so the single-exponential cells at CNR₀ 8 to 16 include
+  frames below per-frame CNR 1).
   Thresholds quoted in the *initial* CNR₀ (the §9 design rule `CNR₀ ≳
   exp(t_max/τ)`) are specific to a single-exponential decay and to a peak that
   falls with the decay alone; the invariant form is the per-frame `CNR ≳ 1` of

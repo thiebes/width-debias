@@ -33,11 +33,11 @@ CNR = 2 to 100 across window sizes N = 128-1024: in every cell the median over t
 `fft_cnr_recovery_caption.md`. The summary and figure are kept as made with
 fft-cnr 0.4.0; the package's `cnr` extra requires fft-cnr 0.4.3 or later.
 
-The correction does not subtract at a single-frame estimate, even one whose
-median lies on the nominal CNR: it subtracts at the series CNR (`series_cnr`),
-and the single-frame CNR serves for the weights alone where the lowest
-per-frame CNR in the fit is about 8 or more (root README, "Which per-frame
-CNR: single-frame or series").
+Do not subtract at a single-frame estimate, even one whose median lies on the
+nominal CNR: subtract at the series CNR (`series_cnr`), and use the
+single-frame CNR for the weights alone where the lowest per-frame CNR in the
+fit is about 8 or more. That threshold comes from a forthcoming study (root
+README, "Which per-frame CNR: single-frame or series").
 
 **Depends on** -- no in-repo helpers; reads the external result array only to
 rebuild the summary and, when the array is available, to check its hash against

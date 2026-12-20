@@ -533,6 +533,114 @@ def _closed_form_chi2_range() -> tuple[str, ...]:
     return str(min(values)), str(max(values))
 
 
+def _crlb_oracle() -> tuple[str, ...]:
+    """Range of the oracle arm's spread over sqrt(CRLB) from CNR_0 34, four shapes,
+    all frames and frames with CNR >= 1: MSD-point weights with exact variances."""
+    path = "experiments/crlb-precision/efficiency_check.txt"
+    values = [v for spec in EFFICIENCY_SPECS
+              for title in ("[all frames] oracle-weight SD",
+                            "[frames with CNR >= 1] oracle-weight SD")
+              for v in _matrix_values(_section(_read(path), f"=== {spec}:", "=== ", path),
+                                      title, Decimal(34), path)]
+    return _rounded(min(values), 2), _rounded(max(values), 2)
+
+
+def _plain(value: Decimal) -> str:
+    """A table value as prose prints it: "1.0" as "1", "1.5" as "1.5"."""
+    return str(int(value)) if value == value.to_integral_value() else str(value.normalize())
+
+
+def _boundary_grid() -> tuple[str, ...]:
+    """Lowest and highest per-frame CNR of the boundary diagnostic, from both tables."""
+    ends = set()
+    for shape in ("genGauss_p1.5", "genGauss_p4"):
+        path = f"experiments/boundary-diagnostic/diagnose_boundary_{shape}.txt"
+        cnr = [Decimal(c) for c in re.findall(r"^\s+([\d.]+)\s+[\d.]+\s+[\d.]+\s+-?[\d.]+"
+                                              r"\s+[\d.]+\s+\d+%", _read(path), re.M)]
+        assert cnr, f"{path}: no CNR rows"
+        ends.add((min(cnr), max(cnr)))
+    assert len(ends) == 1, f"the boundary tables cover different grids: {ends}"
+    low, high = ends.pop()
+    return _plain(low), _plain(high)
+
+
+def _nc_poster() -> tuple[Decimal, list[tuple[str, Decimal]]]:
+    """The de-noised poster run: its nominal exponent and (CNR_0, corrected) rows."""
+    path = "experiments/nc-solid/nc_solid_poster_figure.txt"
+    text = _read(path)
+    rows = re.findall(r"^\s+(\d+) \| [\d.]+ \+/- [\d.]+ \| ([\d.]+) \+/- [\d.]+ \|", text,
+                      re.M)
+    assert rows, f"{path}: no CNR_0 rows"
+    return (_first(r"true alpha=([\d.]+)", text, path),
+            [(cnr0, Decimal(corrected)) for cnr0, corrected in rows])
+
+
+def _nc_poster_bound() -> tuple[str, ...]:
+    """Largest |corrected - nominal| exponent over the de-noised poster run."""
+    nominal, rows = _nc_poster()
+    return (_bound(max(abs(corrected - nominal) for _, corrected in rows), 3),)
+
+
+def _nc_poster_reference_range() -> tuple[str, ...]:
+    """The nominal exponent, then the lowest and highest CNR_0 of the poster run."""
+    nominal, rows = _nc_poster()
+    return str(nominal), rows[0][0], rows[-1][0]
+
+
+def _nc_raw_rows() -> dict[tuple[str, str], tuple[Decimal, ...]]:
+    """Raw-map validation, keyed by (map, CNR_0): naive alpha, its SE, corrected
+    alpha, its SE."""
+    path = "experiments/nc-solid/nc_solid_validation.txt"
+    rows = {}
+    for block in re.split(r"^=== ", _read(path), flags=re.M)[1:]:
+        name = block.split()[0]
+        for cnr0, *values in re.findall(
+                r"^\s+(\d+) \|\s+[\d.]+ \|\s*\d+/\d+ \| \S+ \| ([\d.]+) \(([\d.]+)\) / "
+                r"([\d.]+) \(([\d.]+)\) \|", block, re.M):
+            rows[name, cnr0] = tuple(Decimal(v) for v in values)
+    assert {name for name, _ in rows} == {"small", "medium", "large"}, (
+        f"{path}: expected the small, medium, and large maps")
+    return rows
+
+
+def _nc_raw_shift() -> tuple[str, ...]:
+    """Largest |naive - corrected| exponent where neither sits at the fit bound of 2."""
+    shifts = [abs(naive - corrected) for naive, _, corrected, _ in _nc_raw_rows().values()
+              if naive < 2 and corrected < 2]
+    return (_bound(max(shifts), 3),)
+
+
+def _nc_raw_naive_cnr0_3() -> tuple[str, ...]:
+    """Naive exponent and SE at CNR_0 3 on the medium and large maps."""
+    rows = _nc_raw_rows()
+    return tuple(str(v) for name in ("medium", "large") for v in rows[name, "3"][:2])
+
+
+def _mn_noise_distances() -> list[tuple[Decimal, Decimal]]:
+    """(raw, corrected) distance from the noiseless fit, in um^2, for every
+    estimator and map where every frame has per-frame CNR >= 1.8."""
+    path = "experiments/mn-trapping/marc_diffmap_validation.txt"
+    rows = re.findall(r"^\s+\d+ \|\s+([\d.]+) \|\s+\d+/\d+ \|\s+([\d.e-]+) / +([\d.e-]+) \|",
+                      _read(path), re.M)
+    pairs = [(Decimal(raw), Decimal(cor)) for cnr, raw, cor in rows
+             if Decimal(cnr) >= Decimal("1.8")]
+    assert pairs, f"{path}: no cells with every frame at CNR >= 1.8"
+    return pairs
+
+
+def _mn_distance_range() -> tuple[str, ...]:
+    values = [v for pair in _mn_noise_distances() for v in pair]
+    return _rounded(min(values), 4), _rounded(max(values), 4)
+
+
+def _mn_distance_bound() -> tuple[str, ...]:
+    return (_bound(max(v for pair in _mn_noise_distances() for v in pair), 4),)
+
+
+def _mn_correction_change() -> tuple[str, ...]:
+    return (_bound(max(abs(raw - cor) for raw, cor in _mn_noise_distances()), 5),)
+
+
 def _halide_keys() -> dict[tuple[str, int], dict[str, Decimal]]:
     """D/D_ref per key for each (x, CNR_0) block of the key-sensitivity table."""
     path = f"{HALIDE}/key_sensitivity.txt"
@@ -1269,6 +1377,41 @@ CLAIMS = [
         f"{COVERAGE}/README.md": ("the width grows to σ² = 1.12 σ₀²",),
         f"{COVERAGE}/coverage_check_caption.md": (
             "width grows to 1.12 σ₀² by the last frame",)}),
+    Claim("CRLB efficiency of MSD-point weights with exact variances, from CNR_0 34",
+          _crlb_oracle, {
+              "experiments/crlb-precision/README.md": (
+                  "they reach only 1.31 to 1.44 x sqrt(CRLB)",),
+              "src/width_debias/weights.py": ("they reach only 1.31 to 1.44 x sqrt(CRLB)",)}),
+    Claim("boundary diagnostic grid, lowest and highest CNR", _boundary_grid, {
+        "docs/REPO_MAP.md": ("from per-frame CNR 1 to 30 the width fit reflects",),
+        "experiments/boundary-diagnostic/README.md": (
+            "Over the tested range, per-frame CNR 1 to 30",)}),
+    Claim("boundary diagnostic grid, highest then lowest CNR",
+          lambda: tuple(reversed(_boundary_grid())), {
+              "docs/DERIVATION.md": (
+                  "From a per-frame CNR of 30 down to 1, the lowest it tests",)}),
+    Claim("boundary diagnostic grid, lowest CNR", lambda: _boundary_grid()[:1], {
+        "README.md": ("Down to a per-frame CNR of 1, the lowest the diagnostic tests",)}),
+    Claim("nc-solid de-noised corrected exponent bound", _nc_poster_bound, {
+        "README.md": ("the corrected exponent stays within 0.009 of the reference",),
+        "docs/REPO_MAP.md": ("stays within 0.009 of the reference 0.883",)}),
+    Claim("nc-solid de-noised reference and CNR_0 range", _nc_poster_reference_range, {
+        "docs/REPO_MAP.md": ("the reference 0.883 from CNR0 30 to 250",)}),
+    Claim("nc-solid de-noised CNR_0 range", lambda: _nc_poster_reference_range()[1:], {
+        "experiments/nc-solid/README.md": ("(`denoise=True`) at CNR0 30 to 250",)}),
+    Claim("nc-solid raw-map exponent shift off the bound", _nc_raw_shift, {
+        "docs/REPO_MAP.md": ("it moves the exponent by at most 0.045",),
+        "experiments/nc-solid/README.md": ("the correction moves alpha by at most 0.045",)}),
+    Claim("nc-solid raw-map naive exponent at CNR_0 3", _nc_raw_naive_cnr0_3, {
+        "experiments/nc-solid/README.md": (
+            "reads 1.654 +/- 0.183 (medium) and 1.136 +/- 0.150 (large)",)}),
+    Claim("Mn noise distance from the noiseless fit, range", _mn_distance_range, {
+        "experiments/mn-trapping/README.md": (
+            "lie 0.0001 to 0.0053 μm² from the noiseless fit",)}),
+    Claim("Mn noise distance from the noiseless fit, bound", _mn_distance_bound, {
+        "docs/REPO_MAP.md": ("lie within 0.0054 μm² of the noiseless fit",)}),
+    Claim("Mn change the correction makes to that distance", _mn_correction_change, {
+        "experiments/mn-trapping/README.md": ("by at most 0.00052 μm²",)}),
 ]
 
 # Superseded values, allowed only in the documents that keep history.
@@ -1286,6 +1429,7 @@ RETIRED = {
     "0.7 to 1.5": HISTORY_DOCUMENTS,
     "0.94-0.95 at every CNR0": HISTORY_DOCUMENTS,
     "0.05 to 0.06": HISTORY_DOCUMENTS,
+    "1.30 to 1.43": HISTORY_DOCUMENTS,
 }
 
 

@@ -303,8 +303,9 @@ another machine and rebuilt from the statistics with `--report`,
 `dense_calibration_and_test_four_shapes.txt`, `calibration_se_check.txt`,
 `weights_check.txt`, `joint_weights_check.txt`, `slope_fit_check.txt`.
 `dense_calibration_and_test.txt` (Gaussian, Voigt, p = 2) is a June 2026 dense
-run with the former slope weights, kept as the source of the poster panels. The three shapes in `poster_panel5_corrected_bias.png` are
-Gaussian, Voigt, and p = 2.
+run with the former slope weights, kept as the source of the poster panels. The
+three shapes in `poster_panel5_corrected_bias.png` are Gaussian, Voigt, and p =
+2.
 
 ## Depends on
 

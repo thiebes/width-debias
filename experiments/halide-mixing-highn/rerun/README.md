@@ -147,8 +147,7 @@ window.
    theirs.
 8. Copy back the collapsed file and the averaged variance file, the two files
    `experiments/halide-mixing-highn/br_highn_data.py` reads. The averaged map
-   needs no de-noising. `br_data.py` carries the legacy 150 nm geometry and
-   does not read these files.
+   needs no de-noising.
 
 ## How the high-N files were made
 
