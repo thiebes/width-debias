@@ -317,16 +317,14 @@ class UnboundedGaussianModel:
     profile, an implicit wall the optimiser will not cross, so an "unbounded"
     fit of the mean squared width cannot actually reach negative values.
 
-    Finding (``experiments/estimator-comparison/unbounded_fit_comparison.py``):
-    from per-frame CNR ~1.5 up this fit is identical to the bounded one, because
-    the wall never binds. Both still carry the same upward bias (mean fitted
-    mean squared width 1.038, 1.016, 1.010 sigma_0^2 at CNR 1.52, 2.0, 2.6,
-    against 1.0), which the correction removes: there the wall question is moot,
+    Finding, in simulation: from per-frame CNR ~1.5 up this fit is identical to
+    the bounded one, because the wall never binds. Both still carry the same
+    upward bias, which the correction removes: there the wall question is moot,
     the correction is not. In the bias-prone band (per-frame CNR < ~1.5)
-    removing the bound only *partly* debiases the mean (at CNR 0.52 the average
-    fitted mean squared width falls from 2.64 to 1.76 sigma_0^2, still well
-    above the nominal 1.0), and its spread, though smaller than the bounded
-    fit's, stays large (SD 5.97 against 10.06 sigma_0^2 at CNR 0.52), because
+    removing the bound only *partly* debiases the mean (well below CNR 1 the
+    average fitted mean squared width falls but stays well above the nominal
+    value), and its spread, though smaller than the bounded fit's, stays large,
+    because
     even without a wall a nonlinear shape-matched fit overwhelmingly returns a
     positive width: a localised positive noise bump fits better than a global
     convex trend, so negative mean squared widths stay rare. The unbounded fit

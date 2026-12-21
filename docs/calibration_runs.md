@@ -27,15 +27,10 @@ PYTHON=.venv-linux/bin/python bash scripts/run_calibration.sh \
 `WORKERS=N` overrides the worker count (default: all logical cores). The output
 `.npz` is copied back to the analysis machine's `output/` directory.
 
-## Dataset presets
+## A dataset's parameters
 
-A preset fixes one dataset's parameters, so the run is reproducible by name.
-`experiments/nc-solid/run_nc_solid_calibration.sh`, the NC-solid Gaussian
-calibration, sets the same threading environment as `run_calibration.sh` and
-calls `build_calibration.py` directly.
-
-To add a dataset: copy the preset, or call `run_calibration.sh`; set the
-geometry from your reduced data (`--n-pixels`, `--half-window` to match the
+To make a dataset's run reproducible by name, keep its flags in a short shell
+script that calls `run_calibration.sh`. Set the geometry from your reduced data (`--n-pixels`, `--half-window` to match the
 application's spatial grid; `--sigma-min/max` to cover the true width range;
 `--cnr-min/max` to span the measured per-frame CNR), and choose the noise model.
 
@@ -90,5 +85,4 @@ The joint lookup is indexed by the noise-free mean squared width, which a
 measurement does not know. When sigma^2 changes little over the measurement,
 keying each frame on its own fitted mean squared width (the default) is
 adequate. When it grows several-fold, that key over-corrects at low CNR; see
-"Choice of reading width" in `BiasLookup.sigma2_bias` and
-`experiments/halide-mixing-highn/key_sensitivity.py`.
+"Choice of reading width" in `BiasLookup.sigma2_bias`.

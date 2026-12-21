@@ -222,8 +222,7 @@ class AnomalousExperiment(Experiment):
     has the units of a mean squared width for ``t`` in units of ``tau``); it
     coincides with the Fickian ``sigma0^2 / tau`` only at ``alpha = 1``. To
     compare exponents at a matched diffusion length over the window, choose
-    ``D`` per alpha to fix the end-point MSD ``2 D t_max^alpha`` (see
-    ``experiments/subdiffusive-alpha/subdiffusive_alpha.py``).
+    ``D`` per alpha to fix the end-point MSD ``2 D t_max^alpha``.
     """
 
     alpha: float = 1.0           # MSD ~ t^alpha; 1 = Fickian, <1 subdiffusive

@@ -20,7 +20,7 @@ Single-frame CNR (:func:`per_frame_cnr`)
     series CNR, and far below it it reads well above the nominal value.
     Subtracting the bias at it is therefore reliable only where every fitted
     frame stays well above the cutoff; how far above depends on the profile
-    shape and the diffusion length (see ``experiments/wse2-strobescat/README.md``).
+    shape and the diffusion length.
     Estimate it on a window of about +/-4 sigma_0 around the spot: background
     and fringe structure in a full line cut corrupt the spectral estimate at
     low signal. The window must still hold the widest frame whose single-frame

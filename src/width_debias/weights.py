@@ -248,15 +248,13 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     so they are not independent; but a constant shift does not change a
     free-intercept slope, so fitting ``msd = corrected - corrected[0]`` with
     these weights is the same as fitting the corrected widths against time,
-    whose points are independent. That fit reaches the Cramer-Rao bound on D
-    (0.95 to 1.10 x sqrt(CRLB) from CNR_0 21 on four shapes;
-    ``experiments/crlb-precision/efficiency_check.py``), and ``fit_D``'s
-    covariance SE is then the right one. MSD-point weights,
+    whose points are independent. In simulation that fit reaches the
+    Cramer-Rao bound on D from moderate initial CNR on four shapes, and
+    ``fit_D``'s covariance SE is then the right one. MSD-point weights,
     ``1 / (Var_i + Var_0)`` with frame 0 at weight 0, treat the points as
     independent and leave the best-measured frame out of the slope: even with
-    the exact per-frame Cramer-Rao variances they reach only 1.31 to 1.44 x
-    sqrt(CRLB) at CNR_0 34 to 90 (the oracle arm of ``efficiency_check.py``'s
-    table). ``ols`` keeps unit weights on the MSD points with frame 0 at weight
+    the exact per-frame Cramer-Rao variances they stay well above the bound.
+    ``ols`` keeps unit weights on the MSD points with frame 0 at weight
     0, and a 1-D model saved without a ``framevar_grid`` uses the MSD-point
     weights (it has no per-frame variance to weight by).
 
@@ -270,9 +268,8 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     width-averaged 1-D ``rel_variance``). A weight read at a frame's own noisy
     width would correlate with that frame's error and bias the slope at
     O(1/CNR^2), the order being corrected: on a joint calibration with
-    Gaussian fits it left D/D_nom at 0.39 to 0.96 over CNR_0 8 to 34, against
-    0.88 to 1.09 for the width-averaged weight
-    (``experiments/dfree-calibration/joint_weights_check.py``). A bias read
+    Gaussian fits it left D well below the nominal value, where the
+    width-averaged weight did not. A bias read
     at the frame's own width errs only at O(1/CNR^4).
 
     Because the weights are the inverses of the calibrated per-frame
@@ -379,12 +376,9 @@ def calibration_D_se(times: np.ndarray, msd: np.ndarray, weights: np.ndarray,
     per-measurement values is an upper bound on it. The propagation is exact
     for ``subtract``; for ``mas`` it ignores the gate's dependence on the bias
     and is approximate. The weights' own dependence on the calibration is
-    second order and not included. Sixteen independent calibrations on a
-    48-point CNR_0 grid confirm the prediction: observed / predicted variance
-    of the cell mean 0.89 over the 16 draws
-    (``experiments/dfree-calibration/slope_fit_check.txt``); the weight term is
-    at most 0.04 of it from CNR_0 5 up and 0.22 of it at CNR_0 3
-    (``calibration_se_check.txt``). Returns NaN when the model has no SE.
+    second order and not included. Independent calibration draws confirm the
+    prediction, and the weight term is small against it except at the lowest
+    initial CNR. Returns NaN when the model has no SE.
     The two terms together still leave out what
     :func:`~width_debias.fit.fit_D` lists under "What D_se includes and leaves
     out".

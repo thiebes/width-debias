@@ -13,10 +13,8 @@ order Var(sigma_hat) is the Cramér-Rao value, which for a Gaussian profile at a
 fixed pixel spacing `dx` is `(2/sqrt(pi)) sigma dx / CNR^2`, so the bias grows
 as the contrast-to-noise ratio (CNR) falls. In a transient measurement the CNR
 falls frame by frame as the population decays, so the bias rises over time,
-tilts the MSD curve upward, and inflates the diffusion coefficient D. In
-simulation (Gaussian profile, D = 0.02 sigma_0^2/tau, initial CNR 34) an
-unweighted fit returns 1.20 times the reference D. Inverse-variance weighting
-corrects the unequal noise across frames but cannot remove a mean bias present
+tilts the MSD curve upward, and inflates the diffusion coefficient D.
+Inverse-variance weighting corrects the unequal noise across frames but cannot remove a mean bias present
 in every point.
 
 The mean squared width (`sigma^2`, `sigma2` in code) is the width quantity
@@ -26,8 +24,7 @@ component's width for the Voigt profile.
 
 The package corrects each profile's fitted width, and the MSD and D follow. It
 subtracts a Monte Carlo calibrated bias `sigma2_bias(CNR)` from each frame's
-fitted mean squared width before the slope fit, keyed on the per-frame CNR; in
-the same simulation the corrected fit returns 1.01 times the reference. The
+fitted mean squared width before the slope fit, keyed on the per-frame CNR. The
 calibration is built at D = 0, so it does not require a prior value of D.
 Removing the fit's lower bound on the width does not help: above a per-frame
 CNR of about 1.5 the bounded and unbounded fits are identical, and both carry
@@ -43,7 +40,7 @@ pip install width-debias            # core: NumPy and SciPy
 pip install "width-debias[cnr]"     # adds fft-cnr, for per-frame CNR from measured profiles
 ```
 
-To run the experiments and tests, install from a clone of the
+To run the tests, install from a clone of the
 [repository](https://github.com/thiebes/width-debias):
 
 ```bash
@@ -52,8 +49,7 @@ python -m venv .venv
 pip install -e .[dev]           # core + matplotlib + pytest + fft-cnr
 ```
 
-`uv.lock` in the repository records the exact environment that produced the
-committed results.
+`uv.lock` in the repository records the exact environment the tests run in.
 
 ## Quick start
 
@@ -138,18 +134,16 @@ calibration's geometry but does not check it against the data.
   to N, so there the two terms are about equal. The calibration SE of D falls
   as one over the square root of `n_runs`, the runs per initial-CNR point (400
   by default). In the validation it is at most about `s / sqrt(n_runs)`, with
-  `s` the spread of D over single measurements: summed over the cells, their
-  ratio is 0.92 to 0.98 per shape and window where every frame is read at a
-  calibrated CNR, and 0.80 to 0.91 where the frames fall between calibrated
-  CNRs, as a measurement's frames almost always do
-  (`experiments/dfree-calibration`). With `n_runs` equal to N the calibration
+  `s` the spread of D over single measurements, and lower where the frames
+  fall between calibrated CNRs, as a measurement's frames almost always do.
+  With `n_runs` equal to N the calibration
   SE can be as large as the statistical error of the mean, so choose `n_runs`
   well above the number of measurements to be averaged: at 4N the combined SE
   of the mean is at most about 1.12 times its statistical error, so the
   default suits means of up to about 100 measurements.
 - **Drop frames below the cutoff.** The correction holds above a per-frame CNR
-  of about 1 (the per-profile floor is 0.89 to 1.51 depending on shape). The
-  validations set the weight of
+  of about 1 (the per-profile floor, whose exact value depends on the profile
+  shape). The validations set the weight of
   frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
   `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
   unless asked. A CNR outside the calibrated grid, or for a width-aware
@@ -260,8 +254,6 @@ calibration's geometry but does not check it against the data.
   the mean without the subtraction was the closer to the nominal D in every
   cell. Use one of the two methods in
   [Which per-frame CNR](#which-per-frame-cnr-single-frame-or-series) instead.
-  See also
-  [`experiments/wse2-strobescat`](https://github.com/thiebes/width-debias/tree/v0.9.0/experiments/wse2-strobescat).
 - **Estimate the CNR on the spot.** Cut each profile to about ±4 sigma_0 around
   the spot before calling `per_frame_cnr`. Background and fringe structure in a
   full line cut corrupts the spectral CNR estimate at low signal. The cut must
@@ -425,9 +417,8 @@ The per-frame cutoff (min_cnr) is needed because far below it the fitted width
 is dominated by noise, the calibrated mean is dominated by rare fits at the
 edge of the window, and a single subtraction can drive the corrected mean
 squared width negative; a cutoff of 1 lies close to where the additive bias
-model itself departs from its leading 1/CNR^2 term (per-frame CNR about 1.2,
-about 0.85 for Voigt). This repository's measured-data analysis used
-`min_cnr=1.3`, which was not tuned; the examples above use 1.3 or 1.0. A frame
+model itself departs from its leading 1/CNR^2 term. The measured-data analysis
+behind this package used `min_cnr=1.3`, which was not tuned; the examples above use 1.3 or 1.0. A frame
 whose series CNR is NaN could not get a template or holds a non-finite pixel;
 leave it out like a frame below the cutoff.
 
@@ -457,50 +448,28 @@ Limits:
 
 ## What the validation shows
 
-- Above a per-frame CNR of about 1.5 the bounded and unbounded fits agree:
-  they return the same widths and the same biased D
-  (`experiments/estimator-comparison`). Down to a per-frame CNR of 1, the
-  lowest the diagnostic tests, the bounded fit reflects rather than clips at
-  the bound: the fitted mean squared widths stay interior, right-skewed at low
-  CNR and near-Gaussian at high CNR, and a small pile-up at the bound appears
-  only at CNR 1, for Voigt and generalized-Gaussian p = 1.5
-  (`experiments/boundary-diagnostic`).
-- With the calibration's own Monte Carlo error included, 4 of 140 cells lie
-  beyond two combined standard errors of the reference, about 6 expected by
-  chance (Gaussian, Voigt, and generalized-Gaussian p = 1.5 and p = 4
-  profiles; D = 0.005 to 0.1 sigma_0^2/tau; initial CNR 5 to 90; frames with
-  per-frame CNR >= 1), and the corrected D pooled over each shape's cells is
-  within 0.4 combined standard errors of the reference. The uncorrected fit
-  has 46 of 140. One calibration serves every cell of a shape, so the count is
-  indicative rather than a test against a binomial null. At small D and low
-  initial CNR the combined SE is large, so those cells constrain the bias only
-  loosely (`experiments/dfree-calibration`). With a peak that also falls as the
-  summed profile spreads (`Experiment.spread_dims`), so that the late frames
-  reach a lower per-frame CNR, and a 5000-run calibration, 6 of 140 cells lie
-  beyond two combined standard errors and the uncorrected fit has 45 of 140:
-  the D = 0 lookup, read at each frame's CNR, still corrects D. The corrected
-  counts are not like for like with the 4 of 140 above, whose 300-run
-  calibration gives a larger combined SE.
-- The correction holds above a per-frame CNR of about 1 (the per-profile floor,
-  0.89 to 1.51 depending on shape: walking down from high per-profile CNR, the
-  deepest CNR reached while every
-  cell satisfies |residual| + 2 combined SE <= 0.3 x 2 D t_max, which is
-  0.036 sigma_0^2 at D = 0.02 sigma_0^2/tau), where the leading-order bias model
-  `sigma2_bias = A / CNR^2` itself breaks (`experiments/correction-floor`). With
-  single-exponential decay to 3 tau, every frame stays above a per-frame CNR of
-  about 1 from an initial CNR of about 20 when the peak falls with the decay
+The validation is part of a forthcoming study and lives with its validation
+record, outside this package. In simulation:
+
+- Above a per-frame CNR of about 1.5 the bounded and unbounded width fits
+  agree: they return the same widths and the same biased D. Down to a
+  per-frame CNR of 1, the lowest tested, the bounded fit reflects rather than
+  clips at its lower bound.
+- On Gaussian, Voigt, and generalized-Gaussian p = 1.5 and p = 4 profiles,
+  over a range of D and of initial CNR, and with frames below a per-frame CNR
+  of 1 dropped, the corrected D lies beyond two combined standard errors of
+  the nominal D in about as many cells as chance predicts, while the
+  uncorrected fit is biased in many of them. With a peak that also falls as
+  the summed profile spreads (`Experiment.spread_dims`), the D = 0 lookup, read
+  at each frame's CNR, still corrects D.
+- The correction holds down to a per-frame CNR of about 1, the per-profile
+  floor, whose exact value depends on the profile shape; near it the
+  leading-order bias model `sigma2_bias = A / CNR^2` itself breaks. With
+  single-exponential decay to 3 tau, every frame stays above a per-frame CNR
+  of about 1 from an initial CNR of about 20 when the peak falls with the decay
   alone; a peak that also falls as the profile spreads needs a higher initial
   CNR, the more so at larger D.
-- It corrects the anomalous exponent of subdiffusive transport as well as D
-  (`experiments/subdiffusive-alpha`). On one de-noised nanocrystal-solid map
-  (the small C16 map, in a June 2026 run) the corrected exponent stays within
-  0.009 of the reference from an initial CNR of 30 up; on the raw maps, whose
-  finite walker count adds sampling noise of its own, the correction does not
-  rescue the low-CNR cells (`experiments/nc-solid`).
-
-[`docs/REPO_MAP.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/REPO_MAP.md)
-lists every experiment set with its result, and each set's README gives the
-details and how to run it.
+- It corrects the anomalous exponent of subdiffusive transport as well as D.
 
 ## Profile models
 
@@ -509,26 +478,14 @@ pluggable (`width_debias.models`): `GaussianModel`, `VoigtModel` (a diffusing
 Gaussian convolved with a fixed Lorentzian point-spread function), and
 `GeneralizedGaussianModel` (shape exponent p; p = 2 is the Gaussian).
 `model_from_spec("generalized_gaussian:1.5")` builds a model from a spec
-string. The experiment scripts in the repository take a model spec; name the
-generalized-Gaussian shape explicitly:
-
-```bash
-python experiments/poc-bias-correction/poc_demo.py voigt
-python experiments/boundary-diagnostic/diagnose_boundary.py generalized_gaussian:1.5
-```
+string. Name the generalized-Gaussian shape explicitly: the bare
+`generalized_gaussian` spec is p = 2, a Gaussian profile fitted by scale.
 
 ## Tests
 
 ```bash
 pytest
 ```
-
-`tests/test_quoted_numbers.py` checks the copies it lists of the validation
-numbers quoted in this README, the docs, the set READMEs and the docstrings
-against the committed tables they come from; a copy it does not list is not
-checked. When you quote a number outside its set folder, add the copy to a
-claim there, so a rerun that changes the table fails the tests until the copy
-is updated.
 
 ## Layout
 
@@ -546,9 +503,8 @@ is updated.
 | `src/width_debias/weights.py` | the four schemes; calibration SE of D |
 | `src/width_debias/validate.py` | calibration and evaluation sweeps |
 | `src/width_debias/cnr.py` | per-frame CNR from measured profiles via `fft-cnr` |
-| `experiments/` | one folder per experiment set (see `docs/REPO_MAP.md`) |
-| `illustrations/` | schematic figures |
-| `scripts/` | shared calibration tooling and figure rendering |
+| `docs/` | the derivation of the correction; how to build a calibration |
+| `scripts/` | calibration tooling and the release check |
 
 ## Related work
 

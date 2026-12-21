@@ -80,18 +80,17 @@ def calibrate_d_free(cnr0_grid: np.ndarray, *, sigma0: float = 1.0,
     the low-D regime, the per-frame mean squared width barely changes from
     ``sigma_0^2`` over the measurement window, so the bias calibrated at
     ``sigma^2 = sigma_0^2`` is the bias the application actually sees. Tested
-    by Monte Carlo at D = 0.005 to 0.1 sigma_0^2/tau on four profile shapes
-    (``experiments/dfree-calibration``): with the
+    by Monte Carlo over a range of D on four profile shapes: with the
     calibration's own Monte Carlo error included and only frames with
     per-frame CNR >= 1 in the fit (``msd_and_weights(..., min_cnr=1.0)``),
-    4 of 140 cells lie beyond two combined standard errors of the reference
-    (about 6 expected by chance; 5 of 140 with every frame).
+    about as many cells lie beyond two combined standard errors of the
+    nominal D as chance predicts.
     Quote a corrected D with the combined SE, the fit's own and
     :func:`~width_debias.weights.calibration_D_se`.
 
     ``n_runs`` is the number of realisations per CNR_0 point. The calibration
-    SE of D falls as 1/sqrt(n_runs). In the D-free validation
-    (``experiments/dfree-calibration``) it is at most about the spread of D
+    SE of D falls as 1/sqrt(n_runs). In the D-free validation it is at most
+    about the spread of D
     over single measurements divided by sqrt(n_runs): close to that at small
     D when each frame falls at a calibrated CNR, and lower where the width
     grows more over the measurement or a frame falls between calibrated CNRs,
@@ -146,7 +145,7 @@ def calibrate_fisher(cnr_grid: np.ndarray | None = None, *, sigma0: float = 1.0,
 
     Experimental, and not the recommended path: in its pre-registered test
     against :func:`calibrate_d_free` its predicted calibration SE was too small
-    on the Voigt and p = 4 profiles (``experiments/fisher-calibration``).
+    on the Voigt and p = 4 profiles.
     """
     from .calibration import calibrate_cells
     from .fisher import leading_order_terms
