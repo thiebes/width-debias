@@ -4,8 +4,7 @@ The recommended D-free calibration is :func:`width_debias.calibrate_d_free`,
 a 1-D lookup that runs the CNR-sweep calibration at ``D = 0``. It
 captures the bias at ``sigma^2 = sigma_0^2``, which is the relevant region
 for the low-D regime (sigma^2(t) barely changes across the measurement when D
-is small); see
-``experiments/dfree-calibration/validate_d_zero.py`` for its validation.
+is small).
 
 :func:`calibrate_cells` supplies the single-frame Monte Carlo cells that
 :func:`width_debias.calibrate_fisher` smooths. The 2-D calibration

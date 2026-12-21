@@ -1,22 +1,7 @@
-# `scripts/` -- shared tooling and summary figures
-
-Each experiment's own scripts live in its folder under `experiments/` (see
-[`docs/REPO_MAP.md`](../docs/REPO_MAP.md)). `scripts/` holds what several sets
-share.
+# `scripts/` -- calibration and release tooling
 
 All scripts run from the repository root with `.venv/Scripts/python.exe` on
 Windows. Outputs go to `output/` with matching base names.
-
-## Collaborator data
-
-- **`collaborator_data.py`** -- where the experiment sets read collaborator
-  data: the folder `WIDTH_DEBIAS_DATA_ROOT` names (`~` and relative paths are
-  resolved), or else `data/` at the repository root (ignored by git), and the
-  fixed folders inside it (`stroboscat_scans/`, `simulated_map/`,
-  `halide_mixing/`, `halide_mixing_highn/`). The loaders of `nc-solid`,
-  `halide-mixing-highn`, and `wse2-strobescat` import it; each set's
-  `DATASETS.md` lists the files its folder holds. Result files of a forthcoming study are read
-  from `WIDTH_DEBIAS_EXTERNAL_RESULTS` instead (below).
 
 ## Calibration tooling
 
@@ -24,12 +9,10 @@ Windows. Outputs go to `output/` with matching base names.
   `sigma2_bias(CNR, sigma^2)` calibration for an arbitrary experiment (measured or
   simulated): pass the pixel grid, sigma range, CNR range, profile model, and
   Monte Carlo budget. Saves `output/calibration_<tag>.npz`, loadable with
-  `CalibrationGrid.load()`. The transport-simulation beds
-  (`experiments/mn-trapping/`) use calibrations built this way. Wall time
-  ~2.5-4 h for a 100x100-cell, 1000-runs/cell build.
+  `CalibrationGrid.load()`. Wall time ~2.5-4 h for a 100x100-cell,
+  1000-runs/cell build.
 - **`plot_calibration.py <calibration.npz>`** -- diagnostic heatmaps of a saved
-  joint calibration (the `sigma2_bias` and `rel_variance` surfaces, with a data
-  trajectory overlaid when applicable).
+  joint calibration (the `sigma2_bias` and `rel_variance` surfaces).
 - **`run_calibration.sh`** -- the generic calibration runner: it pins the BLAS
   threads and forwards its arguments to `build_calibration.py`. See
   [`docs/calibration_runs.md`](../docs/calibration_runs.md).
@@ -49,15 +32,6 @@ Windows. Outputs go to `output/` with matching base names.
   changelog. Exit status 1 on any difference. A reference before 0.6.0 has
   no `series_cnr`, and its `series` group is then reported as not compared.
   It takes about 4 minutes on one core.
-
-## Summary figures
-
-- **`poster_style.py`** -- shared figure primitives (the colour palette, axis
-  style, and the dense-calibration / per-profile-floor report parsers) that the
-  per-experiment render scripts import. No figures here.
-- **`poster_figures.py`** -- renders the summary figures by importing each
-  figure's builder from its home (schematics in `illustrations/`, data figures in
-  their experiments). It defines only the two fft-cnr recovery figures, whose
-  sweeps come from `poster_fftcnr_dense.py`; Panel 4 falls back to a
-  forthcoming study's sweep (`WIDTH_DEBIAS_EXTERNAL_RESULTS`).
-- **`poster_fftcnr_dense.py`** -- the dense fft-cnr recovery-ratio figure.
+- **`fixtures/calibration_nc_solid_gaussian.npz`** -- the joint (CNR, sigma^2)
+  calibration that the pipeline group reads: 8000 runs per cell, CNR 1 to 250,
+  sigma 0.15 to 0.35, on a 250-pixel grid.

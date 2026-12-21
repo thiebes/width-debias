@@ -1,11 +1,11 @@
 """Diagnostic plot of a saved 2-D (CNR, sigma^2) calibration.
 
 Shows the var_bias and rel_variance surfaces as heatmaps over the (CNR, sigma^2)
-grid, with the Marc-data trajectory overlaid when applicable.
+grid.
 
 Usage::
 
-    .venv/Scripts/python.exe scripts/plot_calibration.py output/calibration_marc_gaussian.npz
+    .venv/Scripts/python.exe scripts/plot_calibration.py output/calibration_<tag>.npz
 """
 from __future__ import annotations
 
@@ -21,37 +21,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from width_debias import CalibrationGrid  # noqa: E402
 
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
-
-
-def _marc_trajectories():
-    """Return (label, per_frame_CNR, per_frame_sigma2) for several CNR_0
-    values, computed from Marc's noiseless diffmap. Returns empty list if
-    Marc's module is not importable.
-    """
-    try:
-        sys.path.insert(
-            0, os.path.join(os.path.dirname(__file__), "..", "experiments", "mn-trapping")
-        )
-        from diffusion_map import Parameters, diffusion, x_axis  # experiments/mn-trapping/
-        from width_debias.fit import fit_variance as fit_gaussian
-    except ImportError:
-        return []
-    par = Parameters()
-    diffmap = diffusion(par)
-    x_arr = x_axis(par)
-    peak0 = float(diffmap[0].max())
-    peaks_per_frame = diffmap.max(axis=1)
-    # Noiseless Gaussian-fit variance per frame -- "true variance" the
-    # application's calibration lookup is queried at.
-    noiseless_var = np.array([
-        fit_gaussian(x_arr, row).variance for row in diffmap
-    ])
-    trajs = []
-    for cnr0 in (5, 20, 50, 100, 200):
-        noise_sigma = peak0 / cnr0
-        cnr_frame = peaks_per_frame / noise_sigma
-        trajs.append((f"CNR$_0$={cnr0}", cnr_frame, noiseless_var))
-    return trajs
 
 
 def main() -> None:
@@ -86,21 +55,6 @@ def main() -> None:
     ax.set_title(f"(a) var_bias  ({cal.model_name}, "
                  f"{cal.n_runs} runs/cell)")
 
-    # Overlay Marc-data trajectories
-    for label, cnr_traj, var_traj in _marc_trajectories():
-        # Cull anything outside the calibration grid
-        mask = ((cnr_traj >= cal.cnr_grid[0])
-                & (cnr_traj <= cal.cnr_grid[-1])
-                & (var_traj >= cal.variance_grid[0])
-                & (var_traj <= cal.variance_grid[-1]))
-        if mask.any():
-            ax.plot(np.log10(cnr_traj[mask]), var_traj[mask],
-                    "-", lw=1.0, color="white", alpha=0.6)
-            ax.plot(np.log10(cnr_traj[mask]), var_traj[mask],
-                    "o", ms=3, mec="white", mfc="none", label=label)
-    ax.legend(fontsize=7, loc="lower right",
-              title="Marc per-frame trajectories")
-
     # ---------- Panel B: rel_variance ----------
     ax = axes[1]
     rv = np.clip(cal.rel_variance.T, 0.0, None)
@@ -116,17 +70,6 @@ def main() -> None:
     ax.set_ylabel(r"$\sigma^2$  ($\mu$m$^2$)")
     ax.set_title(f"(b) rel_variance  ({cal.model_name}, "
                  f"{cal.n_runs} runs/cell)")
-
-    for label, cnr_traj, var_traj in _marc_trajectories():
-        mask = ((cnr_traj >= cal.cnr_grid[0])
-                & (cnr_traj <= cal.cnr_grid[-1])
-                & (var_traj >= cal.variance_grid[0])
-                & (var_traj <= cal.variance_grid[-1]))
-        if mask.any():
-            ax.plot(np.log10(cnr_traj[mask]), var_traj[mask],
-                    "-", lw=1.0, color="white", alpha=0.6)
-            ax.plot(np.log10(cnr_traj[mask]), var_traj[mask],
-                    "o", ms=3, mec="white", mfc="none")
 
     fig.suptitle(
         f"Calibration diagnostic: {path.name}  "

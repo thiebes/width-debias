@@ -57,7 +57,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-NC_SOLID_CALIBRATION = ROOT / "experiments" / "nc-solid" / "calibration_nc_solid_gaussian.npz"
+NC_SOLID_CALIBRATION = ROOT / "scripts" / "fixtures" / "calibration_nc_solid_gaussian.npz"
 SPECS = ("gaussian", "voigt", "generalized_gaussian:1.5", "generalized_gaussian:4")
 PIPELINE_CAL_CNR0 = np.array([5.0, 8.0, 13.0, 21.0])
 PIPELINE_NAN_FRAME = 4

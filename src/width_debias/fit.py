@@ -245,12 +245,11 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     frame 0 weighted (as :func:`~width_debias.weights.msd_and_weights` does
     for the weighted schemes) the slope equals that of the independent widths,
     so the SE applies. With frame 0 at weight 0 the shared offset makes it too
-    narrow (the interval ``experiments/coverage-interval/coverage_check.py``
-    probes). The D-free calibration's per-frame variances are measured at
+    narrow. The D-free calibration's per-frame variances are measured at
     sigma_0^2, so they understate the later frames' variance when D is large;
-    combined with the calibration SE the nominal 0.95 interval covered 0.93 to
-    0.96 of runs for D <= 0.02 sigma_0^2/tau and 0.89 to 0.95 at D = 0.1
-    (``experiments/dfree-calibration/slope_fit_check.py``). For OLS-style unit
+    in simulation, combined with the calibration SE, the nominal 0.95 interval
+    covered close to its level at small D and somewhat less at the largest D
+    tested. For OLS-style unit
     weights it omits the residual-variance scaling and is not a calibrated SE.
 
     **What ``D_se`` includes and leaves out.** It propagates the point
