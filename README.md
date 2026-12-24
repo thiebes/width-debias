@@ -46,7 +46,7 @@ To run the tests, install from a clone of the
 ```bash
 python -m venv .venv
 .venv/Scripts/activate          # Windows;  source .venv/bin/activate elsewhere
-pip install -e .[dev]           # core + matplotlib + pytest + fft-cnr
+pip install -e .[dev]           # core + matplotlib + pytest + fft-cnr + curved-text
 ```
 
 `uv.lock` in the repository records the exact environment the tests run in.
@@ -142,9 +142,9 @@ calibration's geometry but does not check it against the data.
   of the mean is at most about 1.12 times its statistical error, so the
   default suits means of up to about 100 measurements.
 - **Drop frames below the cutoff.** The correction holds above a per-frame CNR
-  of about 1 (the per-profile floor at an accuracy target of 0.3 of the
-  end-point MSD at the quick start's D; it depends on the profile shape and is
-  higher for a smaller D or a tighter target). The validations set the weight
+  of about 1 (the per-profile floor at a tolerance of 0.3 of the end-point MSD
+  at the quick start's D; it depends on the profile shape and is higher for a
+  smaller D or a tighter tolerance). The validations set the weight
   of frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
   `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
   unless asked. A CNR outside the calibrated grid, or for a width-aware
@@ -468,17 +468,18 @@ record, outside this package. In simulation:
   (`Experiment.spread_dims`), the D = 0 lookup, read at each frame's CNR, still
   corrects D.
 - The correction holds down to a per-frame CNR of about 1, the per-profile
-  floor at an accuracy target of 0.3 of the end-point MSD at the quick start's
-  D. The floor depends on the profile shape and is higher for a smaller D or a
-  tighter target. Near it the leading-order bias model `sigma2_bias = A / CNR^2`
+  floor at a tolerance of 0.3 of the end-point MSD at the quick start's D. The
+  floor depends on the profile shape and is higher for a smaller D or a tighter
+  tolerance. Near it the leading-order bias model `sigma2_bias = A / CNR^2`
   itself breaks. With single-exponential decay to 3 tau, every frame stays above
   a per-frame CNR of about 1 from an initial CNR of about 20 when the peak falls
-  with the decay alone; a peak that also falls as the profile spreads needs a
-  higher initial CNR, the more so at larger D.
+  with the decay alone; a higher floor raises that initial CNR in proportion,
+  and a peak that also falls as the profile spreads needs a higher one still,
+  the more so at larger D.
 - From moderate initial CNR it corrects the anomalous exponent of
   subdiffusive transport as well as D. On simulated diffusion maps whose finite
-  walker count adds sampling noise of its own, it does not rescue the low-CNR
-  cells.
+  walker count adds sampling noise of its own, the exponent stays at the fit's
+  ballistic bound at low initial CNR with or without the correction.
 
 ## Profile models
 

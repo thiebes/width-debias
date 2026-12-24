@@ -124,7 +124,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "grid). Default keeps the historical span^2. Pass a "
                         "physical cap (G*sigma0)^2 when the window is far wider "
                         "than the spot. MUST match the value the application "
-                        "uses, or the var_bias subtraction is mismatched.")
+                        "uses, or the sigma2_bias subtraction is mismatched.")
     p.add_argument("--filter-threshold", type=float, default=None,
                    help="per-cell, discard fits whose sigma_hat^2 exceeds "
                         "this when computing the mean bias. The default keeps "
@@ -219,19 +219,19 @@ def main() -> None:
         verbose=True,
     )
     dt = time.time() - t0
-    print(f"\nCalibration finished in {dt / 60:.1f} min "
-          f"({dt:.0f} s)")
-    print(f"  var_bias range:    [{np.nanmin(cal.var_bias):.4g}, "
-          f"{np.nanmax(cal.var_bias):.4g}]")
-    print(f"  rel_variance range: [{np.nanmin(cal.rel_variance):.4g}, "
-          f"{np.nanmax(cal.rel_variance):.4g}]")
-    nan_count = int(np.isnan(cal.var_bias).sum())
-    if nan_count:
-        print(f"  WARNING: {nan_count} / {cal.var_bias.size} cells failed "
-              f"(returned NaN)")
-
+    # Save first, so a failure in the summary below cannot lose a long run.
     out_path = OUTPUT / f"calibration_{args.tag}.npz"
     cal.save(out_path)
+    print(f"\nCalibration finished in {dt / 60:.1f} min "
+          f"({dt:.0f} s)")
+    print(f"  sigma2_bias range:  [{np.nanmin(cal.sigma2_bias):.4g}, "
+          f"{np.nanmax(cal.sigma2_bias):.4g}]")
+    print(f"  rel_variance range: [{np.nanmin(cal.rel_variance):.4g}, "
+          f"{np.nanmax(cal.rel_variance):.4g}]")
+    nan_count = int(np.isnan(cal.sigma2_bias).sum())
+    if nan_count:
+        print(f"  WARNING: {nan_count} / {cal.sigma2_bias.size} cells failed "
+              f"(returned NaN)")
     print(f"\nSaved: {out_path}  "
           f"({out_path.stat().st_size / 1024:.1f} kB)")
 

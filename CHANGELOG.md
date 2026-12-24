@@ -19,9 +19,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
 
 - `tests/test_repository.py`: the check that no tracked text file names a
   location on a group drive (formerly in `test_data_root.py`), and checks that
-  the numbers the documentation states which the package itself determines
-  (the default calibration runs, arithmetic on them, and the free-constant
-  Fisher variance ratio) match the code.
+  documented numbers the package itself determines match the code: the default
+  calibration runs, the measurements they serve and the combined SE at four
+  times the runs, and the free-constant Fisher variance ratio.
 
 ### Changed
 
@@ -31,7 +31,8 @@ record. The package's code is unchanged; its docstrings and the `plot` and
 - The `plot` and `dev` extras require curved-text 0.9.1 or later, and
   `uv.lock` pins 0.9.1.
 - `scripts/plot_calibration.py` and `scripts/build_calibration.py` use the
-  current attribute names and generic examples.
+  current attribute names, and `build_calibration.py` has generic examples and
+  saves the calibration before printing its summary.
 
 ### Removed
 

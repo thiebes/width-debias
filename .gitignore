@@ -26,7 +26,7 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Collaborator data -- never committed. The default local data root.
+# Collaborator data, never committed.
 /data/
 
 # Origin project binaries (raw published-figure data)

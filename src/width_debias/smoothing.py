@@ -96,11 +96,10 @@ def pspline_fit(u: np.ndarray, y: np.ndarray, se: np.ndarray, *,
     draws scatter about their common mean, which is what the calibration SE of
     D propagates and what a draw-to-draw check can verify. The Bayesian form
     phi S^-1 adds an allowance for smoothing bias; in a draw-to-draw check of
-    the Gaussian calibration it overstated the variance near the knee, and the
-    smoothing bias is tested directly by the accuracy of
-    corrected D instead. phi = max(1,
-    weighted RSS / residual dof), so cell errors understated by ``se`` widen the
-    covariance rather than narrow it.
+    the Gaussian calibration it overstated the draw-to-draw scatter near the
+    knee, and the smoothing bias is tested directly by the accuracy of
+    corrected D instead. phi = max(1, weighted RSS / residual dof), so cell
+    errors understated by ``se`` widen the covariance rather than narrow it.
     """
     u = np.asarray(u, float)
     y = np.asarray(y, float)

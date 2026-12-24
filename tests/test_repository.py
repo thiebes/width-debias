@@ -19,6 +19,9 @@ from width_debias import (ConstantBaselineModel, Experiment, GaussianModel,
 from width_debias.fisher import var_of_fitted_sigma2
 
 ROOT = Path(__file__).resolve().parents[1]
+# The README's recommended calibration runs, as a multiple of the number of
+# measurements averaged ("at 4N").
+FACTOR = 4
 # A drive letter, a colon and a slash or backslash, not preceded by a letter, so
 # URLs ("http" + "://") do not match. Drive C is the local disk.
 DRIVE_PATH = re.compile(r"(?<![A-Za-z])[A-BD-Z]:[\\/](?=[A-Za-z0-9_ ~.-])")
@@ -30,10 +33,7 @@ def _flat(text: str) -> str:
 
 
 def _document(path: str) -> str:
-    file = ROOT / path
-    if not file.is_file():
-        pytest.skip(f"needs {path} (absent from this distribution)")
-    return _flat(file.read_text(encoding="utf-8"))
+    return _flat((ROOT / path).read_text(encoding="utf-8"))
 
 
 def _default_runs() -> int:
@@ -63,16 +63,19 @@ def test_readme_states_the_default_calibration_runs():
 
 
 def test_readme_states_how_many_measurements_the_default_runs_serve():
-    """At four times N calibration runs, the default serves means of up to a
-    quarter of the default number of measurements."""
-    phrase = f"default suits means of up to about {_default_runs() // 4} measurements"
+    """At FACTOR times N calibration runs, the default runs serve means of up to
+    the default number of runs divided by FACTOR."""
+    phrase = (f"default suits means of up to about {_default_runs() // FACTOR} "
+              "measurements")
     assert phrase in _document("README.md")
 
 
-def test_readme_states_the_combined_se_at_four_times_the_runs():
-    """With n_runs = 4N the calibration variance is a quarter of the statistical
-    one, so the combined SE of the mean is sqrt(1 + 1/4) times the statistical."""
-    phrase = f"at most about {math.sqrt(1 + 1 / 4):.2f} times its statistical error"
+def test_readme_states_the_combined_se_at_the_recommended_runs():
+    """With n_runs = FACTOR N the calibration variance is 1/FACTOR of the
+    statistical one, so the combined SE of the mean is sqrt(1 + 1/FACTOR) times
+    the statistical."""
+    phrase = (f"at {FACTOR}N the combined SE of the mean is at most about "
+              f"{math.sqrt(1 + 1 / FACTOR):.2f} times its statistical error")
     assert phrase in _document("README.md")
 
 

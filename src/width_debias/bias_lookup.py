@@ -430,7 +430,7 @@ class BiasLookup:
         # smooth the sample variance relative to its Fisher value. A smooth of
         # its log (the pilot) estimates a geometric mean, which sits below the
         # arithmetic one where the tail is heavy (near CNR 1 it understated the
-        # variance of the cell means several-fold); it only sets the weights
+        # variance of the cell means a few-fold); it only sets the weights
         # and a floor for the smooth of the variance itself.
         framevar_ratio = cells.bias_sd[good] ** 2 / (terms.framevar_coef / cnr ** 2)
         pilot = np.exp(pspline_fit(u, np.log(framevar_ratio), np.ones_like(u)).evaluate(u))
