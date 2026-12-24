@@ -429,8 +429,8 @@ class BiasLookup:
         # heavy-tailed, so one cell's sample spread is too noisy to weight by:
         # smooth the sample variance relative to its Fisher value. A smooth of
         # its log (the pilot) estimates a geometric mean, which sits below the
-        # arithmetic one where the tail is heavy (it understated the variance of
-        # the cell means near CNR 1 two- to fourfold); it only sets the weights
+        # arithmetic one where the tail is heavy (near CNR 1 it understated the
+        # variance of the cell means several-fold); it only sets the weights
         # and a floor for the smooth of the variance itself.
         framevar_ratio = cells.bias_sd[good] ** 2 / (terms.framevar_coef / cnr ** 2)
         pilot = np.exp(pspline_fit(u, np.log(framevar_ratio), np.ones_like(u)).evaluate(u))
@@ -594,16 +594,15 @@ class BiasLookup:
         **Choice of reading width.** ``sigma2`` is the width at which the
         lookup is read, standing in for the unknown noise-free sigma^2, and any
         array can be passed. Reading each frame at its own sigma_hat^2 (the
-        usual call) over-corrects when sigma^2
-        grows several-fold over the measurement: at low CNR a frame whose fit
-        scatters high reads the lookup near the grid edge, and the mean is
-        over-subtracted. On a simulated bed whose width grows many-fold over
-        the fitted frames this left D low on two of its three maps, where a
-        measurement-level reading width (a robust line through the
-        measurement's own sigma_hat^2) matched reading at the nominal width
-        closely from moderate initial CNR; at the lowest initial CNR no
-        reading width determined D. That reading width assumes a form for
-        sigma^2(t), so it is not the default here.
+        usual call) over-corrects when sigma^2 grows several-fold over the
+        measurement: at low CNR a frame whose fit scatters high reads the
+        lookup near the grid edge, and the mean is over-subtracted. On
+        simulated diffusion maps whose width grows many-fold over the fitted
+        frames, this left D low on two of three maps, where a measurement-level
+        reading width (a robust line through the measurement's own sigma_hat^2)
+        matched reading at the nominal width closely from moderate initial CNR;
+        at the lowest initial CNR no reading width determined D. That reading
+        width assumes a form for sigma^2(t), so it is not the default here.
 
         With a width table (:meth:`from_cells`) and a ``sigma2``, the 1-D
         lookup is rescaled to that width (:meth:`_width_lookup_point`), with
@@ -732,8 +731,8 @@ class BiasLookup:
         calibration ensemble, whose t = 0 frame sits at the calibration's
         CNR_0. Neighbouring grid points come from different ensembles, so that
         lookup is jagged, and each ensemble's own t = 0 point reads exactly 0:
-        a frame whose CNR lay next to a calibration CNR_0 drew 5 to 50 times
-        its proper weight. Returns ``None`` when the model carries no such grid.
+        a frame whose CNR lay next to a calibration CNR_0 drew many times its
+        proper weight. Returns ``None`` when the model carries no such grid.
         """
         if self.framevar_grid is None:
             return None

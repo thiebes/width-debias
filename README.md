@@ -14,8 +14,8 @@ fixed pixel spacing `dx` is `(2/sqrt(pi)) sigma dx / CNR^2`, so the bias grows
 as the contrast-to-noise ratio (CNR) falls. In a transient measurement the CNR
 falls frame by frame as the population decays, so the bias rises over time,
 tilts the MSD curve upward, and inflates the diffusion coefficient D.
-Inverse-variance weighting corrects the unequal noise across frames but cannot remove a mean bias present
-in every point.
+Inverse-variance weighting corrects the unequal noise across frames but cannot
+remove a mean bias present in every point.
 
 The mean squared width (`sigma^2`, `sigma2` in code) is the width quantity
 the fit returns: the profile's second moment for the Gaussian,
@@ -25,12 +25,12 @@ component's width for the Voigt profile.
 The package corrects each profile's fitted width, and the MSD and D follow. It
 subtracts a Monte Carlo calibrated bias `sigma2_bias(CNR)` from each frame's
 fitted mean squared width before the slope fit, keyed on the per-frame CNR. The
-calibration is built at D = 0, so it does not require a prior value of D.
-Removing the fit's lower bound on the width does not help: above a per-frame
-CNR of about 1.5 the bounded and unbounded fits are identical, and both carry
-the full bias. Below a per-frame CNR of about 1 the fits spread into a broad
-upper tail and the correction no longer holds (see [On real
-data](#on-real-data)). The derivation of the additive form is in
+calibration is built at D = 0, so it does not require a prior value of D. In a
+forthcoming study's simulations, removing the fit's lower bound on the width
+does not help: above a per-frame CNR of about 1.5 the bounded and unbounded fits
+are identical, and both carry the full bias. Below a per-frame CNR of about 1
+the fits spread into a broad upper tail and the correction no longer holds (see
+[On real data](#on-real-data)). The derivation of the additive form is in
 [`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/DERIVATION.md).
 
 ## Install
@@ -142,9 +142,10 @@ calibration's geometry but does not check it against the data.
   of the mean is at most about 1.12 times its statistical error, so the
   default suits means of up to about 100 measurements.
 - **Drop frames below the cutoff.** The correction holds above a per-frame CNR
-  of about 1 (the per-profile floor, whose exact value depends on the profile
-  shape). The validations set the weight of
-  frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
+  of about 1 (the per-profile floor at an accuracy target of 0.3 of the
+  end-point MSD at the quick start's D; it depends on the profile shape and is
+  higher for a smaller D or a tighter target). The validations set the weight
+  of frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
   `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
   unless asked. A CNR outside the calibrated grid, or for a width-aware
   lookup a width outside its width grid, takes the value at the nearest grid
@@ -414,13 +415,13 @@ width between those narrow records and that window was tested. The
 `ConstantBaselineModel` docstring gives the details.
 
 The per-frame cutoff (min_cnr) is needed because far below it the fitted width
-is dominated by noise, the calibrated mean is dominated by rare fits at the
-edge of the window, and a single subtraction can drive the corrected mean
-squared width negative; a cutoff of 1 lies close to where the additive bias
-model itself departs from its leading 1/CNR^2 term. The measured-data analysis
-behind this package used `min_cnr=1.3`, which was not tuned; the examples above use 1.3 or 1.0. A frame
-whose series CNR is NaN could not get a template or holds a non-finite pixel;
-leave it out like a frame below the cutoff.
+is dominated by noise, the calibrated mean is dominated by rare fits at the edge
+of the window, and a single subtraction can drive the corrected mean squared
+width negative; a cutoff of 1 lies close to where the additive bias model itself
+departs from its leading 1/CNR^2 term. The measured-data analysis in a
+forthcoming study used `min_cnr=1.3`, which was not tuned; the examples above
+use 1.3 or 1.0. A frame whose series CNR is NaN could not get a template or
+holds a non-finite pixel; leave it out like a frame below the cutoff.
 
 Limits:
 
@@ -454,22 +455,30 @@ record, outside this package. In simulation:
 - Above a per-frame CNR of about 1.5 the bounded and unbounded width fits
   agree: they return the same widths and the same biased D. Down to a
   per-frame CNR of 1, the lowest tested, the bounded fit reflects rather than
-  clips at its lower bound.
+  clips at its lower bound, with a small pile-up at the bound at CNR 1 for
+  Voigt and generalized-Gaussian p = 1.5.
 - On Gaussian, Voigt, and generalized-Gaussian p = 1.5 and p = 4 profiles,
-  over a range of D and of initial CNR, and with frames below a per-frame CNR
-  of 1 dropped, the corrected D lies beyond two combined standard errors of
-  the nominal D in about as many cells as chance predicts, while the
-  uncorrected fit is biased in many of them. With a peak that also falls as
-  the summed profile spreads (`Experiment.spread_dims`), the D = 0 lookup, read
-  at each frame's CNR, still corrects D.
+  over a range of D and of initial CNR, and with frames below a per-frame CNR of
+  1 dropped, the corrected D lies beyond two combined standard errors of the
+  nominal D in about as many cells as chance predicts, while the uncorrected
+  all-frames fit is biased in many of them. One calibration serves every cell of
+  a shape, so this agreement is indicative, not a test against a binomial null,
+  and cells at small D and low initial CNR constrain the bias only loosely. With
+  a peak that also falls as the summed profile spreads
+  (`Experiment.spread_dims`), the D = 0 lookup, read at each frame's CNR, still
+  corrects D.
 - The correction holds down to a per-frame CNR of about 1, the per-profile
-  floor, whose exact value depends on the profile shape; near it the
-  leading-order bias model `sigma2_bias = A / CNR^2` itself breaks. With
-  single-exponential decay to 3 tau, every frame stays above a per-frame CNR
-  of about 1 from an initial CNR of about 20 when the peak falls with the decay
-  alone; a peak that also falls as the profile spreads needs a higher initial
-  CNR, the more so at larger D.
-- It corrects the anomalous exponent of subdiffusive transport as well as D.
+  floor at an accuracy target of 0.3 of the end-point MSD at the quick start's
+  D. The floor depends on the profile shape and is higher for a smaller D or a
+  tighter target. Near it the leading-order bias model `sigma2_bias = A / CNR^2`
+  itself breaks. With single-exponential decay to 3 tau, every frame stays above
+  a per-frame CNR of about 1 from an initial CNR of about 20 when the peak falls
+  with the decay alone; a peak that also falls as the profile spreads needs a
+  higher initial CNR, the more so at larger D.
+- From moderate initial CNR it corrects the anomalous exponent of
+  subdiffusive transport as well as D. On simulated diffusion maps whose finite
+  walker count adds sampling noise of its own, it does not rescue the low-CNR
+  cells.
 
 ## Profile models
 
@@ -503,6 +512,7 @@ pytest
 | `src/width_debias/weights.py` | the four schemes; calibration SE of D |
 | `src/width_debias/validate.py` | calibration and evaluation sweeps |
 | `src/width_debias/cnr.py` | per-frame CNR from measured profiles via `fft-cnr` |
+| `tests/` | unit tests, with their reference fixtures in `tests/data/` |
 | `docs/` | the derivation of the correction; how to build a calibration |
 | `scripts/` | calibration tooling and the release check |
 

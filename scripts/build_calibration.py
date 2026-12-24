@@ -7,20 +7,21 @@ that the application can later load via ``CalibrationGrid.load(path)``.
 
 Examples
 --------
-Marc Mn-trapping geometry, Gaussian fit, 100x100 cells, 1000 runs/cell::
+A 250-pixel grid over +/-2.5 length units, Gaussian fit, 100x100 cells,
+1000 runs/cell::
 
     .venv/Scripts/python.exe scripts/build_calibration.py \\
-        --tag marc_gaussian \\
+        --tag my_gaussian \\
         --n-pixels 250 --half-window 2.5 \\
         --sigma-min 0.07 --sigma-max 0.40 --n-sigma 100 \\
         --cnr-min 0.1 --cnr-max 250 --n-cnr 100 \\
         --n-runs 1000 \\
         --model gaussian
 
-Marc geometry with Voigt fit, including a Lorentzian gamma:
+The same grid with a Voigt fit, including a Lorentzian gamma::
 
     .venv/Scripts/python.exe scripts/build_calibration.py \\
-        --tag marc_voigt \\
+        --tag my_voigt \\
         --n-pixels 250 --half-window 2.5 \\
         --sigma-min 0.07 --sigma-max 0.40 --n-sigma 100 \\
         --cnr-min 0.1 --cnr-max 250 --n-cnr 100 \\
@@ -58,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="number of pixels in the spatial grid")
     p.add_argument("--half-window", type=float, required=True,
                    help="half-width of the spatial grid (in absolute units, "
-                        "e.g. um for Marc's data). The pixel grid runs from "
+                        "e.g. micrometres). The pixel grid runs from "
                         "-half_window to +half_window with n_pixels samples.")
     p.add_argument("--sigma-min", type=float, required=True,
                    help="lower edge of the sigma axis (linear-in-sigma "

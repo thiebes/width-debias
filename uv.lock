@@ -8,7 +8,7 @@ resolution-markers = [
 
 [manifest]
 constraints = [
-    { name = "curved-text", specifier = "==0.5.0" },
+    { name = "curved-text", specifier = "==0.9.1" },
     { name = "matplotlib", specifier = "==3.10.9" },
     { name = "numpy", specifier = "==2.4.5" },
     { name = "scipy", specifier = "==1.17.1" },
@@ -193,15 +193,15 @@ wheels = [
 
 [[package]]
 name = "curved-text"
-version = "0.5.0"
+version = "0.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7b/e5/46e91d0d4fddbe29b54339bf81ca4c03112cf444048f50e856adbc9da99d/curved_text-0.5.0.tar.gz", hash = "sha256:ea1f94ea9992af022684952e2fab3164e4376b256990bfadc834390d701f5a0c", size = 36334, upload-time = "2026-06-24T22:11:42.838Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/78/ac31d464409fa3a6fa2879cfcd9d2b306ca872f2467198fff57b03358425/curved_text-0.9.1.tar.gz", hash = "sha256:95f2441cfc79b82c8e5a06120218ad71625f854639c641d8345d9a81c6c6c4a1", size = 119774, upload-time = "2026-11-17T12:30:37.027Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/74/5e52a8f606b5d832334ad49843896615ad146ef12c6d3b9d7b7cf1c87362/curved_text-0.5.0-py3-none-any.whl", hash = "sha256:2e4762f0c5c78b02a4c24cceb077e78077be866ff8db13f1c52969087b43ad7a", size = 20959, upload-time = "2026-06-24T22:11:41.484Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/1a/adc3e90d69d8404e7bc166ef73095bfc3ba637f3726e637df3f9dca7fd6e/curved_text-0.9.1-py3-none-any.whl", hash = "sha256:6ad132aa348c082d5f1ba880b9a52281eb631cbe79d6ebe1a97d0feeaa84a20d", size = 55787, upload-time = "2026-11-17T12:30:35.499Z" },
 ]
 
 [[package]]
@@ -833,8 +833,8 @@ plot = [
 
 [package.metadata]
 requires-dist = [
-    { name = "curved-text", marker = "extra == 'dev'", specifier = ">=0.5,<1" },
-    { name = "curved-text", marker = "extra == 'plot'", specifier = ">=0.5,<1" },
+    { name = "curved-text", marker = "extra == 'dev'", specifier = ">=0.9.1,<1" },
+    { name = "curved-text", marker = "extra == 'plot'", specifier = ">=0.9.1,<1" },
     { name = "fft-cnr", marker = "extra == 'cnr'", specifier = ">=0.4.3,<0.5" },
     { name = "fft-cnr", marker = "extra == 'dev'", specifier = ">=0.4.3,<0.5" },
     { name = "matplotlib", marker = "extra == 'dev'", specifier = ">=3.7,<4" },

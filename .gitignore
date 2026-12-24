@@ -25,3 +25,9 @@ sources/
 Thumbs.db
 .vscode/
 .idea/
+
+# Collaborator data -- never committed. The default local data root.
+/data/
+
+# Origin project binaries (raw published-figure data)
+*.opju

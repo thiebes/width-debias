@@ -11,7 +11,27 @@ The repository holds the package alone: its source and tests, the method and
 calibration documentation, and the calibration and release tooling. The
 experiment sets, the tests that read them, and the poster figures moved out.
 The validation is part of a forthcoming study and lives with its validation
-record. The package's code is unchanged; only its docstrings change.
+record. The package's code is unchanged; its docstrings and the `plot` and
+`dev` extras change. No result changes: the 1317 outputs of
+`scripts/release_identity_check.py` are byte-identical to 0.9.0.
+
+### Added
+
+- `tests/test_repository.py`: the check that no tracked text file names a
+  location on a group drive (formerly in `test_data_root.py`), and checks that
+  the numbers the documentation states which the package itself determines
+  (the default calibration runs, arithmetic on them, and the free-constant
+  Fisher variance ratio) match the code.
+
+### Changed
+
+- `scripts/release_identity_check.py` reads its joint calibration from
+  `scripts/fixtures/`. The file is the same, so the check's outputs are too;
+  `scripts/README.md` records how it was built.
+- The `plot` and `dev` extras require curved-text 0.9.1 or later, and
+  `uv.lock` pins 0.9.1.
+- `scripts/plot_calibration.py` and `scripts/build_calibration.py` use the
+  current attribute names and generic examples.
 
 ### Removed
 
@@ -20,21 +40,18 @@ record. The package's code is unchanged; only its docstrings change.
   `poster_style.py`), `scripts/collaborator_data.py`, `docs/REPO_MAP.md`,
   `docs/VALIDATION_DESIGN.md`, and the tests that read experiment files
   (`test_quoted_numbers.py`, `test_validate_d_zero.py`,
-  `test_collapse_diffmaps.py`, `test_run_instances.py`, `test_data_root.py`).
-  The v0.9.0 tag and earlier keep them.
+  `test_collapse_diffmaps.py`, `test_run_instances.py`, and the data-root
+  tests of `test_data_root.py`). The v0.9.0 tag holds them as released, and
+  commit 4fe2f11 holds their last state.
 - The overlay of `scripts/plot_calibration.py` that read an experiment's
   reaction-diffusion model.
-
-### Changed
-
-- `scripts/release_identity_check.py` reads its joint calibration from
-  `scripts/fixtures/`. The file is the same, so the check's outputs are too.
 
 ### Documentation
 
 - The README, `docs/DERIVATION.md`, and the docstrings state the validation
-  results in words and no longer point to experiment files. The derivation
-  itself is unchanged.
+  results in words and no longer point to experiment files; coarse operating
+  thresholds (a per-frame CNR of about 1 and about 1.5) are attributed to a
+  forthcoming study. The derivation itself is unchanged.
 
 ## [0.9.0] - 2026-12-17
 

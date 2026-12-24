@@ -33,5 +33,9 @@ Windows. Outputs go to `output/` with matching base names.
   no `series_cnr`, and its `series` group is then reported as not compared.
   It takes about 4 minutes on one core.
 - **`fixtures/calibration_nc_solid_gaussian.npz`** -- the joint (CNR, sigma^2)
-  calibration that the pipeline group reads: 8000 runs per cell, CNR 1 to 250,
-  sigma 0.15 to 0.35, on a 250-pixel grid.
+  calibration that the `paths` group reads (its `paths/2d` outputs). It was
+  built with `build_calibration.py --n-pixels 250 --half-window 0.75
+  --sigma-min 0.15 --sigma-max 0.35 --n-sigma 100 --cnr-min 1 --cnr-max 250
+  --n-cnr 120 --n-runs 8000 --model gaussian --filter-threshold 0.6125`, with
+  lengths in micrometres. The check reads the file as is, so keep it
+  unchanged.

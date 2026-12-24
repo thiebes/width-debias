@@ -15,9 +15,13 @@ Four schemes are compared:
                            The subtraction is smoothly gated so it vanishes,
                            rather than overshooting, when a frame is noise
                            dominated -- it cannot drive the corrected mean
-                           squared width below zero. The gate also switches
-                           the correction off below an initial CNR of about 4,
-                           where ``mas`` leaves the raw inflation in place.
+                           squared width below zero. At low initial CNR the
+                           gate also switches the correction off, so ``mas``
+                           then fails in a direction set by the profile shape:
+                           high where it leaves the raw inflation in place,
+                           low on the flat-topped p = 4. ``subtract`` is the
+                           recommended scheme (``docs/DERIVATION.md``,
+                           Section 7).
 
 The fitted mean squared width carries an additive upward bias equal to the
 width's estimation variance (``docs/DERIVATION.md`` derives it from the
@@ -267,10 +271,10 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     width and the weights do not depend on width (a 2-D lookup uses its
     width-averaged 1-D ``rel_variance``). A weight read at a frame's own noisy
     width would correlate with that frame's error and bias the slope at
-    O(1/CNR^2), the order being corrected: on a joint calibration with
-    Gaussian fits it left D well below the nominal value, where the
-    width-averaged weight did not. A bias read
-    at the frame's own width errs only at O(1/CNR^4).
+    O(1/CNR^2), the order being corrected: on a joint calibration with Gaussian
+    fits it left D below the nominal value in every cell, far below it at low
+    initial CNR, where the width-averaged weight stayed close. A bias read at
+    the frame's own width errs only at O(1/CNR^4).
 
     Because the weights are the inverses of the calibrated per-frame
     variances, the covariance SE of :func:`~width_debias.fit.fit_D`
