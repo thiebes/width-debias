@@ -30,9 +30,10 @@ PYTHON=.venv-linux/bin/python bash scripts/run_calibration.sh \
 ## A dataset's parameters
 
 To make a dataset's run reproducible by name, keep its flags in a short shell
-script that calls `run_calibration.sh`. Set the geometry from your reduced data (`--n-pixels`, `--half-window` to match the
-application's spatial grid; `--sigma-min/max` to cover the true width range;
-`--cnr-min/max` to span the measured per-frame CNR), and choose the noise model.
+script that calls `run_calibration.sh`. Set the geometry from your reduced data
+(`--n-pixels`, `--half-window` to match the application's spatial grid;
+`--sigma-min/max` to cover the true width range; `--cnr-min/max` to span the
+measured per-frame CNR), and choose the noise model.
 
 ## Choosing the noise model
 

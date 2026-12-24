@@ -27,7 +27,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
 ]
 # A library's metadata carries compatible ranges; the exact, hashed versions
-# that produced the committed results are in uv.lock.
+# the tests run with are in uv.lock.
 dependencies = [
     "numpy>=1.24,<3",
     "scipy>=1.10,<2",
@@ -47,10 +47,10 @@ Issues = "https://github.com/thiebes/width-debias/issues"
 # scaled to unit range, so the fitted centres the series CNR smooths do not
 # depend on the profile's units.
 cnr = ["fft-cnr>=0.4.3,<0.5"]
-# curved-text draws the curved data-series label on the poster figure.
-plot = ["matplotlib>=3.7,<4", "curved-text>=0.5,<1"]
+# curved-text draws curved data-series labels on matplotlib figures.
+plot = ["matplotlib>=3.7,<4", "curved-text>=0.9.1,<1"]
 dev = ["pytest>=7.4", "matplotlib>=3.7,<4", "fft-cnr>=0.4.3,<0.5",
-       "curved-text>=0.5,<1"]
+       "curved-text>=0.9.1,<1"]
 
 [tool.setuptools.dynamic]
 version = { attr = "width_debias.__version__" }
@@ -59,13 +59,13 @@ version = { attr = "width_debias.__version__" }
 where = ["src"]
 
 [tool.uv]
-# Lock-only constraints: the environment that produced the committed results
-# and poster figures. They do not enter the published metadata.
+# Lock-only constraints: the environment the tests run in. They do not enter
+# the published metadata.
 constraint-dependencies = [
     "numpy==2.4.5",
     "scipy==1.17.1",
     "matplotlib==3.10.9",
-    "curved-text==0.5.0",
+    "curved-text==0.9.1",
 ]
 
 [tool.pytest.ini_options]

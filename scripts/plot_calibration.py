@@ -1,6 +1,6 @@
 """Diagnostic plot of a saved 2-D (CNR, sigma^2) calibration.
 
-Shows the var_bias and rel_variance surfaces as heatmaps over the (CNR, sigma^2)
+Shows the sigma2_bias and rel_variance surfaces as heatmaps over the (CNR, sigma^2)
 grid.
 
 Usage::
@@ -16,7 +16,6 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from width_debias import CalibrationGrid  # noqa: E402
 
@@ -35,12 +34,12 @@ def main() -> None:
 
     # X axis: CNR (log), Y axis: sigma^2 (linear)
     extent = [np.log10(cal.cnr_grid[0]), np.log10(cal.cnr_grid[-1]),
-              cal.variance_grid[0], cal.variance_grid[-1]]
+              cal.sigma2_grid[0], cal.sigma2_grid[-1]]
 
-    # ---------- Panel A: var_bias ----------
+    # ---------- Panel A: sigma2_bias ----------
     ax = axes[0]
     # Clip to [0, max] for visualisation -- negative values are MC noise
-    vb_pos = np.clip(cal.var_bias.T, 0.0, None)
+    vb_pos = np.clip(cal.sigma2_bias.T, 0.0, None)
     # Symmetric-log-like color scale: linear up to small clip, log above
     pcm = ax.imshow(
         vb_pos, origin="lower", aspect="auto", extent=extent,
@@ -49,10 +48,10 @@ def main() -> None:
             vmin=max(1e-6, np.nanmin(vb_pos[vb_pos > 0])),
             vmax=np.nanmax(vb_pos)),
     )
-    fig.colorbar(pcm, ax=ax, label=r"var_bias ($\mu$m$^2$)")
+    fig.colorbar(pcm, ax=ax, label=r"sigma2_bias ($\mu$m$^2$)")
     ax.set_xlabel(r"log$_{10}$(CNR)")
     ax.set_ylabel(r"$\sigma^2$  ($\mu$m$^2$)")
-    ax.set_title(f"(a) var_bias  ({cal.model_name}, "
+    ax.set_title(f"(a) sigma2_bias  ({cal.model_name}, "
                  f"{cal.n_runs} runs/cell)")
 
     # ---------- Panel B: rel_variance ----------
@@ -76,6 +75,7 @@ def main() -> None:
         f"(n_pixels={cal.pixel_x.size if cal.pixel_x is not None else '?'}, "
         f"amplitude={cal.amplitude})")
 
+    OUTPUT.mkdir(exist_ok=True)
     out_path = OUTPUT / f"{path.stem}_diagnostic.png"
     fig.savefig(out_path, dpi=150)
     print(f"saved: {out_path}")

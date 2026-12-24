@@ -17,8 +17,8 @@ approximation breaks down.
 
 **Status: experimental.** In the low-CNR cells (CNR < 1), the Monte Carlo
 noise per cell dominates the per-cell bias estimate and the resulting lookup
-is too noisy to use without substantial additional sample budget (n_runs
->~ 5000 per cell, plus post-hoc smoothing). The fixed-point inversion in
+is too noisy to use without substantial additional sample budget (several
+thousand runs per cell, plus post-hoc smoothing). The fixed-point inversion in
 :meth:`BiasLookup.sigma2_bias` compensates for the lookup-at-biased-sigma^2
 issue but cannot rescue the underlying MC noise.
 """

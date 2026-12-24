@@ -948,7 +948,7 @@ def test_bias_lookup_save_load_round_trip(tmp_path):
     assert loaded.sigma2_bias(3.0, 4.0) == pytest.approx(scaled.sigma2_bias(3.0, 4.0), rel=1e-15)
     trunc = calibrate_d_free(np.array([5.0, 20.0]), n_runs=60, seed=3)
     trunc.save(tmp_path / "plain.npz")
-    with np.load(tmp_path / "plain.npz") as archive:      # the experiments' loader
+    with np.load(tmp_path / "plain.npz") as archive:      # arrays passed straight in
         legacy = BiasLookup(**{k: archive[k] for k in archive.files})
     assert not legacy.is_2d and not legacy.is_width_scaled
     assert np.array_equal(legacy.sigma2_bias(np.array([1.0, 4.0])),

@@ -238,19 +238,20 @@ def fit_D(times: np.ndarray, msd: np.ndarray, weights: np.ndarray) -> DFit:
     in the standard scheme).  Frames with zero or non-finite weight are
     dropped.  This is the single point where every weighting scheme enters.
 
-    ``D_se`` is the textbook weighted-least-squares standard error of the slope,
-    halved (D = slope / 2): ``Var(slope) = Sw / (Sw*Swtt - Swt^2)``. It is exact
-    when the weights are the true inverse point-variances *and the points are
-    independent*. The MSD points share the fitted ``sigma_hat^2(0)``, but with
-    frame 0 weighted (as :func:`~width_debias.weights.msd_and_weights` does
-    for the weighted schemes) the slope equals that of the independent widths,
-    so the SE applies. With frame 0 at weight 0 the shared offset makes it too
-    narrow. The D-free calibration's per-frame variances are measured at
-    sigma_0^2, so they understate the later frames' variance when D is large;
-    in simulation, combined with the calibration SE, the nominal 0.95 interval
-    covered close to its level at small D and somewhat less at the largest D
-    tested. For OLS-style unit
-    weights it omits the residual-variance scaling and is not a calibrated SE.
+    ``D_se`` is the textbook weighted-least-squares standard error of the
+    slope, halved (D = slope / 2): ``Var(slope) = Sw / (Sw*Swtt - Swt^2)``. It
+    is exact when the weights are the true inverse point-variances *and the
+    points are independent*. The MSD points share the fitted
+    ``sigma_hat^2(0)``, but with frame 0 weighted (as
+    :func:`~width_debias.weights.msd_and_weights` does for the weighted
+    schemes) the slope equals that of the independent widths, so the SE
+    applies. With frame 0 at weight 0 the shared offset makes it too narrow.
+    The D-free calibration's per-frame variances are measured at sigma_0^2, so
+    they understate the later frames' variance when D is large; in simulation,
+    combined with the calibration SE, the nominal 0.95 interval covered close
+    to its level at small D and somewhat less at the largest D tested. For
+    OLS-style unit weights it omits the residual-variance scaling and is not a
+    calibrated SE.
 
     **What ``D_se`` includes and leaves out.** It propagates the point
     variances the weights stand for through the fit: with
