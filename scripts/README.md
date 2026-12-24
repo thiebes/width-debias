@@ -34,8 +34,9 @@ Windows. Outputs go to `output/` with matching base names.
   It takes about 4 minutes on one core.
 - **`fixtures/calibration_nc_solid_gaussian.npz`** -- the joint (CNR, sigma^2)
   calibration that the `paths` group reads (its `paths/2d` outputs). It was
-  built with `build_calibration.py --n-pixels 250 --half-window 0.75
-  --sigma-min 0.15 --sigma-max 0.35 --n-sigma 100 --cnr-min 1 --cnr-max 250
-  --n-cnr 120 --n-runs 8000 --model gaussian --filter-threshold 0.6125`, with
-  lengths in micrometres. The check reads the file as is, so keep it
-  unchanged.
+  built with `build_calibration.py --tag nc_solid_gaussian --n-pixels 250
+  --half-window 0.75 --sigma-min 0.15 --sigma-max 0.35 --n-sigma 100
+  --cnr-min 1 --cnr-max 250 --n-cnr 120 --n-runs 8000 --model gaussian
+  --filter-threshold 0.6125` at the default seed (2026), with lengths in
+  micrometres; the builder wrote `output/calibration_nc_solid_gaussian.npz`,
+  copied here. The check reads the file as is, so keep it unchanged.

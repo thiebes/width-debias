@@ -273,8 +273,8 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     width would correlate with that frame's error and bias the slope at
     O(1/CNR^2), the order being corrected: on a joint calibration with Gaussian
     fits it left D below the nominal value in every cell, far below it at low
-    initial CNR, where the width-averaged weight stayed close. A bias read at
-    the frame's own width errs only at O(1/CNR^4).
+    initial CNR and the smaller D tested; the width-averaged weight stayed much
+    closer. A bias read at the frame's own width errs only at O(1/CNR^4).
 
     Because the weights are the inverses of the calibrated per-frame
     variances, the covariance SE of :func:`~width_debias.fit.fit_D`

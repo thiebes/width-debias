@@ -6,7 +6,9 @@ width; squaring it adds the width's estimation variance to the fitted mean
 squared width. Above a per-frame CNR of about 1.5 the bounded and unbounded
 fits agree: they return the same widths and the same biased D, and the bound
 itself carries negligible mass above about 1 (Section 3). The correction itself
-works down to a CNR of about 1 per profile (Section 9, the per-profile floor).
+works down to a CNR of about 1 per profile at the quick start's D (Section 9,
+the per-profile floor), and the floor is higher for a smaller D or a tighter
+tolerance.
 Down to a per-frame CNR of 1, the lowest tested, the distribution of the fitted
 mean squared width stays interior for the Gaussian, Voigt, and
 generalized-Gaussian p = 1.5 and p = 4 fits, right-skewed at low CNR and
@@ -163,24 +165,26 @@ Writing `u = σ̂²/s²`, the corrected value is `s²·(u − 1 + e^−u)`, whic
 for all `u ≥ 0` and increasing — the correction **cannot drive the mean squared
 width negative**. The gate is ≈ 1 when the frame is well above the noise (full
 `s²` subtraction, matching `subtract`) and → 0 when it is noise dominated (the
-frame is left uncorrected rather than overshot). On a narrower sweep of Gaussian
-profiles, stopping at a moderate initial CNR and corrected with an earlier
-calibration that used the application's D, the two schemes gave nearly the same
-D and departed from the nominal D together where the last frames fell far below
-a per-frame CNR of 1; on that sweep the gate neither helped nor hurt.
+frame is left uncorrected rather than overshot). On a coarse sweep of Gaussian
+profiles over the quick start's seven initial CNRs, corrected with an earlier
+and much smaller calibration on that grid that used the application's D, the two
+schemes gave nearly the same D and departed from the nominal D together where
+the last frames fell far below a per-frame CNR of 1; on that sweep the gate
+neither helped nor hurt.
 
-**With the D-free calibration over a wider range of initial CNR, `subtract` is
-the more robust.** At low initial CNR the MAS gate switches the correction off
-where the noise bias is large. In a dense sweep on four shapes, with the
-calibration standard error (SE) as one shared systematic, the `subtract` bias
-pooled over all test points is within its combined SE of zero on every shape.
-MAS fails at low initial CNR in a direction set by the shape: high on Gaussian,
-Voigt, and p = 1.5, low on p = 4. `subtract` departs from the nominal D by more
-than two combined SE only where the last frames sit far below the floor of
-Section 9. For typical measurements either scheme works. The case for `subtract`
-is the failure mode: its failures are confined to frames far below the floor,
-while MAS fails over a wider range and in either direction. **`subtract` is the
-recommended scheme.** MAS is available in the package for comparison.
+**With a dense D-free calibration over a wider range of initial CNR, reaching
+lower, `subtract` is the more robust.** At low initial CNR the MAS gate switches
+the correction off where the noise bias is large. In a dense sweep on four
+shapes, with the calibration standard error (SE) as one shared systematic, the
+`subtract` bias pooled over all test points is within its combined SE of zero on
+every shape. MAS fails at low initial CNR in a direction set by the shape: high
+on Gaussian, Voigt, and p = 1.5, low on p = 4. `subtract` departs from the
+nominal D by more than two combined SE only where the last frames sit far below
+the floor of Section 9. For typical measurements either scheme works. The case
+for `subtract` is the failure mode: its failures are confined to frames far
+below the floor, while MAS fails over a wider range and in either direction.
+**`subtract` is the recommended scheme.** MAS is available in the package for
+comparison.
 
 **Moment estimator with no lower bound (`MomentModel`).** The alternative is
 to remove the bound entirely: estimate the mean squared width from the discrete
@@ -285,12 +289,12 @@ is the deepest per-profile CNR reached while every cell satisfies |residual| + 2
 combined SE ≤ tolerance, with the tolerance a fraction of the end-point MSD `2 D
 t_max` of the measurement. At a tolerance of 0.3 × 2 D t_max with D = 0.02
 σ_0²/τ, the quick start's value, the floor lies near a per-profile CNR of 1 on
-Gaussian and Voigt profiles, about one and a half for the heavy-tailed p = 1.5,
-and a little below 1 for the flat-topped p = 4. A smaller D, and so a smaller
-tolerance, or a tighter fraction raises the floor well above 1. A tight
-tolerance reports the calibration budget as much as the correction: near CNR 2
-two combined SE of the lookup nearly fill a tolerance of a hundredth of σ_0²
-before any residual is counted.
+Gaussian and Voigt profiles, clearly above 1 for the heavy-tailed p = 1.5, and a
+little below 1 for the flat-topped p = 4. A tighter tolerance, as a smaller
+fraction or a smaller D, raises the floor above 1, well above it at the smallest
+D tested. A tight tolerance reports the calibration budget as much as the
+correction: near CNR 2 two combined SE of the lookup nearly fill a tolerance of
+a hundredth of σ_0² before any residual is counted.
 
 Severity differs more than location. Uncorrected, the Gaussian fit inflates the
 most at deep CNR, Voigt and p = 1.5 less, and the flat-topped p = 4 fit reads
@@ -316,24 +320,26 @@ subtraction can remain unbiased in expectation if the calibration resolves
 that mean; the per-profile sweep shows the residual stays small, but a
 lookup of a few thousand runs per cell does not resolve it to a useful
 tolerance there. Fitting A to the calibration's mean bias instead of taking it
-from the Fisher information is noise-limited, because from a per-frame CNR of
-a few up the bias is below the cells' Monte Carlo noise.
+from the Fisher information is noise-limited, because above a per-frame CNR of
+a few the bias is below the cells' Monte Carlo noise.
 
 ### Design recommendation that follows
 
 A measurement is bias-correctable end-to-end if **every frame's
-per-profile CNR exceeds the working floor**. For a peak that falls with the
-decay alone, the deepest frame's CNR — `CNR₀ · exp(−t_max/τ)` — must then
-satisfy
+per-profile CNR exceeds the working floor** `CNR_floor`: about 1 at the quick
+start's D and a tolerance of 0.3 of the end-point MSD, higher for the
+heavy-tailed p = 1.5, a smaller D, or a tighter tolerance. For a peak that
+falls with the decay alone, the deepest frame's CNR — `CNR₀ · exp(−t_max/τ)` —
+must then satisfy
 
-    CNR₀ · exp(−t_max/τ)  ≳  1.
+    CNR₀ · exp(−t_max/τ)  ≳  CNR_floor.
 
-For the typical `t_max = 3 τ` this means `CNR₀ ≳ exp(3) ≈ 20`; a peak that
-also falls as the profile spreads needs a higher CNR₀, the more so at larger
-D. If
-experimental constraints prevent that, the late frames must be discarded
-or replaced with denser early-time sampling so the slope fit is
-dominated by frames inside the working regime.
+For the typical `t_max = 3 τ` and a floor of 1 this means `CNR₀ ≳ exp(3) ≈ 20`,
+and a higher floor raises it in proportion; a peak that also falls as the
+profile spreads needs a higher CNR₀, the more so at larger D. If experimental
+constraints prevent that, the late frames must be discarded or replaced with
+denser early-time sampling so the slope fit is dominated by frames inside the
+working regime.
 
 ## 10. A multiplicative variant, not implemented
 
@@ -359,12 +365,12 @@ grows over the measurement it provides the width-scaled 1-D lookup
 
 ## 11. Scope and limitations
 
-- **Subdiffusive transport (`MSD ∝ t^α`, α < 1).** The correction de-biases α
+- **Anomalous transport (`MSD ∝ t^α`).** The correction de-biases α
   as well as D: on the `AnomalousExperiment` bed, from moderate initial CNR,
   the corrected exponent lies close to the reference for subdiffusive and
   normal transport, where the naive exponent reads high. At the mildly
   superdiffusive exponent tested the corrected value still reads high, by
-  less than the naive one but by more than its Monte Carlo error, and that
+  less than the naive one but by several times its Monte Carlo error, and that
   residual has not been tested against the shared calibration error. At low
   initial CNR the naive fit pins at the ballistic α = 2. The exponent is read
   from the mean trajectory (§4's bias carries into the slope's curvature, not
@@ -377,7 +383,7 @@ grows over the measurement it provides the width-scaled 1-D lookup
   include frames below per-frame CNR 1). Thresholds quoted in the *initial*
   CNR₀ (the §9 design rule `CNR₀ ≳ exp(t_max/τ)`) are specific to a
   single-exponential decay and to a peak that falls with the decay alone; the
-  invariant form is the per-frame `CNR ≳ 1` of §9.
+  invariant form is the per-frame CNR above the floor of §9.
 - **Pile-up at the bound at CNR ≈ 1.** The Voigt and generalized-Gaussian
   p = 1.5 fits show a small pile-up at the lower bound at CNR ≈ 1; a small
   censored term on top of the noise-bias correction may be needed for the

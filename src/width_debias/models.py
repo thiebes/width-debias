@@ -451,26 +451,26 @@ class ConstantBaselineModel:
     removed beforehand, on wide records (see below), and then with a higher
     per-frame cutoff than the three-parameter fit needs in any unweighted fit.
     The free constant multiplies the fitted mean squared width's variance by
-    1.13 to 1.34, by shape, and near the cutoff it lets more fits run away. In
-    a forthcoming study (records as wide as the default
-    :class:`~width_debias.simulate.Experiment` window, anomalous transport),
-    fits with the constant ran away to several times the nominal mean squared
-    width more often than the three-parameter fits on the last, lowest-CNR
-    frames, and their calibrated bias there was far larger. In an unweighted
-    fit of the anomalous exponent to the averaged trajectory, a sizeable share
-    of the fits with the constant stopped at their start value or a bound when
-    the per-frame cutoff was at the bottom of the correctable range, none when
-    it was moderately higher, and none of the three-parameter fits at any
-    cutoff tested (a post hoc result, scored with the nominal per-frame CNR).
-    The amplitude bound is not the cause: the base fits' form on the
-    median-subtracted profile, twice max|y - median(y)| (the median bound),
-    behaved the same.
-    Calibrated weights (``msd_and_weights``) make frames near the cutoff nearly
-    weightless, so a weighted fit of D does not show the effect: with the
-    constant in both fits the correction at the series CNR agreed with the one
-    at the nominal CNR within the combined standard error for
-    single-exponential decay, with either amplitude bound. The Voigt and
-    generalized-Gaussian profiles were scored only with the median bound.
+    1.13 to 1.34, by shape, at sigma_0 on the default
+    :class:`~width_debias.simulate.Experiment` window, and near the cutoff it
+    lets more fits run away. In a forthcoming study (records as wide as that
+    window, anomalous transport), fits with the constant ran away to several
+    times the nominal mean squared width more often than the three-parameter
+    fits on the last, lowest-CNR frames, and their calibrated bias there was
+    far larger. In an unweighted fit of the anomalous exponent to the averaged
+    trajectory, a sizeable share of the fits with the constant stopped at their
+    start value or a bound when the per-frame cutoff was at the bottom of the
+    correctable range, none when it was moderately higher, and none of the
+    three-parameter fits at any cutoff tested (a post hoc result, scored with
+    the nominal per-frame CNR). The amplitude bound is not the cause: the base
+    fits' form on the median-subtracted profile, twice max|y - median(y)| (the
+    median bound), behaved the same. Calibrated weights (``msd_and_weights``)
+    make frames near the cutoff nearly weightless, so a weighted fit of D does
+    not show the effect: with the constant in both fits the correction at the
+    series CNR agreed with the one at the nominal CNR within the combined
+    standard error for single-exponential decay, with either amplitude bound.
+    The Voigt and generalized-Gaussian profiles were scored only with the
+    median bound.
 
     On narrow records the free constant is not usable. On records about as
     narrow as the window recommended for the single-frame CNR
