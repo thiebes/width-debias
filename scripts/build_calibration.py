@@ -119,12 +119,15 @@ def build_parser() -> argparse.ArgumentParser:
                         "1.0 = pure photon counting; >1 is an excess-noise / "
                         "conversion factor. Read it from fft-cnr's "
                         "photon-transfer fit (estimate_noise_model=True).")
-    p.add_argument("--max-var", type=float, default=None,
-                   help="upper bound on the fitted variance (units of the pixel "
-                        "grid). Default keeps the historical span^2. Pass a "
-                        "physical cap (G*sigma0)^2 when the window is far wider "
-                        "than the spot. MUST match the value the application "
-                        "uses, or the sigma2_bias subtraction is mismatched.")
+    p.add_argument("--max-sigma2", "--max-var", dest="max_sigma2", type=float,
+                   default=None,
+                   help="upper bound on the fitted mean squared width (units of "
+                        "the pixel grid squared), for --model gaussian only. "
+                        "Default keeps the historical span^2. Pass a physical "
+                        "cap (G*sigma0)^2 when the window is far wider than the "
+                        "spot. MUST match the GaussianModel(max_sigma2=...) the "
+                        "application uses, or the sigma2_bias subtraction is "
+                        "mismatched. --max-var is the former name.")
     p.add_argument("--filter-threshold", type=float, default=None,
                    help="per-cell, discard fits whose sigma_hat^2 exceeds "
                         "this when computing the mean bias. The default keeps "
@@ -155,8 +158,12 @@ def main() -> None:
         model_settings["gamma"] = float(args.voigt_gamma)
     if args.model == "generalized_gaussian" and args.gengauss_shape is not None:
         model_settings["shape"] = float(args.gengauss_shape)
-    if args.max_var is not None:
-        model_settings["max_var"] = float(args.max_var)
+    if args.max_sigma2 is not None:
+        if args.model != "gaussian":
+            raise SystemExit("--max-sigma2 applies only to --model gaussian; "
+                             "the other models carry no upper bound on the "
+                             "fitted mean squared width")
+        model_settings["max_sigma2"] = float(args.max_sigma2)
     model = MODELS[args.model](**model_settings)
 
     if args.noise == "poisson" and args.background <= 0:

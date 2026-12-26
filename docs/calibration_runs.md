@@ -61,12 +61,14 @@ floor, the data is shot-limited -- use Poisson. If the floor dominates and
 
 ## Key tunables
 
-- `--max-var`: the fit's upper bound on the mean squared width. The default is
-  the full window (`span^2`), which lets low-CNR fits wander to the window
-  scale and inflates the apparent bias when the window is far wider than the
-  spot. Pass a physical cap above the observed widths but below the window
-  scale. **It must be identical in the calibration and the application**, or
-  the `sigma2_bias` subtraction is mismatched.
+- `--max-sigma2` (former name `--max-var`; Gaussian fits only): the fit's
+  upper bound on the mean squared width. The default is the full window
+  (`span^2`), which lets low-CNR fits wander to the window scale and inflates
+  the apparent bias when the window is far wider than the spot. Pass a physical
+  cap above the observed widths but below the window scale. **It must be
+  identical in the calibration and the application**
+  (`GaussianModel(max_sigma2=...)`), or the `sigma2_bias` subtraction is
+  mismatched.
 - `--n-runs`: Monte Carlo runs per cell. The 2-D (CNR, sigma^2) lookup needs
   high statistics where the per-cell bias estimate is noisy -- ~8000/cell at the
   low-CNR end. Drop to ~2000 for a quick look. The lookup's own Monte Carlo

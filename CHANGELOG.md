@@ -33,6 +33,12 @@ record. The package's code is unchanged; its docstrings and the `plot` and
 - `scripts/plot_calibration.py` and `scripts/build_calibration.py` use the
   current attribute names, and `build_calibration.py` has generic examples and
   saves the calibration before printing its summary.
+- `scripts/build_calibration.py` takes the width cap as `--max-sigma2`, with
+  `--max-var` kept as its former name, and passes it as
+  `GaussianModel(max_sigma2=...)`. A cap with any other model, which carries
+  none, now stops with a message instead of a `TypeError`. With this, nothing
+  outside the release check and the alias tests uses the names renamed in
+  0.7.0.
 
 ### Removed
 
