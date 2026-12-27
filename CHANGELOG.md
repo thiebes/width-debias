@@ -30,15 +30,27 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   `scripts/README.md` records how it was built.
 - The `plot` and `dev` extras require curved-text 0.9.1 or later, and
   `uv.lock` pins 0.9.1.
-- `scripts/plot_calibration.py` and `scripts/build_calibration.py` use the
-  current attribute names, and `build_calibration.py` has generic examples and
-  saves the calibration before printing its summary.
-- `scripts/build_calibration.py` takes the width cap as `--max-sigma2`, with
-  `--max-var` kept as its former name, and passes it as
-  `GaussianModel(max_sigma2=...)`. A cap with any other model, which carries
-  none, now stops with a message instead of a `TypeError`. With this, nothing
-  outside the release check and the alias tests uses the names renamed in
-  0.7.0.
+- `scripts/plot_calibration.py` uses the current attribute names.
+- `scripts/build_calibration.py`:
+  - uses the current attribute names, has generic examples, and saves the
+    calibration before printing its summary;
+  - takes the width cap as `--max-sigma2` and passes it as
+    `GaussianModel(max_sigma2=...)`; a cap with another model, which takes
+    none, stops with a message instead of a `TypeError`;
+  - reports in its run summary the upper bound the fit applies
+    (`sigma2_max`: the cap or span^2 for the Gaussian, the width or scale
+    bound of 0.45 span for the Voigt and generalized-Gaussian fits) and warns
+    from it when the bound may pinch the largest widths. It formerly reported
+    span^2 whatever the cap or model.
+
+  With this, nothing outside the release check, the former-name tests, and the
+  aliases themselves uses the names renamed in 0.7.0.
+
+### Deprecated
+
+- `scripts/build_calibration.py --max-var`, the former name of `--max-sigma2`.
+  It still works and raises a `DeprecationWarning`; giving both options stops
+  the run.
 
 ### Removed
 

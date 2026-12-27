@@ -37,6 +37,7 @@ import argparse
 import os
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +48,28 @@ from width_debias import MODELS, calibrate_cnr_sigma2  # noqa: E402
 
 OUTPUT = Path(__file__).resolve().parents[1] / "output"
 OUTPUT.mkdir(exist_ok=True)
+
+
+def _fit_sigma2_bound(model_name: str, model, span: float) -> float | None:
+    """The upper bound on the fitted mean squared width that the model's fit
+    uses on a record of this span, or None for an estimator without one.
+
+    The bound sets the apparent bias at low CNR, so the summary reports the one
+    the fit applies: the Gaussian's cap, or span^2 without one; for the Voigt
+    and generalized-Gaussian fits, their width or scale bound of 0.45 span
+    (src/width_debias/models.py), the latter times the shape's factor from
+    scale^2 to mean squared width; span^2 for the unbounded Gaussian, which
+    clips there.
+    """
+    if model_name == "gaussian":
+        return model.max_sigma2 if model.max_sigma2 is not None else span ** 2
+    if model_name == "voigt":
+        return (0.45 * span) ** 2
+    if model_name == "generalized_gaussian":
+        return (0.45 * span) ** 2 * model.sigma2_factor
+    if model_name == "unbounded_gaussian":
+        return span ** 2
+    return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -119,15 +142,17 @@ def build_parser() -> argparse.ArgumentParser:
                         "1.0 = pure photon counting; >1 is an excess-noise / "
                         "conversion factor. Read it from fft-cnr's "
                         "photon-transfer fit (estimate_noise_model=True).")
-    p.add_argument("--max-sigma2", "--max-var", dest="max_sigma2", type=float,
-                   default=None,
+    p.add_argument("--max-sigma2", type=float, default=None,
                    help="upper bound on the fitted mean squared width (units of "
-                        "the pixel grid squared), for --model gaussian only. "
-                        "Default keeps the historical span^2. Pass a physical "
-                        "cap (G*sigma0)^2 when the window is far wider than the "
-                        "spot. MUST match the GaussianModel(max_sigma2=...) the "
-                        "application uses, or the sigma2_bias subtraction is "
-                        "mismatched. --max-var is the former name.")
+                        "the pixel grid squared), for --model=gaussian only. "
+                        "Default: span^2, the full window. Pass a physical cap "
+                        "(G*sigma0)^2 when the window is far wider than the "
+                        "spot. It must match the GaussianModel(max_sigma2=...) "
+                        "the application uses, or the sigma2_bias subtraction "
+                        "is mismatched.")
+    # The former name of --max-sigma2 (before the 0.7.0 rename), kept as a
+    # deprecated option that warns, like the package's former keywords.
+    p.add_argument("--max-var", type=float, default=None, help=argparse.SUPPRESS)
     p.add_argument("--filter-threshold", type=float, default=None,
                    help="per-cell, discard fits whose sigma_hat^2 exceeds "
                         "this when computing the mean bias. The default keeps "
@@ -158,11 +183,19 @@ def main() -> None:
         model_settings["gamma"] = float(args.voigt_gamma)
     if args.model == "generalized_gaussian" and args.gengauss_shape is not None:
         model_settings["shape"] = float(args.gengauss_shape)
+    cap_option = "--max-sigma2"
+    if args.max_var is not None:
+        if args.max_sigma2 is not None:
+            raise SystemExit("give one of --max-sigma2 and --max-var, not both "
+                             "(--max-var is the former name)")
+        warnings.warn("the option '--max-var' is deprecated; use '--max-sigma2'",
+                      DeprecationWarning, stacklevel=2)
+        args.max_sigma2, cap_option = args.max_var, "--max-var"
     if args.max_sigma2 is not None:
         if args.model != "gaussian":
-            raise SystemExit("--max-sigma2 applies only to --model gaussian; "
-                             "the other models carry no upper bound on the "
-                             "fitted mean squared width")
+            raise SystemExit(f"{cap_option} applies only to --model=gaussian; "
+                             "the other models take no width cap, their fit "
+                             "bounds being fixed by the record")
         model_settings["max_sigma2"] = float(args.max_sigma2)
     model = MODELS[args.model](**model_settings)
 
@@ -195,12 +228,16 @@ def main() -> None:
     print(f"  workers   : {workers}  (0 = every core)")
     print(f"  seed      : {args.seed}")
 
-    var_max = (2 * args.half_window) ** 2
-    print(f"  var_max   : {var_max:.4g}  "
-          f"(ratio var_max / sigma^2_max = {var_max / args.sigma_max**2:.1f})")
-    if var_max / args.sigma_max ** 2 < 25:
-        print(f"  WARNING: var_max / sigma^2_max < 25; fit's upper bound "
-              f"may pinch large-sigma cells")
+    sigma2_max = _fit_sigma2_bound(args.model, model, 2 * args.half_window)
+    if sigma2_max is None:
+        print("  sigma2_max: none (the moment estimator has no upper bound)")
+    else:
+        ratio = sigma2_max / args.sigma_max ** 2
+        print(f"  sigma2_max: {sigma2_max:.4g}  "
+              f"(ratio sigma2_max / sigma_max^2 = {ratio:.1f})")
+        if ratio < 25:
+            print("  WARNING: sigma2_max / sigma_max^2 < 25; the fit's upper "
+                  "bound may pinch large-sigma cells")
 
     if args.filter_threshold is None:
         print("  filter    : none; every fit enters the per-cell mean")
