@@ -32,7 +32,7 @@ PYTHON=.venv-linux/bin/python bash scripts/run_calibration.sh \
 To make a dataset's run reproducible by name, keep its flags in a short shell
 script that calls `run_calibration.sh`. Set the geometry from your reduced data
 (`--n-pixels`, `--half-window` to match the application's spatial grid;
-`--sigma-min/max` to cover the true width range; `--cnr-min/max` to span the
+`--sigma-min/max` to cover the expected width range; `--cnr-min/max` to span the
 measured per-frame CNR), and choose the noise model.
 
 ## Choosing the noise model
@@ -40,12 +40,12 @@ measured per-frame CNR), and choose the noise model.
 The calibration must match the detector's noise, because the noise bias is
 driven by the part of the noise that survives in the low-signal profile wings.
 
-- **`--noise gaussian`** (default): additive white noise, constant across the
+- **`--noise=gaussian`** (default): additive white noise, constant across the
   profile. Use it when a constant floor dominates -- read noise, dark counts,
   background, or the structured/scanning floor of a raster-scanned measurement.
   Parameterized by the per-frame CNR directly (peak / floor), which fft-cnr
   gives from the data.
-- **`--noise poisson --gain G --read-noise R --background B`**: the
+- **`--noise=poisson --gain=G --read-noise=R --background=B`**: the
   photon-transfer model `var = gain*signal + read^2`, with signal-dependent shot
   noise (slope `gain`) plus constant read noise. Use it for shot-limited
   photon-counting data. Read `gain` and `read` from fft-cnr's photon-transfer

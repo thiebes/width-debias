@@ -3,7 +3,7 @@
 #
 # Sets the threading environment the embarrassingly-parallel fit Monte Carlo
 # needs, then forwards every argument to scripts/build_calibration.py. Use it to
-# run ANY calibration -- pass whatever flags that tool accepts:
+# run any calibration -- pass whatever flags that tool accepts:
 #
 #   PYTHON=.venv-linux/bin/python bash scripts/run_calibration.sh \
 #     --tag my_run --n-pixels 64 --half-window 2.5 \
@@ -11,7 +11,7 @@
 #     --n-runs 8000 --model gaussian
 #
 # For the Poisson / photon-transfer noise model add:
-#     --noise poisson --gain G --read-noise R --background B
+#     --noise=poisson --gain=G --read-noise=R --background=B
 #
 # For a dataset, set the geometry and noise flags from your reduced data. See
 # docs/calibration_runs.md.

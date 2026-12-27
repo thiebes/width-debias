@@ -35,22 +35,17 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   - uses the current attribute names, has generic examples, and saves the
     calibration before printing its summary;
   - takes the width cap as `--max-sigma2` and passes it as
-    `GaussianModel(max_sigma2=...)`; a cap with another model, which takes
-    none, stops with a message instead of a `TypeError`;
-  - reports in its run summary the upper bound the fit applies
-    (`sigma2_max`: the cap or span^2 for the Gaussian, the width or scale
-    bound of 0.45 span for the Voigt and generalized-Gaussian fits) and warns
-    from it when the bound may pinch the largest widths. It formerly reported
-    span^2 whatever the cap or model.
+    `GaussianModel(max_sigma2=...)`.
 
-  With this, nothing outside the release check, the former-name tests, and the
-  aliases themselves uses the names renamed in 0.7.0.
+  With this, the names renamed in 0.7.0 remain only in the release check and
+  its fixture's field names, the former-name tests, and the package's aliases
+  and readers of former names.
 
 ### Deprecated
 
 - `scripts/build_calibration.py --max-var`, the former name of `--max-sigma2`.
-  It still works and raises a `DeprecationWarning`; giving both options stops
-  the run.
+  Until at least 1.0.0 it still works and raises a `DeprecationWarning`;
+  giving both options stops the run.
 
 ### Removed
 
@@ -64,6 +59,21 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   commit 4fe2f11 holds their last state.
 - The overlay of `scripts/plot_calibration.py` that read an experiment's
   reaction-diffusion model.
+
+### Fixed
+
+- `scripts/build_calibration.py` reports in its run summary the fit's upper
+  bound on the mean squared width (`sigma2_max`): for the Gaussian, the cap,
+  or span^2 without one; for the Voigt fit, (0.45 span)^2, from its width
+  bound; for the generalized-Gaussian fit, that times the shape's factor, from
+  its scale bound; span^2 for the unbounded Gaussian, where it clips; none for
+  the moment estimator. Its pinch warning is computed from that bound, and a
+  cap warns only when it is at or below sigma_max^2, where it clips the largest
+  calibrated widths at every CNR. The summary formerly reported span^2, as
+  `var_max`, whatever the cap or model.
+- A width cap given to `scripts/build_calibration.py` with a model other than
+  the Gaussian, none of which takes one, stops with a message instead of a
+  `TypeError` from the model.
 
 ### Documentation
 
