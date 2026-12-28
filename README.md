@@ -100,9 +100,9 @@ se = np.hypot(fit.D_se, calibration_D_se(times, msd, w, cnr, lookup)) * sigma0_p
 For a feature of negative contrast (a dip), see
 [On real data](#on-real-data).
 
-Where the lowest per-frame CNR in the fit is about 8 or more, calibrated
-weights at the single-frame CNR (`per_frame_cnr`) are enough; do not subtract
-at it (see the next section).
+Where the lowest per-frame CNR in the fit is about 8 or more (the boundary in a
+forthcoming study), calibrated weights at the single-frame CNR
+(`per_frame_cnr`) are enough; do not subtract at it (see the next section).
 
 ## On real data
 
@@ -141,25 +141,24 @@ calibration's geometry but does not check it against the data.
   well above the number of measurements to be averaged: at 4N the combined SE
   of the mean is at most about 1.12 times its statistical error, so the
   default suits means of up to about 100 measurements.
-- **Drop frames below the cutoff.** The correction holds above a per-frame CNR
-  of about 1 (the per-profile floor at a tolerance of 0.3 of the end-point MSD
-  at the quick start's D; it depends on the profile shape and is higher for a
-  smaller D or a tighter tolerance). The validations set the weight
-  of frames below a per-frame CNR of 1.0 or 1.3 to zero before `fit_D`;
-  `msd_and_weights(..., min_cnr=...)` does the same, and applies no cutoff
-  unless asked. A CNR outside the calibrated grid, or for a width-aware
+- **Drop frames below the cutoff.** In a forthcoming study the correction holds
+  above a per-frame CNR of about 1 (the per-profile floor at a tolerance of 0.3
+  of the end-point MSD at the quick start's D; it depends on the profile shape
+  and is higher for a smaller D or a tighter tolerance). The validations set
+  the weight of frames below a per-frame CNR of 1.0 or 1.3 to zero before
+  `fit_D`; `msd_and_weights(..., min_cnr=...)` does the same, and applies no
+  cutoff unless asked. A CNR outside the calibrated grid, or for a width-aware
   lookup a width outside its width grid, takes the value at the nearest grid
   edge; nothing is extrapolated. `msd_and_weights` (for the frames the slope
-  fit uses) and `corrected_sigma2` then issue a `CalibrationRangeWarning`
-  that names the quantity out of range.
-  `lookup.outside_calibration(cnr, sigma2)` returns the test of the bias read
-  per frame as a boolean array, with `sigma2` the width the bias is read at
-  (`key_sigma2`, or each frame's own fitted mean squared width), for a script
-  to act on. For a lookup without a width axis, such as `calibrate_d_free`'s,
-  that is the whole test. For a width-aware lookup, `msd_and_weights` also
-  reads the weights at the CNR alone unless it is given `key_sigma2` and the
-  lookup has per-frame variances; `lookup.outside_calibration(cnr)` tests that
-  read.
+  fit uses) and `corrected_sigma2` then issue a `CalibrationRangeWarning` that
+  names the quantity out of range. `lookup.outside_calibration(cnr, sigma2)`
+  returns the test of the bias read per frame as a boolean array, with `sigma2`
+  the width the bias is read at (`key_sigma2`, or each frame's own fitted mean
+  squared width), for a script to act on. For a lookup without a width axis,
+  such as `calibrate_d_free`'s, that is the whole test. For a width-aware
+  lookup, `msd_and_weights` also reads the weights at the CNR alone unless it
+  is given `key_sigma2` and the lookup has per-frame variances;
+  `lookup.outside_calibration(cnr)` tests that read.
 - **Know what the standard error covers.** `fit_D`'s `D_se` propagates the
   calibrated per-frame variances through the weighted fit, and
   `calibration_D_se` returns the calibration's own Monte Carlo error

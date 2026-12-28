@@ -14,9 +14,10 @@ variance of its fitted mean squared width; the MSD and D corrections follow
 from the corrected widths. ``docs/DERIVATION.md`` derives
 the additive form from the scatter of the fitted width (its estimation
 variance). The per-frame CNR is the input. Where the lowest per-frame CNR in
-the fit is below about 8, subtract at the series CNR (:func:`series_cnr`);
-above it, calibrated weights at the single-frame CNR (:func:`per_frame_cnr`,
-from the ``fft-cnr`` package) are enough.
+the fit is below about 8 (the boundary in a forthcoming study), subtract at the
+series CNR (:func:`series_cnr`); above it, calibrated weights at the
+single-frame CNR (:func:`per_frame_cnr`, from the ``fft-cnr`` package) are
+enough.
 
 Typical use::
 

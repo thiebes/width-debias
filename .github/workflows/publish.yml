@@ -26,7 +26,10 @@ jobs:
           persist-credentials: false
       # uv is pinned to a version whose SHA-256 setup-uv carries in its known
       # list, and the cache is off so a release run cannot restore a cache
-      # written by another workflow.
+      # written by another workflow. setup-uv does not enforce the list when a
+      # checksum is given; the list is a second record of the hash, in a
+      # pinned commit, and every version in it predates the setup-uv release,
+      # so Dependabot's cooldown on that release bounds uv's age too.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
