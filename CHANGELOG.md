@@ -32,9 +32,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   `uv.lock` pins 0.9.1.
 - CI and the publish workflow use setup-uv v10.4.2 and check uv 0.13.12
   against its SHA-256, pinned in the workflow files. uv 0.13.0 fell inside two
-  uv advisories, GHSA-hq85-5cpj-mr62 (its bundled CA store) and
-  GHSA-vjvj-3m3f-fgmm (ZIP parsing). Dependabot proposes an update once the
-  release is 14 days old.
+  uv advisories, GHSA-hq85-5cpj-mr62 (its bundled certificate store) and
+  GHSA-vjvj-3m3f-fgmm (ZIP parsing). Dependabot proposes an action update once
+  its release is 14 days old; the uv pin is raised by hand.
 - `scripts/plot_calibration.py` uses the current attribute names.
 - `scripts/build_calibration.py`:
   - uses the current attribute names, has generic examples, and saves the
@@ -60,8 +60,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   `docs/VALIDATION_DESIGN.md`, and the tests that read experiment files
   (`test_quoted_numbers.py`, `test_validate_d_zero.py`,
   `test_collapse_diffmaps.py`, `test_run_instances.py`, and the data-root
-  tests of `test_data_root.py`). The v0.9.0 tag holds them as released, and
-  commit 4fe2f11 holds the last state of the sets still present then. The
+  tests of `test_data_root.py`). The v0.9.0 tag holds them as released.
+  Commit 4fe2f11 holds the last state of all of them except four experiment
+  sets removed before it, whose last state is the v0.9.0 tag. The
   source distribution's tests are `test_basic.py`, `test_repository.py`, and
   `test_series_cnr.py`.
 - The overlay of `scripts/plot_calibration.py` that read an experiment's
@@ -89,8 +90,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   thresholds (a per-frame CNR of about 1 and about 1.5) are attributed to a
   forthcoming study. The derivation itself is unchanged.
 - `docs/calibration_runs.md` describes how to choose a dataset's parameters in
-  place of dataset presets, and `scripts/README.md` describes the release
-  check's fixture and how it was built.
+  place of dataset presets, and no longer names a dataset or points to an
+  experiment script. `scripts/README.md` describes the release check's fixture
+  and how it was built.
 
 ## [0.9.0] - 2026-12-17
 

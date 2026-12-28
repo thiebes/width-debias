@@ -317,23 +317,23 @@ class UnboundedGaussianModel:
     profile, an implicit wall the optimiser will not cross, so an "unbounded"
     fit of the mean squared width cannot actually reach negative values.
 
-    In a forthcoming study's simulations, from per-frame CNR ~1.5 up this fit
-    is identical to the bounded one, because the wall never binds. Both still
-    carry the same upward bias, which the correction removes: there the wall
-    question is moot, the correction is not. In the bias-prone band (per-frame
-    CNR < ~1.5) removing the bound only *partly* debiases the mean (well below
-    CNR 1 the average fitted mean squared width falls but stays well above the
-    nominal value), and its spread, though smaller than the bounded fit's,
-    stays large, because even without a wall a nonlinear shape-matched fit
-    overwhelmingly returns a positive width: a localised positive noise bump
-    fits better than a global convex trend, so negative mean squared widths
-    stay rare. The unbounded fit is therefore not a substitute for the
-    correction. The
-    estimator is Gaussian-specific (a signed precision has no clean meaning for
-    the Voigt or generalized-Gaussian shape); the shape-general unbounded
-    counterpart is the catastrophically noisy :class:`MomentModel` (the ratio
-    of two sums that are linear in the data), which is the one estimator that
-    does robustly admit negative mean squared widths. """
+    In a forthcoming study's simulations, from a per-frame CNR of about 1.5 up
+    this fit is identical to the bounded one, because the wall never binds.
+    Both still carry the same upward bias, which the correction removes: there
+    the wall question is moot, the correction is not. In the bias-prone band
+    (per-frame CNR below about 1.5) removing the bound only *partly* debiases
+    the mean (well below CNR 1 the average fitted mean squared width falls but
+    stays well above the nominal value), and its spread, though smaller than
+    the bounded fit's, stays large, because even without a wall a nonlinear
+    shape-matched fit overwhelmingly returns a positive width: a localised
+    positive noise bump fits better than a global convex trend, so negative
+    mean squared widths stay rare. The unbounded fit is therefore not a
+    substitute for the correction. The estimator is Gaussian-specific (a signed
+    precision has no clean meaning for the Voigt or generalized-Gaussian
+    shape); the shape-general unbounded counterpart is the catastrophically
+    noisy :class:`MomentModel` (the ratio of two sums that are linear in the
+    data), which is the one estimator that does robustly admit negative mean
+    squared widths. """
 
     name = "unbounded_gaussian"
 

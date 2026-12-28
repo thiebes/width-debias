@@ -293,8 +293,8 @@ Gaussian and Voigt profiles, clearly above 1 for the heavy-tailed p = 1.5, and a
 little below 1 for the flat-topped p = 4. A tighter tolerance, as a smaller
 fraction or a smaller D, raises the floor above 1, well above it at the smallest
 D tested. A tight tolerance reports the calibration budget as much as the
-correction: at low CNR two combined SE of the lookup nearly fill a tolerance
-of a hundredth of σ_0² before any residual is counted.
+correction: at a tolerance of a hundredth of σ_0², two combined SE of the
+lookup nearly fill it where it puts the floor, before any residual is counted.
 
 Severity differs more than location. Uncorrected, the Gaussian fit inflates the
 most at deep CNR, Voigt and p = 1.5 less, and the flat-topped p = 4 fit reads
