@@ -39,4 +39,7 @@ Windows. Outputs go to `output/` with matching base names.
   --cnr-min 1 --cnr-max 250 --n-cnr 120 --n-runs 8000 --model gaussian
   --filter-threshold 0.6125` at the default seed (2026), with lengths in
   micrometres; the builder wrote `output/calibration_nc_solid_gaussian.npz`,
-  copied here. The check reads the file as is, so keep it unchanged.
+  copied here. It dates from commit 0b51700 and keeps the field names of that
+  time (`var_bias`, `variance_grid`). The builder now writes the current names,
+  and the width fits have changed since (#35), so a rebuild does not reproduce
+  the file. The check reads the file as is, so keep it unchanged.

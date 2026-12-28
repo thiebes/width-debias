@@ -681,14 +681,14 @@ class BiasLookup:
         """Monte Carlo SE of the looked-up :meth:`sigma2_bias`.
 
         The calibration is a finite Monte Carlo, so every subtracted bias
-        carries an error the measurement's own SE does not see. At low CNR it
-        dominates: two 300-run calibrations of the same sweep differ by 0.22
-        in D/D_ref at D = 0.02 sigma_0^2/tau, CNR_0 = 34, against an
-        evaluation SE of 0.04. The SE is propagated through the same
-        interpolation weights as the lookup (independent cells assumed; for
-        the D-free 1-D grid each point is its own ensemble frame, the frames of
-        one ensemble are uncorrelated, and the per-point SE matches the spread
-        over 16 independent calibrations). With
+        carries an error the measurement's own SE does not see. It can
+        dominate: in simulation, two calibrations of the same sweep, a few
+        hundred runs each, gave values of D that differed by several times the
+        evaluation SE. The SE is propagated through the same interpolation
+        weights as the lookup (independent cells assumed; for the D-free 1-D
+        grid each point is its own ensemble frame, the frames of one ensemble
+        are uncorrelated, and the per-point SE matches the spread over
+        independent calibrations). With
         a 2-D model and a ``sigma2``, it is evaluated at the same
         fixed-point estimate of the noise-free sigma^2 that :meth:`sigma2_bias` uses.
         A smoothed model (:meth:`from_cells`) takes the SE from its covariance
