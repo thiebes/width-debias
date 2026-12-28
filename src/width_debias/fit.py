@@ -10,9 +10,9 @@ This is the fitting hierarchy that the weighting scheme acts on:
 A width fitted to a noisy profile scatters about the true width, so its
 square, the fitted mean squared width, exceeds the true one on average by the
 width's estimation variance. Carried through the MSD slope, that bias inflates
-D. The mean squared width is bounded below (about one pixel squared). Above a
-per-frame CNR of about 1.5 the bounded and unbounded fits agree, so the bound
-plays no part in the bias. Between about 1 and 1.5 the two fits begin to
+D. The mean squared width is bounded below (about one pixel squared). In a
+forthcoming study's simulations, above a per-frame CNR of about 1.5 the bounded
+and unbounded fits agree, so the bound plays no part in the bias. Between about 1 and 1.5 the two fits begin to
 differ, although the bound still carries negligible mass (see
 :class:`~width_debias.models.UnboundedGaussianModel`); below a per-frame CNR
 of about 1, noise can throw a fit to a broad profile and the fitted mean

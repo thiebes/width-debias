@@ -29,12 +29,12 @@ jobs:
       # written by another workflow.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.0"
-          # uv 0.13.0 x86_64-linux, from the release's .sha256. It pins the
+          version: "0.13.12"
+          # uv 0.13.12 x86_64-linux, from the release's .sha256. It pins the
           # hash in the repository instead of trusting the manifest fetched
           # with the download; a uv version bump without a matching
           # checksum fails.
-          checksum: "1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154"
+          checksum: "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee"
           enable-cache: false
       - run: uv python install ${{ matrix.python-version }}
       - run: uv sync --locked --extra dev --python ${{ matrix.python-version }}
@@ -51,12 +51,12 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.0"
-          # uv 0.13.0 x86_64-linux, from the release's .sha256. It pins the
+          version: "0.13.12"
+          # uv 0.13.12 x86_64-linux, from the release's .sha256. It pins the
           # hash in the repository instead of trusting the manifest fetched
           # with the download; a uv version bump without a matching
           # checksum fails.
-          checksum: "1468ebd5a5541121837c5a2817b9972ba6090fa6caa3d142620850a47fb75154"
+          checksum: "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee"
           enable-cache: false
       # An exact uv-managed interpreter runs the build backend; uv verifies the
       # download against its built-in hashes. Keep it in step with test.yml.

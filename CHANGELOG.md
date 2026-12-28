@@ -30,6 +30,11 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   `scripts/README.md` records how it was built.
 - The `plot` and `dev` extras require curved-text 0.9.1 or later, and
   `uv.lock` pins 0.9.1.
+- CI and the publish workflow use setup-uv v10.4.2 and check uv 0.13.12
+  against its SHA-256, pinned in the workflow files. uv 0.13.0 fell inside two
+  uv advisories, GHSA-hq85-5cpj-mr62 (its bundled CA store) and
+  GHSA-vjvj-3m3f-fgmm (ZIP parsing). Dependabot proposes an update once the
+  release is 14 days old.
 - `scripts/plot_calibration.py` uses the current attribute names.
 - `scripts/build_calibration.py`:
   - uses the current attribute names, has generic examples, and saves the
@@ -38,14 +43,14 @@ record. The package's code is unchanged; its docstrings and the `plot` and
     `GaussianModel(max_sigma2=...)`.
 
   With this, the names renamed in 0.7.0 remain only in the release check and
-  its fixture's field names, the former-name tests, and the package's aliases
-  and readers of former names.
+  its fixture's field names, the former-name tests, the package's aliases and
+  readers of former names, and the deprecated `--max-var`.
 
 ### Deprecated
 
 - `scripts/build_calibration.py --max-var`, the former name of `--max-sigma2`.
-  Until at least 1.0.0 it still works and raises a `DeprecationWarning`;
-  giving both options stops the run.
+  Until at least 1.0.0 it still works and raises a `DeprecationWarning`. It is
+  left out of `--help`, and giving both options stops the run.
 
 ### Removed
 
@@ -56,7 +61,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   (`test_quoted_numbers.py`, `test_validate_d_zero.py`,
   `test_collapse_diffmaps.py`, `test_run_instances.py`, and the data-root
   tests of `test_data_root.py`). The v0.9.0 tag holds them as released, and
-  commit 4fe2f11 holds their last state.
+  commit 4fe2f11 holds the last state of the sets still present then. The
+  source distribution's tests are `test_basic.py`, `test_repository.py`, and
+  `test_series_cnr.py`.
 - The overlay of `scripts/plot_calibration.py` that read an experiment's
   reaction-diffusion model.
 
@@ -81,6 +88,9 @@ record. The package's code is unchanged; its docstrings and the `plot` and
   results in words and no longer point to experiment files; coarse operating
   thresholds (a per-frame CNR of about 1 and about 1.5) are attributed to a
   forthcoming study. The derivation itself is unchanged.
+- `docs/calibration_runs.md` describes how to choose a dataset's parameters in
+  place of dataset presets, and `scripts/README.md` describes the release
+  check's fixture and how it was built.
 
 ## [0.9.0] - 2026-12-17
 

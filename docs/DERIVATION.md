@@ -73,7 +73,7 @@ The Monte Carlo spread of the fitted width reproduces the Fisher `A` closely on
 four shapes (Section 9). Because the CNR falls frame by frame, `s_i²` grows
 with time (Section 4). Near a per-frame CNR of 1 the higher-order terms take
 over and the bias departs from `A / CNR²` (Section 9), somewhat lower for
-Voigt; it rises above `A / CNR²` on Gaussian, Voigt and p = 1.5 and turns
+Voigt; it rises above `A / CNR²` on Gaussian, Voigt, and p = 1.5 and turns
 negative on p = 4. A calibration against matched simulations carries these
 terms, which is why the package calibrates `sigma2_bias(CNR)` rather than using
 `A / CNR²` alone.
@@ -293,8 +293,8 @@ Gaussian and Voigt profiles, clearly above 1 for the heavy-tailed p = 1.5, and a
 little below 1 for the flat-topped p = 4. A tighter tolerance, as a smaller
 fraction or a smaller D, raises the floor above 1, well above it at the smallest
 D tested. A tight tolerance reports the calibration budget as much as the
-correction: near CNR 2 two combined SE of the lookup nearly fill a tolerance of
-a hundredth of σ_0² before any residual is counted.
+correction: at low CNR two combined SE of the lookup nearly fill a tolerance
+of a hundredth of σ_0² before any residual is counted.
 
 Severity differs more than location. Uncorrected, the Gaussian fit inflates the
 most at deep CNR, Voigt and p = 1.5 less, and the flat-topped p = 4 fit reads
