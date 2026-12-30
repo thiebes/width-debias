@@ -73,54 +73,85 @@ class CalibrationRangeWarning(UserWarning):
 
 
 class UnusableCNRWarning(UserWarning):
-    """Frames are left out because their per-frame CNR is not finite and positive.
+    """Frames are left out because their per-frame CNR is not finite or not positive.
 
-    Such a CNR describes no frame the lookup was calibrated on. An infinite
-    CNR usually means a zero noise estimate (a constant or saturated region);
-    a negative series CNR, a feature of the sign opposite to the declared
-    contrast (:func:`~width_debias.cnr.series_cnr`). :func:`msd_and_weights`
-    and :func:`corrected_sigma2` treat these frames as they treat a NaN CNR,
-    and warn once per call with the number of frames, so a data problem does
-    not pass unseen. A NaN CNR, already the package's mark of an unusable
-    frame, does not warn.
+    Such a CNR describes no frame the lookup was calibrated on.
+    :func:`msd_and_weights` and :func:`corrected_sigma2` treat these frames as
+    they treat a NaN CNR, and warn with the number of frames the rule leaves
+    out, so a data problem does not pass unseen. A frame that ``min_cnr``
+    would leave out anyway (a CNR of 0 or below fails any positive cutoff) is
+    not counted, and a NaN CNR, the package's mark of an unusable frame, does
+    not warn. Under ``subtract`` and ``mas`` every MSD point is measured from
+    frame 0's corrected width, so an unusable frame 0 leaves no frame fitted,
+    and the message says so.
+
+    What to check: an infinite CNR usually means a zero noise estimate (a
+    constant or saturated region), so check that frame's noise level. A
+    negative series CNR (:func:`~width_debias.cnr.series_cnr`) just below zero
+    is usually noise on a frame that has faded, which ``min_cnr`` leaves out;
+    at -1 or below it usually means a feature of the sign opposite to the
+    declared contrast, so check ``contrast``. For an unusable frame 0, drop
+    the frame and fit from the first usable one.
+
+    The message carries the count, so the default filter shows one warning
+    per distinct count and call site; ``warnings.simplefilter("always",
+    UnusableCNRWarning)`` shows every call.
     """
 
 
 _SUBTRACTING = ("subtract", "mas")    # the schemes that read the bias
 
 
-def _usable_cnr(cnr_frame) -> np.ndarray:
-    """The per-frame CNR, with NaN for every value that cannot describe a frame.
+def _unusable_cnr_mask(cnr_frame) -> np.ndarray:
+    """True where the per-frame CNR is a number but not a finite positive one.
 
     A CNR that is not finite or not positive marks a frame the lookup cannot
     describe: a zero noise estimate gives +inf, and a series CNR is negative
-    where the feature has the sign opposite to the declared contrast. Read as
-    it stands, the lookup takes its edge value there, so the frame would enter
-    the slope fit with a finite bias and weight: at +inf the largest weight in
-    the grid, at or below zero the largest bias. As NaN it is an unusable
-    frame, as a NaN CNR already was: the schemes that read the lookup give it
-    a NaN corrected width or weight, and :func:`~width_debias.fit.fit_D`
-    drops it.
+    where the feature has the sign opposite to the declared contrast, or near
+    zero on a frame that has faded into the noise. Read as it stands, the
+    lookup takes its edge value there, so the frame would enter the slope fit
+    with a finite bias and weight: at +inf the largest weight in the grid, at
+    or below zero the largest bias. NaN is left out of the mask: it is the
+    package's mark of an unusable frame, and it does not warn.
     """
     cnr = np.asarray(cnr_frame, float)
-    return np.where(np.isfinite(cnr) & (cnr > 0), cnr, np.nan)
+    return ~np.isnan(cnr) & ~(np.isfinite(cnr) & (cnr > 0))
 
 
-def _warn_unusable_cnr(cnr_frame, unused: np.ndarray, outcome: str,
-                       origin_lost: bool = False) -> None:
-    """Warn once for the frames whose CNR is not finite and positive and that the
-    call did not use; a NaN CNR does not count. ``origin_lost``: frame 0 is one
-    of them and every MSD point is measured from it."""
+def _usable_cnr(cnr_frame) -> np.ndarray:
+    """The per-frame CNR, with NaN wherever :func:`_unusable_cnr_mask` is True.
+
+    As NaN the frame is unusable, as a NaN CNR is: the schemes that read the
+    lookup give it a NaN corrected width or weight, and
+    :func:`~width_debias.fit.fit_D` drops it.
+    """
     cnr = np.asarray(cnr_frame, float)
-    unusable = ~np.isnan(cnr) & ~(np.isfinite(cnr) & (cnr > 0))
-    count = int(np.count_nonzero(unusable & unused))
-    if count:
-        origin = ("; one is frame 0, the MSD origin, so no frame is fitted"
-                  if origin_lost else "")
-        warn_outside(f"per-frame CNR not finite and positive on {count} of {cnr.size} "
-                     f"frames, which are {outcome}{origin}; +inf usually means a zero "
-                     "noise estimate, and a negative series CNR a feature of the sign "
-                     "opposite to the declared contrast", UnusableCNRWarning)
+    return np.where(_unusable_cnr_mask(cnr), np.nan, cnr)
+
+
+def _warn_unusable_cnr(counted: np.ndarray, outcome: str,
+                       origin_lost: bool = False) -> None:
+    """Warn for the frames in ``counted``, those the unusable-CNR rule leaves out.
+
+    ``origin_lost``: frame 0 is one of them under a scheme that measures every
+    MSD point from it, so no frame is fitted.
+    """
+    count = int(np.count_nonzero(counted))
+    if not count:
+        return
+    # The count is in the text on purpose (one warning per call, with its count),
+    # unlike CalibrationRangeWarning's fixed text, so the default filter shows a
+    # warning again whenever the count or the number of frames differs.
+    origin = ("; one is frame 0, which every MSD point is measured from, so no frame "
+              "is fitted: drop frame 0 and fit from the first usable frame"
+              if origin_lost else "")
+    warn_outside(f"per-frame CNR not finite or not positive on {count} of "
+                 f"{np.size(counted)} frames, which are {outcome}{origin}. An infinite "
+                 "CNR usually means a zero noise estimate; check that frame's noise "
+                 "level. A negative series CNR just below zero is usually noise on a "
+                 "faded frame, which min_cnr leaves out; at -1 or below it usually "
+                 "means a feature of the sign opposite to the declared contrast; "
+                 "check contrast", UnusableCNRWarning)
 
 
 def _nanmax(values: np.ndarray) -> float:
@@ -236,13 +267,15 @@ def corrected_sigma2(scheme: str, sigma2_row: np.ndarray,
     NaN CNR does: ``subtract`` and ``mas`` return NaN for it instead of
     reading the lookup at its edge, and warn (:class:`UnusableCNRWarning`).
     """
-    raw_cnr = cnr_frame
-    cnr_frame = _usable_cnr(cnr_frame)
-    corrected = _corrected_sigma2(scheme, sigma2_row, cnr_frame, model, key_sigma2)
+    cnr = _usable_cnr(cnr_frame)
+    corrected = _corrected_sigma2(scheme, sigma2_row, cnr, model, key_sigma2)
     if scheme in _SUBTRACTING:
         usable = np.isfinite(corrected)
-        _warn_unusable_cnr(raw_cnr, ~usable, "given a NaN corrected width")
-        hits = _reads_outside_calibration(scheme, sigma2_row, cnr_frame, model, key_sigma2)
+        # Counted on the corrected widths' shape, so a CNR broadcast over a
+        # row, or over a batch of rows, counts the frames it applies to.
+        unusable = np.broadcast_to(_unusable_cnr_mask(cnr_frame), np.shape(corrected))
+        _warn_unusable_cnr(unusable, "given a NaN corrected width")
+        hits = _reads_outside_calibration(scheme, sigma2_row, cnr, model, key_sigma2)
         _warn_outside_calibration(*(hit & usable for hit in hits), model)
     return corrected
 
@@ -293,8 +326,11 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
         lookup gives such a frame a NaN MSD point or weight, so
         :func:`~width_debias.fit.fit_D` leaves it out. ``ols`` reads no
         lookup, so it keeps such a frame unless ``min_cnr`` is set, which
-        no such frame passes. A call that leaves such frames out warns once
-        (:class:`UnusableCNRWarning`); a NaN CNR does not warn.
+        no such frame passes. Every MSD point is measured from frame 0, so
+        under ``subtract`` and ``mas`` an unusable frame 0 leaves no frame
+        fitted. A call that leaves such frames out warns once
+        (:class:`UnusableCNRWarning`), counting the frames this rule leaves
+        out and not those the cutoff would; a NaN CNR does not warn.
     model : calibrated :class:`~width_debias.bias_lookup.BiasLookup`.
     key_sigma2 : optional array, shape (n_frames,)
         A measurement-level width at which to read the lookup, on the scale
@@ -418,14 +454,21 @@ def msd_and_weights(scheme: str, sigma2_row: np.ndarray,
     # anywhere else cannot change D: a frame 0 at weight 0 only shifts every
     # MSD point by one constant, which the fit's free intercept absorbs.
     fitted = np.isfinite(msd) & np.isfinite(w) & (w > 0)
-    unused = ~fitted
+    unusable = _unusable_cnr_mask(cnr_frame)
+    # Every MSD point is measured from frame 0's corrected width, so under a
+    # scheme that corrects the points an unusable frame 0 leaves no frame fitted.
+    origin_lost = scheme in _SUBTRACTING and bool(unusable[0])
+    # Count the frames the unusable-CNR rule itself leaves out: not one that
+    # min_cnr leaves out anyway (a CNR of 0 or below fails any positive cutoff,
+    # +inf passes it), nor a frame 0 that these weights put at weight 0
+    # whatever its CNR, unless it is the MSD origin the correction cannot read.
+    counted = unusable & ~fitted
+    if min_cnr is not None:
+        counted &= np.asarray(cnr_frame, float) >= min_cnr
     if not per_frame:
-        unused[0] = False          # frame 0 is at weight 0 whatever its CNR
-    # Every MSD point is measured from frame 0's corrected width, so a frame 0
-    # the correction cannot read leaves no frame fitted.
-    origin_lost = (scheme in _SUBTRACTING and np.isnan(cnr[0])
-                   and not np.isnan(np.asarray(cnr_frame, float)[0]))
-    _warn_unusable_cnr(cnr_frame, unused, "left out of the slope fit", origin_lost)
+        counted[0] = False
+    counted[0] |= origin_lost
+    _warn_unusable_cnr(counted, "left out of the slope fit", origin_lost)
     if scheme != "ols":
         hits = _reads_outside_calibration(scheme, sigma2_row, cnr, model, key_sigma2,
                                           reads_weights=True, weight_width=weight_width)

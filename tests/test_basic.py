@@ -16,7 +16,8 @@ from width_debias import (AnomalousExperiment, CalibrationRangeWarning,
                             ConstantBaselineModel, Experiment,
                             GaussianModel, GeneralizedGaussianModel, MomentModel,
                             MultiExpExperiment, UnboundedGaussianModel,
-                            VoigtModel, WhiteNoise, calibrate_d_free,
+                            UnusableCNRWarning, VoigtModel, WhiteNoise,
+                            calibrate_d_free,
                             cnr_per_frame, evaluate, frame_stats,
                             model_from_spec, run_ensemble, spec_tag)
 from width_debias.fisher import per_frame_crlb, sequence_fisher_information
@@ -1633,177 +1634,263 @@ def test_a_lookup_that_is_not_a_bias_lookup_is_tested_on_its_cnr_grid():
                                    1.0 - 0.05 / cnr ** 2)
 
 
-def _frame_variance_lookup():
-    """A 1-D lookup with bias 0.0564 / CNR^2, Var(sigma_hat^2) 0.1 / CNR^2, and an SE grid."""
-    from width_debias import BiasLookup
-    grid = np.geomspace(0.5, 1000.0, 400)
-    return BiasLookup(cnr_grid=grid, p_grid=np.zeros_like(grid),
-                      relvar_grid=np.ones_like(grid), sigma2_bias_grid=0.0564 / grid ** 2,
-                      framevar_grid=0.1 / grid ** 2, sigma2_bias_se_grid=0.001 / grid ** 2)
+# Per-frame CNRs that are not finite or not positive, which the correction
+# treats as an unusable frame, and the lookup kinds the range tests read.
+UNUSABLE_CNR = [np.inf, -np.inf, 0.0, -3.0]
+LOOKUP_KINDS = ["1d", "table", "table_no_framevar", "joint"]
 
 
-_UNUSABLE_CNR = [np.inf, -np.inf, 0.0, -3.0]
+def _with_se(lookup):
+    """The lookup with a calibration SE grid of 0.001 / CNR^2, for calibration_D_se."""
+    return dataclasses.replace(lookup, sigma2_bias_se_grid=0.001 / lookup.cnr_grid ** 2)
 
 
-def _categories(record):
-    return [w.category for w in record]
+def _recording_unusable(func, *args, **kwargs):
+    """Call func; return its result and the UnusableCNRWarning texts. Any other warning fails."""
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        result = func(*args, **kwargs)
+    others = [str(w.message) for w in record if w.category is not UnusableCNRWarning]
+    assert not others, others
+    assert all(w.filename == __file__ for w in record)       # points at the caller
+    return result, [str(w.message) for w in record]
 
 
-@pytest.mark.parametrize("bad", _UNUSABLE_CNR)
+def _fitted(msd, w):
+    return np.isfinite(msd) & np.isfinite(w) & (w > 0)
+
+
+@pytest.mark.parametrize("keyed", [False, True])
+@pytest.mark.parametrize("bad", UNUSABLE_CNR)
 @pytest.mark.parametrize("scheme", ["inverse_variance", "subtract", "mas"])
-def test_a_cnr_not_finite_and_positive_is_an_unusable_frame(scheme, bad):
+@pytest.mark.parametrize("which", LOOKUP_KINDS)
+def test_a_cnr_not_finite_or_not_positive_is_an_unusable_frame(which, scheme, bad, keyed):
     """A CNR that is not finite or not positive gives the frame exactly what a NaN
-    CNR gives it, with or without a cutoff. It warns once, with the count, and
-    raises no range warning; the NaN CNR warns nothing.
+    CNR gives it, on every lookup kind, with or without a key or a cutoff.
 
-    Read as it stands, the lookup takes its edge value there: at +inf the grid's
-    largest weight (here 1e7, against 4e3 at CNR 20), at or below zero its largest
-    bias, so one such frame entered the slope fit and could dominate it."""
-    from width_debias import UnusableCNRWarning, msd_and_weights
-    lookup = _frame_variance_lookup()
+    One UnusableCNRWarning counts the frame, except where the cutoff would leave
+    it out anyway (a CNR of 0 or below; +inf passes a cutoff); the NaN CNR does
+    not warn. Read as it stands, the lookup takes its edge value there: on the
+    1-D lookup, at +inf the grid's largest weight (1e7, against 4e3 at CNR 20),
+    at or below zero its largest bias, so one such frame entered the slope fit
+    and could dominate it."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup(which)
     sigma2_row = 1.0 + 0.02 * np.arange(8.0)
+    key = sigma2_row.copy() if keyed else None
     cnr = np.full(8, 20.0)
     for min_cnr in (None, 1.0):
+        call = dict(key_sigma2=key, min_cnr=min_cnr)
+        (msd_good, w_good), _ = _recording_unusable(msd_and_weights, scheme, sigma2_row,
+                                                    cnr, lookup, **call)
         nan_cnr = cnr.copy()
         nan_cnr[3] = np.nan
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            expected = msd_and_weights(scheme, sigma2_row, nan_cnr, lookup, min_cnr=min_cnr)
+        expected, nan_messages = _recording_unusable(msd_and_weights, scheme, sigma2_row,
+                                                     nan_cnr, lookup, **call)
+        assert nan_messages == []
         bad_cnr = cnr.copy()
         bad_cnr[3] = bad
-        with warnings.catch_warnings(record=True) as record:
-            warnings.simplefilter("always")
-            got = msd_and_weights(scheme, sigma2_row, bad_cnr, lookup, min_cnr=min_cnr)
-        assert _categories(record) == [UnusableCNRWarning]
-        assert "on 1 of 8 frames, which are left out of the slope fit;" in str(record[0].message)
-        assert record[0].filename == __file__                   # points at the caller
+        got, messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, bad_cnr,
+                                            lookup, **call)
         for g, e in zip(got, expected):
             np.testing.assert_array_equal(g, e)
-        msd, w = got
-        assert not (np.isfinite(msd[3]) and np.isfinite(w[3]) and w[3] > 0)
-        assert np.all(np.isfinite(np.delete(msd, 3))) and np.all(np.delete(w, 3) > 0)
+        fitted = _fitted(*got)
+        assert not fitted[3]
+        np.testing.assert_array_equal(np.delete(fitted, 3),
+                                      np.delete(_fitted(msd_good, w_good), 3))
+        if min_cnr is None or bad == np.inf:
+            assert len(messages) == 1
+            assert "on 1 of 8 frames, which are left out of the slope fit." in messages[0]
+        else:
+            assert messages == []                    # the cutoff leaves it out anyway
 
 
-@pytest.mark.parametrize("bad", _UNUSABLE_CNR)
-def test_fit_d_and_its_calibration_se_leave_an_unusable_frame_out(bad):
+@pytest.mark.parametrize("bad", UNUSABLE_CNR)
+@pytest.mark.parametrize("which", ["1d", "table", "table_no_framevar"])
+def test_fit_d_and_its_calibration_se_leave_an_unusable_frame_out(which, bad):
     """The data flow from msd_and_weights through fit_D and calibration_D_se: a frame
-    whose CNR is not finite and positive changes neither D, nor D_se, nor the
+    whose CNR is not finite or not positive changes neither D, nor D_se, nor the
     calibration SE, against the same series with that frame removed."""
-    from width_debias import UnusableCNRWarning, calibration_D_se, msd_and_weights
-    lookup = _frame_variance_lookup()
+    from width_debias import calibration_D_se, msd_and_weights
+    lookup = _with_se(_range_lookup(which))
     times = np.arange(8.0)
     sigma2_row = 1.0 + 0.02 * times + 0.003 * np.cos(times)
     cnr = 30.0 * np.exp(-0.2 * times)
     cnr_bad = cnr.copy()
     cnr_bad[3] = bad
-    with pytest.warns(UnusableCNRWarning, match="on 1 of 8 frames"):
-        msd, w = msd_and_weights("subtract", sigma2_row, cnr_bad, lookup)
+    (msd, w), messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row,
+                                             cnr_bad, lookup)
+    assert len(messages) == 1 and "on 1 of 8 frames" in messages[0]
     with_bad = fit_D(times, msd, w)
-    cal_with_bad = calibration_D_se(times, msd, w, cnr_bad, lookup)
+    cal_with_bad = calibration_D_se(times, msd, w, cnr_bad, lookup, sigma2_row)
 
     keep = np.arange(8) != 3
     msd_k, w_k = msd_and_weights("subtract", sigma2_row[keep], cnr[keep], lookup)
     without = fit_D(times[keep], msd_k, w_k)
     np.testing.assert_allclose([with_bad.D, with_bad.D_se], [without.D, without.D_se],
                                rtol=1e-12)
-    np.testing.assert_allclose(cal_with_bad,
-                               calibration_D_se(times[keep], msd_k, w_k, cnr[keep], lookup),
-                               rtol=1e-12)
+    np.testing.assert_allclose(
+        cal_with_bad,
+        calibration_D_se(times[keep], msd_k, w_k, cnr[keep], lookup, sigma2_row[keep]),
+        rtol=1e-12)
     assert np.isfinite(with_bad.D) and np.isfinite(cal_with_bad)
 
 
-@pytest.mark.parametrize("bad", _UNUSABLE_CNR)
+@pytest.mark.parametrize("bad", UNUSABLE_CNR)
 def test_corrected_sigma2_marks_an_unusable_frame_nan(bad):
     """corrected_sigma2 gives NaN where a scheme would read the lookup at such a CNR,
-    and warns; the schemes that correct no point return the widths unchanged and
+    and warns with the count on the corrected widths' shape, a broadcast CNR
+    included; the schemes that correct no point return the widths unchanged and
     do not warn."""
-    from width_debias import UnusableCNRWarning, corrected_sigma2
-    lookup = _frame_variance_lookup()
+    from width_debias import corrected_sigma2
+    lookup = _range_lookup("1d")
     sigma2_row = np.linspace(1.0, 1.1, 6)
     cnr = np.full(6, 20.0)
     cnr[2] = bad
     for scheme in ("subtract", "mas"):
-        with warnings.catch_warnings(record=True) as record:
-            warnings.simplefilter("always")
-            got = corrected_sigma2(scheme, sigma2_row, cnr, lookup)
-        assert _categories(record) == [UnusableCNRWarning]
-        assert "on 1 of 6 frames, which are given a NaN corrected width;" in str(record[0].message)
+        got, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, cnr, lookup)
+        assert len(messages) == 1
+        assert "on 1 of 6 frames, which are given a NaN corrected width." in messages[0]
         assert np.isnan(got[2]) and np.all(np.isfinite(np.delete(got, 2)))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        for scheme in ("ols", "inverse_variance"):
-            np.testing.assert_array_equal(corrected_sigma2(scheme, sigma2_row, cnr, lookup),
-                                          sigma2_row)
+        _, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, bad, lookup)
+        assert "on 6 of 6 frames" in messages[0]                   # a scalar CNR
+        _, messages = _recording_unusable(corrected_sigma2, scheme, np.tile(sigma2_row, (3, 1)),
+                                          cnr, lookup)
+        assert "on 3 of 18 frames" in messages[0]                  # a batch of three rows
+    for scheme in ("ols", "inverse_variance"):
+        got, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, cnr, lookup)
+        np.testing.assert_array_equal(got, sigma2_row)
+        assert messages == []
 
 
 def test_ols_keeps_an_unusable_cnr_frame_unless_a_cutoff_is_set():
     """ols reads no lookup, so the CNR matters to it only through the cutoff, which
-    no CNR that is not finite and positive passes. It warns only when the cutoff
-    leaves such a frame out, and never for frame 0, which ols always weights 0."""
-    from width_debias import UnusableCNRWarning, msd_and_weights
-    lookup = _frame_variance_lookup()
+    no CNR that is not finite or not positive passes. It warns only for +inf, the
+    one such CNR a cutoff would keep, and never for frame 0, which ols always
+    weights 0."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup("1d")
     sigma2_row = np.linspace(1.0, 1.1, 6)
     _, w_good = msd_and_weights("ols", sigma2_row, np.full(6, 20.0), lookup)
-    for bad in _UNUSABLE_CNR:
+    for bad in UNUSABLE_CNR:
         cnr = np.full(6, 20.0)
         cnr[0] = cnr[2] = bad
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            msd, w = msd_and_weights("ols", sigma2_row, cnr, lookup)
+        (msd, w), messages = _recording_unusable(msd_and_weights, "ols", sigma2_row, cnr, lookup)
         np.testing.assert_array_equal(msd, sigma2_row - sigma2_row[0])
         np.testing.assert_array_equal(w, w_good)              # frame 0 at weight 0
-        with pytest.warns(UnusableCNRWarning, match="on 1 of 6 frames") as record:
-            _, w_cut = msd_and_weights("ols", sigma2_row, cnr, lookup, min_cnr=1.0)
-        assert "frame 0" not in str(record[0].message)
+        assert messages == []
+        (_, w_cut), messages = _recording_unusable(msd_and_weights, "ols", sigma2_row, cnr,
+                                                   lookup, min_cnr=1.0)
         np.testing.assert_array_equal(w_cut, np.where(np.arange(6) == 2, 0.0, w_good))
+        if bad == np.inf:
+            assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+            assert "frame 0" not in messages[0]
+        else:
+            assert messages == []
 
 
 @pytest.mark.parametrize("scheme", ["subtract", "mas"])
-def test_an_unusable_cnr_at_frame_0_leaves_no_frame_fitted_and_says_so(scheme):
+@pytest.mark.parametrize("which", LOOKUP_KINDS)
+def test_an_unusable_cnr_at_frame_0_leaves_no_frame_fitted_and_says_so(which, scheme):
     """Every MSD point is measured from frame 0's corrected width, so an unusable
-    frame 0 leaves no MSD point, as a NaN CNR at frame 0 already did; the
-    warning names that. A NaN at frame 0 with another frame unusable does not."""
-    from width_debias import UnusableCNRWarning, msd_and_weights
-    lookup = _frame_variance_lookup()
+    frame 0 leaves no MSD point, as a NaN CNR at frame 0 does, on every lookup
+    kind: a lookup whose weights put frame 0 at weight 0 included, and with a
+    cutoff that would leave frame 0 out anyway. The warning names frame 0 and
+    the remedy; a NaN at frame 0 with another frame unusable does not."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup(which)
     sigma2_row = np.linspace(1.0, 1.1, 6)
+    for frame0, min_cnr in ((np.inf, None), (-3.0, 1.0)):
+        cnr = np.full(6, 20.0)
+        cnr[0] = frame0
+        (msd, _), messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr,
+                                                 lookup, min_cnr=min_cnr)
+        assert np.all(np.isnan(msd))
+        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+        assert "one is frame 0, which every MSD point is measured from" in messages[0]
+        assert "drop frame 0 and fit from the first usable frame" in messages[0]
     cnr = np.full(6, 20.0)
-    cnr[0] = np.inf
-    with pytest.warns(UnusableCNRWarning, match="one is frame 0, the MSD origin"):
-        msd, _ = msd_and_weights(scheme, sigma2_row, cnr, lookup)
-    assert np.all(np.isnan(msd))
     cnr[0], cnr[3] = np.nan, -2.0
-    with pytest.warns(UnusableCNRWarning, match="on 1 of 6 frames") as record:
-        msd_and_weights(scheme, sigma2_row, cnr, lookup)
-    assert "frame 0" not in str(record[0].message)
+    _, messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup)
+    assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+    assert "frame 0" not in messages[0]
+
+
+@pytest.mark.parametrize("which", ["1d", "table_no_framevar"])
+def test_an_unusable_cnr_at_frame_0_under_inverse_variance_drops_only_frame_0(which):
+    """inverse_variance corrects no point, so frame 0 is not the origin of anything
+    it reads. With per-frame weights frame 0 is left out and counted; where the
+    weights put frame 0 at weight 0, its CNR changes nothing and is not counted."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup(which)
+    times = np.arange(6.0)
+    sigma2_row = 1.0 + 0.02 * times + 0.003 * np.cos(times)
+    cnr = np.full(6, 20.0)
+    good = fit_D(times, *msd_and_weights("inverse_variance", sigma2_row, cnr, lookup))
+    cnr[0] = np.inf
+    (msd, w), messages = _recording_unusable(msd_and_weights, "inverse_variance", sigma2_row,
+                                             cnr, lookup)
+    got = fit_D(times, msd, w)
+    if which == "1d":
+        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+        assert "frame 0" not in messages[0]
+        msd_k, w_k = msd_and_weights("inverse_variance", sigma2_row[1:], cnr[1:], lookup)
+        np.testing.assert_allclose(got.D, fit_D(times[1:], msd_k, w_k).D, rtol=1e-12)
+    else:
+        assert messages == []
+        np.testing.assert_allclose(got.D, good.D, rtol=1e-12)
+
+
+def test_the_cutoff_leaves_faded_frames_out_without_a_warning():
+    """A series CNR just below zero is usually noise on a faded frame. The cutoff
+    leaves it out anyway, so the warning does not count it; with no cutoff the
+    unusable-CNR rule leaves it out, and the warning counts it."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup("1d")
+    sigma2_row = np.linspace(1.0, 1.1, 6)
+    cnr = np.array([20.0, 10.0, 5.0, 2.0, -0.2, -0.1])
+    (_, w_cut), messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row, cnr,
+                                               lookup, min_cnr=1.0)
+    assert messages == [] and np.all(w_cut[4:] == 0.0)
+    (msd, _), messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row, cnr,
+                                             lookup)
+    assert np.all(np.isnan(msd[4:]))
+    assert len(messages) == 1 and "on 2 of 6 frames" in messages[0]
+    assert "noise on a faded frame, which min_cnr leaves out" in messages[0]
 
 
 @pytest.mark.parametrize("scheme", ["ols", "inverse_variance", "subtract", "mas"])
-def test_a_series_with_no_usable_cnr_fits_no_frame_and_warns_once(scheme):
+def test_a_series_with_no_usable_cnr_fits_no_frame(scheme):
     """Every frame unusable, as for a dip passed without contrast=-1: no frame is
-    fitted, one UnusableCNRWarning names them, and nothing else warns, the
-    all-NaN scale of the weights included."""
-    from width_debias import UnusableCNRWarning, msd_and_weights
-    lookup = _frame_variance_lookup()
+    fitted, and nothing but UnusableCNRWarning warns, the all-NaN scale of the
+    weights included. With a cutoff only a lost frame 0, the origin of every MSD
+    point under subtract and mas, is counted; without one every frame a scheme
+    reads at its CNR is."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup("1d")
     sigma2_row = np.linspace(1.0, 1.1, 6)
     cnr = -np.geomspace(20.0, 2.0, 6)
-    with warnings.catch_warnings(record=True) as record:
-        warnings.simplefilter("always")
-        msd, w = msd_and_weights(scheme, sigma2_row, cnr, lookup, min_cnr=1.0)
-    assert _categories(record) == [UnusableCNRWarning]
-    left_out = 5 if scheme == "ols" else 6                 # ols weights frame 0 at 0 anyway
-    assert f"on {left_out} of 6 frames" in str(record[0].message)
-    assert not np.any(np.isfinite(msd) & np.isfinite(w) & (w > 0))
-    if scheme != "ols":
-        with warnings.catch_warnings(record=True) as record:
-            warnings.simplefilter("always")
-            _, w_no_cut = msd_and_weights(scheme, sigma2_row, cnr, lookup)
-        assert _categories(record) == [UnusableCNRWarning]
-        assert not np.any(np.isfinite(w_no_cut) & (w_no_cut > 0))
+    subtracting = scheme in ("subtract", "mas")
+    (msd, w), messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup,
+                                             min_cnr=1.0)
+    assert not np.any(_fitted(msd, w))
+    if subtracting:
+        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+        assert "one is frame 0" in messages[0]
+    else:
+        assert messages == []
+    (msd, w), messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup)
+    if scheme == "ols":
+        assert messages == []                        # ols reads no CNR without a cutoff
+    else:
+        assert not np.any(_fitted(msd, w))
+        assert len(messages) == 1 and "on 6 of 6 frames" in messages[0]
+        assert ("one is frame 0" in messages[0]) == subtracting
 
 
-def test_the_lookup_still_flags_an_infinite_cnr_as_read_at_its_edge(dfree_lookup):
-    """outside_calibration describes the lookup's own read, which takes the edge value
-    at +inf; msd_and_weights no longer reads it there."""
+def test_the_lookup_flags_an_infinite_cnr_as_read_at_its_edge(dfree_lookup):
+    """outside_calibration describes the lookup's own read, which takes the edge
+    value at +inf; msd_and_weights leaves such a frame out without reading it."""
     cnr = np.full(12, 5.0)
     cnr[3] = np.inf
     assert dfree_lookup.outside_calibration(cnr)[3]

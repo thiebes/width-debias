@@ -823,7 +823,8 @@ def test_series_cnr_of_a_dip_is_negative_and_fails_every_frame_at_the_cutoff():
     assert record.pop(OppositeContrastWarning).filename == __file__   # points at the caller
     np.testing.assert_array_equal(down.cnr, -up.cnr)
     assert np.all(up.cnr >= 1.0) and np.all(down.cnr < 0.0)
-    with pytest.warns(UnusableCNRWarning, match=f"on {exp.n_frames} of {exp.n_frames} frames"):
+    # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
+    with pytest.warns(UnusableCNRWarning, match=f"on 1 of {exp.n_frames} frames.*one is frame 0"):
         _, w = msd_and_weights("subtract", sigma2, down.cnr, _analytic_lookup(), min_cnr=1.0)
     assert not np.any(w)                                   # every frame of the dip is left out
 
@@ -862,7 +863,8 @@ def test_a_frame_of_the_wrong_sign_fails_the_cutoff_under_either_contrast():
         flipped[wrong] *= -1.0
         res = series_cnr(flipped, exp.x, exp.times, model, contrast=contrast, **kw)
         assert res.cnr[wrong] < -1.0 and np.all(np.delete(res.cnr, wrong) >= 1.0)
-        with pytest.warns(UnusableCNRWarning, match="on 1 of"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UnusableCNRWarning)   # the cutoff leaves it out
             _, w = msd_and_weights("subtract", sigma2, res.cnr, _analytic_lookup(),
                                    min_cnr=1.0)
         assert w[wrong] == 0.0 and np.all(np.delete(w, wrong) > 0.0)
@@ -990,8 +992,9 @@ def test_a_dip_whose_late_frames_fade_into_the_noise_still_warns():
         res = series_cnr(dip, exp.x, exp.times, model, sigma2=exp.nominal_sigma2,
                          centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
     assert 2 * np.count_nonzero(res.cnr <= -1.0) <= res.cnr.size     # not a majority
-    negative = np.count_nonzero(res.cnr <= 0.0)          # warned; the rest fail the cutoff
-    with pytest.warns(UnusableCNRWarning, match=f"on {negative} of {res.cnr.size} frames"):
+    # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
+    assert res.cnr[0] < 0.0
+    with pytest.warns(UnusableCNRWarning, match=f"on 1 of {res.cnr.size} frames.*one is frame 0"):
         _, w = msd_and_weights("subtract", exp.nominal_sigma2, res.cnr, _analytic_lookup(),
                                min_cnr=1.0)
     assert not np.any(w)
