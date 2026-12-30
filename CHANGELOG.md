@@ -5,6 +5,32 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `UnusableCNRWarning`: `msd_and_weights` and `corrected_sigma2` warn once per
+  call, with the number of frames, when they leave out frames whose per-frame
+  CNR is not finite and positive. A NaN CNR does not warn. When frame 0 is one
+  of them under `subtract` or `mas`, the message says that no frame is fitted,
+  since every MSD point is measured from frame 0's corrected width.
+
+### Fixed
+
+- `msd_and_weights` and `corrected_sigma2` treat a per-frame CNR that is not
+  finite or not positive as an unusable frame, as they already treated a NaN
+  CNR, with or without `min_cnr` (#10). The lookup took its edge value there,
+  so such a frame entered the slope fit with a finite bias and weight. A zero
+  noise estimate gives an infinite CNR, which read the grid's largest weight
+  and could dominate the fit. A series CNR is negative where the feature has
+  the sign opposite to the declared contrast, and a negative or zero CNR read
+  the grid's largest bias. Every scheme that reads the lookup now gives such
+  a frame a NaN MSD point or weight, so `fit_D` and `calibration_D_se` leave
+  it out; `ols` reads no lookup and keeps it unless `min_cnr` is set.
+  `BiasLookup` itself is unchanged, so `outside_calibration` still flags an
+  infinite CNR as read at the grid's edge. A finite positive CNR gives the
+  same output as before.
+
 ## [0.9.1] - 2026-12-30
 
 The repository holds the package alone: its source and tests, the method and

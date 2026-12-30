@@ -233,8 +233,9 @@ calibration's geometry but does not check it against the data.
   profiles, and pass `series_cnr` either the inverted profiles or the
   profiles as measured with `contrast=-1`, which gives the same output. The
   series CNR is signed, so a frame whose fitted amplitude has the other sign
-  reads a negative CNR and fails the cutoff; the single-frame CNR is a
-  magnitude and passes it. When more frames read a series CNR of -1 or below
+  reads a negative CNR, and `msd_and_weights` leaves it out with an
+  `UnusableCNRWarning`, as it does any frame whose CNR is not finite and
+  positive; the single-frame CNR is a magnitude and lets it in. When more frames read a series CNR of -1 or below
   than +1 or above, and at least two do, `series_cnr` issues an
   `OppositeContrastWarning`: the declared contrast is most likely wrong, or
   the rows carry a baseline offset that the fit has no constant for.

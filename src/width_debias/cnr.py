@@ -45,9 +45,9 @@ Series CNR (:func:`series_cnr`)
     bias it sets. It needs a series whose width changes smoothly with delay.
     It is signed: the template has a positive peak, as for a feature of
     positive contrast, and a frame whose fitted amplitude is negative reads a
-    negative CNR and fails the per-frame cutoff; a feature of negative
-    contrast is inverted first (``contrast=-1``). The single-frame CNR is a
-    magnitude and cannot fail a frame on its sign.
+    negative CNR, which the correction leaves out as an unusable frame; a
+    feature of negative contrast is inverted first (``contrast=-1``). The
+    single-frame CNR is a magnitude and cannot fail a frame on its sign.
 
 Which to use. Choose by the lowest per-frame CNR in the fit: the nominal
 per-frame CNR of the last fitted frame, which the experimenter computes from
@@ -343,20 +343,22 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
        the single-frame CNR wherever the correction takes a per-frame CNR: the
        subtracted bias, the weight, and the per-frame cutoff (``msd_and_weights(...,
        cnr_frame=result.cnr, min_cnr=...)``). A frame whose series CNR is NaN cannot
-       set the bias: treat it as below the cutoff (a forthcoming study read it
-       as 0), never fill it.
+       set the bias, and ``msd_and_weights`` leaves it out, as it does a
+       frame whose CNR is 0 or below (a forthcoming study read NaN as 0).
+       Never fill it with a positive value.
 
     Sign. The series CNR is signed, and the sign is kept on purpose: a frame
-    whose fitted amplitude is negative reads a negative CNR and fails any
-    positive cutoff, where a magnitude, which cannot fall below zero, would
-    pass it. The template has a positive peak, as for a feature of positive
+    whose fitted amplitude is negative reads a negative CNR, which
+    ``msd_and_weights`` leaves out as an unusable frame with or without a
+    cutoff, where a magnitude, which cannot fall below zero, would let it
+    in. The template has a positive peak, as for a feature of positive
     contrast. For a dip, invert the profiles first or pass ``contrast=-1``,
     which does the same, so the dip's frames read a positive CNR and a frame
-    that rises instead fails. A dip passed with the default reads a negative
-    CNR on every frame with signal (exactly the negative of the mirrored
-    peak's, given the same ``sigma2`` and centres), so every such frame fails
-    the cutoff; :class:`OppositeContrastWarning` flags such a series (the
-    rule is under Warns). The single-frame CNR is a magnitude and does not
+    that rises instead is left out. A dip passed with the default reads a
+    negative CNR on every frame with signal (exactly the negative of the
+    mirrored peak's, given the same ``sigma2`` and centres), so every such
+    frame is left out; :class:`OppositeContrastWarning` flags such a series
+    (the rule is under Warns). The single-frame CNR is a magnitude and does not
     see the sign (:func:`per_frame_cnr`).
 
     Why it differs from the single-frame CNR. A joint fit's amplitude error is
@@ -708,8 +710,7 @@ def _template_amplitude(profiles: np.ndarray, templates: np.ndarray, *,
     ``y = a G + c``, which is the projection of the mean-subtracted row on the
     mean-subtracted template. A row with a non-finite pixel gets NaN, as the
     width fits treat such a frame as unusable: an infinite pixel would
-    otherwise give an infinite CNR, passing any cutoff with the lookup's edge
-    weight.
+    otherwise give an infinite amplitude and CNR.
     """
     g = np.asarray(templates, float)
     y = np.asarray(profiles, float)
