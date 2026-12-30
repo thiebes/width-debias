@@ -4,7 +4,7 @@ title: "width-debias: correction of the noise bias in fitted profile widths for 
 type: software
 doi: "10.5281/zenodo.24617596"
 version: 0.9.1
-date-released: "2026-12-29"
+date-released: "2026-12-30"
 authors:
   - family-names: Thiebes
     given-names: "Joseph J."
