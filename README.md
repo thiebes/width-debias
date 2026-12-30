@@ -31,7 +31,7 @@ does not help: above a per-frame CNR of about 1.5 the bounded and unbounded fits
 are identical, and both carry the full bias. Below a per-frame CNR of about 1
 the fits spread into a broad upper tail and the correction no longer holds (see
 [On real data](#on-real-data)). The derivation of the additive form is in
-[`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.9.0/docs/DERIVATION.md).
+[`docs/DERIVATION.md`](https://github.com/thiebes/width-debias/blob/v0.9.1/docs/DERIVATION.md).
 
 ## Install
 
@@ -527,7 +527,7 @@ pytest
 
 If you use width-debias in published work, please cite it with the concept DOI
 below, which always resolves to the latest release, and report the version you
-used (`pip install width-debias==0.9.0`).
+used (`pip install width-debias==0.9.1`).
 
 > Joseph J. Thiebes. width-debias: correction of the noise bias in fitted
 > profile widths for MSD diffusion measurements. Zenodo.
@@ -537,7 +537,7 @@ used (`pip install width-debias==0.9.0`).
 @software{thiebes_width_debias,
   author    = {Thiebes, Joseph J.},
   title     = {width-debias: correction of the noise bias in fitted profile widths for MSD diffusion measurements},
-  version   = {0.9.0},
+  version   = {0.9.1},
   year      = {2026},
   publisher = {Zenodo},
   doi       = {10.5281/zenodo.24617596},
@@ -551,4 +551,4 @@ GitHub's "Cite this repository" button generates APA and BibTeX from it.
 
 ## License
 
-MIT, see [`LICENSE`](https://github.com/thiebes/width-debias/blob/v0.9.0/LICENSE).
+MIT, see [`LICENSE`](https://github.com/thiebes/width-debias/blob/v0.9.1/LICENSE).

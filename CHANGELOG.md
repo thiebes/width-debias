@@ -5,15 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.1] - 2026-12-30
 
 The repository holds the package alone: its source and tests, the method and
 calibration documentation, and the calibration and release tooling. The
 experiment sets, the tests that read them, and the poster figures moved out.
 The validation is part of a forthcoming study and lives with its validation
-record. The package's code is unchanged; its docstrings and the `plot` and
-`dev` extras change. No result changes: the 1317 outputs of
-`scripts/release_identity_check.py` are byte-identical to 0.9.0.
+record. `scripts/build_calibration.py` takes the width cap as `--max-sigma2`,
+deprecates `--max-var`, and reports the bound the fit applies. CI and the
+publish workflow move to uv 0.13.12, past two uv security advisories. The
+package's code is unchanged; its docstrings and the `plot` and `dev` extras
+change. No result changes: the 1317 outputs of `scripts/release_identity_check.py` are
+byte-identical to 0.9.0.
 
 ### Added
 
