@@ -824,7 +824,7 @@ def test_series_cnr_of_a_dip_is_negative_and_fails_every_frame_at_the_cutoff():
     np.testing.assert_array_equal(down.cnr, -up.cnr)
     assert np.all(up.cnr >= 1.0) and np.all(down.cnr < 0.0)
     # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
-    with pytest.warns(UnusableCNRWarning, match=f"on 1 of {exp.n_frames} frames.*one is frame 0"):
+    with pytest.warns(UnusableCNRWarning, match=f"1 of {exp.n_frames} frames has.*it is frame 0"):
         _, w = msd_and_weights("subtract", sigma2, down.cnr, _analytic_lookup(), min_cnr=1.0)
     assert not np.any(w)                                   # every frame of the dip is left out
 
@@ -883,7 +883,7 @@ def test_a_frame_of_the_wrong_sign_is_left_out_without_a_cutoff():
     res = series_cnr(flipped, exp.x, exp.times, model, **kw)
     assert res.cnr[wrong] < 0.0
     lookup = _analytic_lookup()
-    with pytest.warns(UnusableCNRWarning, match="on 1 of"):
+    with pytest.warns(UnusableCNRWarning, match="1 of .* frames has"):
         msd, w = msd_and_weights("subtract", sigma2, res.cnr, lookup)
     assert np.isnan(msd[wrong]) and np.all(np.isfinite(np.delete(msd, wrong)))
     keep = np.arange(exp.n_frames) != wrong
@@ -994,7 +994,7 @@ def test_a_dip_whose_late_frames_fade_into_the_noise_still_warns():
     assert 2 * np.count_nonzero(res.cnr <= -1.0) <= res.cnr.size     # not a majority
     # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
     assert res.cnr[0] < 0.0
-    with pytest.warns(UnusableCNRWarning, match=f"on 1 of {res.cnr.size} frames.*one is frame 0"):
+    with pytest.warns(UnusableCNRWarning, match=f"1 of {res.cnr.size} frames has.*it is frame 0"):
         _, w = msd_and_weights("subtract", exp.nominal_sigma2, res.cnr, _analytic_lookup(),
                                min_cnr=1.0)
     assert not np.any(w)

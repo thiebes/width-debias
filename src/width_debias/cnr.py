@@ -145,8 +145,8 @@ def per_frame_cnr(profiles: np.ndarray,
     to the rest of the series. The series CNR is signed, so the correction
     leaves such a frame out (:func:`series_cnr`, ``contrast``). At high CNR
     the value for a dip matches the mirrored peak's to the optimiser's
-    rounding. Near the noise
-    ``fft-cnr``'s generalized-Gaussian fit can be refused in one orientation
+    rounding. Near the noise ``fft-cnr``'s generalized-Gaussian fit can be
+    refused in one orientation
     and kept in the other, or converge to a different amplitude, and the two
     values can then differ widely. This package's width fits bound the
     amplitude at zero and so take a peak: fit the widths of a dip on the
@@ -353,8 +353,8 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
     Sign. The series CNR is signed, and the sign is kept on purpose: a frame
     whose fitted amplitude is negative reads a negative CNR, which every
     scheme that reads the lookup leaves out as an unusable frame, with or
-    without a cutoff, where a magnitude, which cannot fall below zero, would
-    let it in. The template has a positive peak, as for a feature of positive
+    without a cutoff. A magnitude cannot fall below zero, so it would let the
+    frame in. The template has a positive peak, as for a feature of positive
     contrast. For a dip, invert the profiles first or pass ``contrast=-1``,
     which does the same, so the dip's frames read a positive CNR and a frame
     that rises instead is left out. A dip passed with the default reads a
@@ -464,9 +464,9 @@ def series_cnr(profiles: np.ndarray, x: np.ndarray, times: np.ndarray, model, *,
         When given, ``noise`` is ignored and ``fft-cnr`` is called only if
         ``centres`` is ``None``, without its noise model; ``frame_noise`` is
         then NaN. It must be positive: a level of 0 would make every series
-        CNR infinite, which the correction leaves out as unusable, so no
-        frame would be fitted; the same reason a pooled level of 0 is
-        refused.
+        CNR infinite, and the correction leaves out a frame whose CNR is
+        infinite, so no frame would be fitted. A pooled level of 0 is refused
+        for the same reason.
     n_neighbours, clip : the number of other frames in the width line (6)
         and the range of the template's mean squared width as multiples of
         their median ((0.5, 2.0)). Both were fixed once in that

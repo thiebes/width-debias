@@ -1636,7 +1636,7 @@ def test_a_lookup_that_is_not_a_bias_lookup_is_tested_on_its_cnr_grid():
 
 # Per-frame CNRs that are not finite or not positive, which the correction
 # treats as an unusable frame, and the lookup kinds the range tests read.
-UNUSABLE_CNR = [np.inf, -np.inf, 0.0, -3.0]
+UNUSABLE_CNR = [np.inf, -np.inf, 0.0, -0.0, -3.0]
 LOOKUP_KINDS = ["1d", "table", "table_no_framevar", "joint"]
 
 
@@ -1700,7 +1700,8 @@ def test_a_cnr_not_finite_or_not_positive_is_an_unusable_frame(which, scheme, ba
                                       np.delete(_fitted(msd_good, w_good), 3))
         if min_cnr is None or bad == np.inf:
             assert len(messages) == 1
-            assert "on 1 of 8 frames, which are left out of the slope fit." in messages[0]
+            assert ("1 of 8 frames has a per-frame CNR that is not finite or not positive, "
+                    "and is left out of the slope fit") in messages[0]
         else:
             assert messages == []                    # the cutoff leaves it out anyway
 
@@ -1720,7 +1721,7 @@ def test_fit_d_and_its_calibration_se_leave_an_unusable_frame_out(which, bad):
     cnr_bad[3] = bad
     (msd, w), messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row,
                                              cnr_bad, lookup)
-    assert len(messages) == 1 and "on 1 of 8 frames" in messages[0]
+    assert len(messages) == 1 and "1 of 8 frames has" in messages[0]
     with_bad = fit_D(times, msd, w)
     cal_with_bad = calibration_D_se(times, msd, w, cnr_bad, lookup, sigma2_row)
 
@@ -1750,13 +1751,14 @@ def test_corrected_sigma2_marks_an_unusable_frame_nan(bad):
     for scheme in ("subtract", "mas"):
         got, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, cnr, lookup)
         assert len(messages) == 1
-        assert "on 1 of 6 frames, which are given a NaN corrected width." in messages[0]
+        assert ("1 of 6 frames has a per-frame CNR that is not finite or not positive, "
+                "and is given a NaN corrected width.") in messages[0]
         assert np.isnan(got[2]) and np.all(np.isfinite(np.delete(got, 2)))
         _, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, bad, lookup)
-        assert "on 6 of 6 frames" in messages[0]                   # a scalar CNR
+        assert "6 of 6 frames have" in messages[0]                 # a scalar CNR
         _, messages = _recording_unusable(corrected_sigma2, scheme, np.tile(sigma2_row, (3, 1)),
                                           cnr, lookup)
-        assert "on 3 of 18 frames" in messages[0]                  # a batch of three rows
+        assert "3 of 18 frames have" in messages[0]                # a batch of three rows
     for scheme in ("ols", "inverse_variance"):
         got, messages = _recording_unusable(corrected_sigma2, scheme, sigma2_row, cnr, lookup)
         np.testing.assert_array_equal(got, sigma2_row)
@@ -1783,7 +1785,7 @@ def test_ols_keeps_an_unusable_cnr_frame_unless_a_cutoff_is_set():
                                                    lookup, min_cnr=1.0)
         np.testing.assert_array_equal(w_cut, np.where(np.arange(6) == 2, 0.0, w_good))
         if bad == np.inf:
-            assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+            assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
             assert "frame 0" not in messages[0]
         else:
             assert messages == []
@@ -1806,13 +1808,13 @@ def test_an_unusable_cnr_at_frame_0_leaves_no_frame_fitted_and_says_so(which, sc
         (msd, _), messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr,
                                                  lookup, min_cnr=min_cnr)
         assert np.all(np.isnan(msd))
-        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
-        assert "one is frame 0, which every MSD point is measured from" in messages[0]
+        assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
+        assert "it is frame 0, and every MSD point is measured from its corrected width" in messages[0]
         assert "drop frame 0 and fit from the first usable frame" in messages[0]
     cnr = np.full(6, 20.0)
     cnr[0], cnr[3] = np.nan, -2.0
     _, messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup)
-    assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+    assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
     assert "frame 0" not in messages[0]
 
 
@@ -1832,7 +1834,7 @@ def test_an_unusable_cnr_at_frame_0_under_inverse_variance_drops_only_frame_0(wh
                                              cnr, lookup)
     got = fit_D(times, msd, w)
     if which == "1d":
-        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
+        assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
         assert "frame 0" not in messages[0]
         msd_k, w_k = msd_and_weights("inverse_variance", sigma2_row[1:], cnr[1:], lookup)
         np.testing.assert_allclose(got.D, fit_D(times[1:], msd_k, w_k).D, rtol=1e-12)
@@ -1855,8 +1857,9 @@ def test_the_cutoff_leaves_faded_frames_out_without_a_warning():
     (msd, _), messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row, cnr,
                                              lookup)
     assert np.all(np.isnan(msd[4:]))
-    assert len(messages) == 1 and "on 2 of 6 frames" in messages[0]
-    assert "noise on a faded frame, which min_cnr leaves out" in messages[0]
+    assert len(messages) == 1 and "2 of 6 frames have" in messages[0]
+    assert "noise on a faded frame, which a per-frame cutoff (min_cnr) leaves out" in messages[0]
+    assert "infinite CNR" not in messages[0] and "-1 or below" not in messages[0]
 
 
 @pytest.mark.parametrize("scheme", ["ols", "inverse_variance", "subtract", "mas"])
@@ -1875,8 +1878,8 @@ def test_a_series_with_no_usable_cnr_fits_no_frame(scheme):
                                              min_cnr=1.0)
     assert not np.any(_fitted(msd, w))
     if subtracting:
-        assert len(messages) == 1 and "on 1 of 6 frames" in messages[0]
-        assert "one is frame 0" in messages[0]
+        assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
+        assert "it is frame 0" in messages[0] and "too few other frames" in messages[0]
     else:
         assert messages == []
     (msd, w), messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup)
@@ -1884,8 +1887,78 @@ def test_a_series_with_no_usable_cnr_fits_no_frame(scheme):
         assert messages == []                        # ols reads no CNR without a cutoff
     else:
         assert not np.any(_fitted(msd, w))
-        assert len(messages) == 1 and "on 6 of 6 frames" in messages[0]
+        assert len(messages) == 1 and "6 of 6 frames have" in messages[0]
         assert ("one is frame 0" in messages[0]) == subtracting
+
+
+def test_the_unusable_cnr_warning_names_the_calling_line():
+    """warn_outside attributes the warning to the caller's own line, for both entry
+    points, so a helper in the same file cannot hide a frame skipped or added."""
+    import inspect
+    from width_debias import corrected_sigma2, msd_and_weights
+    lookup = _range_lookup("1d")
+    sigma2_row = np.linspace(1.0, 1.1, 6)
+    cnr = np.full(6, 20.0)
+    cnr[2] = np.inf
+    for func in (msd_and_weights, corrected_sigma2):
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            line = inspect.currentframe().f_lineno + 1
+            func("subtract", sigma2_row, cnr, lookup)
+        assert [(w.category, w.filename, w.lineno) for w in record] == [
+            (UnusableCNRWarning, __file__, line)]
+
+
+def test_the_count_leaves_out_frames_left_out_for_another_reason():
+    """A frame whose fitted width is NaN is left out whatever its CNR, so it is not
+    counted; nor is a frame ols keeps. A cutoff given as an int counts as a float."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup("1d")
+    sigma2_row = np.linspace(1.0, 1.1, 6)
+    sigma2_row[3] = np.nan
+    cnr = np.full(6, 20.0)
+    cnr[3] = np.inf
+    for scheme in ("ols", "inverse_variance", "subtract", "mas"):
+        _, messages = _recording_unusable(msd_and_weights, scheme, sigma2_row, cnr, lookup)
+        assert messages == []
+    cnr[4] = np.inf
+    for min_cnr in (1, np.int64(1), 1.0):
+        _, messages = _recording_unusable(msd_and_weights, "ols", sigma2_row, cnr, lookup,
+                                          min_cnr=min_cnr)
+        assert len(messages) == 1 and "1 of 6 frames has" in messages[0]
+
+
+def test_corrected_sigma2_counts_only_frames_it_returns_as_nan():
+    """A model whose bias ignores the CNR returns a finite width at an unusable CNR,
+    so nothing warns; a CNR with more rows than the widths broadcasts both ways."""
+    import types
+    from width_debias import corrected_sigma2
+    stand_in = types.SimpleNamespace(sigma2_bias=lambda cnr, sigma2=None:
+                                     np.full(np.shape(cnr), 0.01),
+                                     cnr_grid=np.geomspace(0.5, 1000.0, 400))
+    sigma2_row = np.linspace(1.0, 1.1, 5)
+    cnr = np.array([20.0, np.inf, 20.0, 20.0, 20.0])
+    got, messages = _recording_unusable(corrected_sigma2, "subtract", sigma2_row, cnr, stand_in)
+    assert messages == [] and np.all(np.isfinite(got))
+    got, messages = _recording_unusable(corrected_sigma2, "subtract", sigma2_row,
+                                        np.tile(cnr, (3, 1)), _range_lookup("1d"))
+    assert got.shape == (3, 5) and np.all(np.isnan(got[:, 1]))
+    assert len(messages) == 1 and "3 of 15 frames have" in messages[0]
+
+
+def test_the_warning_advises_only_on_the_kinds_of_cnr_it_counts():
+    """An infinite CNR gets the noise-level advice alone, and a CNR of -1 or below
+    the contrast advice alone."""
+    from width_debias import msd_and_weights
+    lookup = _range_lookup("1d")
+    sigma2_row = np.linspace(1.0, 1.1, 6)
+    for bad, present, absent in ((np.inf, "check the noise level", "contrast argument"),
+                                 (-3.0, "check series_cnr's contrast argument", "infinite CNR")):
+        cnr = np.full(6, 20.0)
+        cnr[2] = bad
+        _, messages = _recording_unusable(msd_and_weights, "subtract", sigma2_row, cnr, lookup)
+        assert present in messages[0] and absent not in messages[0]
+        assert "faded frame" not in messages[0] and messages[0].endswith(".")
 
 
 def test_the_lookup_flags_an_infinite_cnr_as_read_at_its_edge(dfree_lookup):

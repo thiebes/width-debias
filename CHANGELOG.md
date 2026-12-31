@@ -10,22 +10,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `UnusableCNRWarning` (#10): `msd_and_weights` and `corrected_sigma2` warn
-  once per call, with the number of frames, when the rule below leaves out
-  frames whose per-frame CNR is not finite or not positive. A frame that
-  `min_cnr` would leave out anyway is not counted, and a NaN CNR does not
-  warn. When frame 0 is one of them under `subtract` or `mas`, the message
-  says that no frame is fitted, since every MSD point is measured from frame
-  0's corrected width. The message says what to check: the noise level for
-  an infinite CNR, and `contrast` for a series CNR at -1 or below.
+  once per call, with the number of frames, when they leave out frames whose
+  per-frame CNR is not finite or not positive (the rule under Fixed). A frame
+  that `min_cnr` would leave out anyway is not counted, except frame 0 under
+  `subtract` or `mas`, and a NaN CNR does not warn. When frame 0 is one of
+  them under `subtract` or `mas`, the message says that no frame is fitted,
+  since every MSD point is measured from frame 0's corrected width, and says
+  to drop frame 0 and fit from the first usable frame. The message gives
+  advice only for the kinds of CNR it counts: check the noise level for an
+  infinite CNR; a series CNR between -1 and 0 is usually noise on a faded
+  frame, which `min_cnr` leaves out; check `contrast` for one at -1 or below.
 
 ### Changed
 
 - For a per-frame CNR that is not finite or not positive, `msd_and_weights`
   and `corrected_sigma2` raise `UnusableCNRWarning` and not
-  `CalibrationRangeWarning`, which they raised for an infinite CNR, and for a
-  negative CNR below the grid (#10). A filter set on `CalibrationRangeWarning`
-  no longer sees these frames. A series with no usable frame no longer raises
-  numpy's "All-NaN slice" `RuntimeWarning` from the weights.
+  `CalibrationRangeWarning`, which they raised for an infinite, zero, or
+  negative CNR (#10). A filter set on `CalibrationRangeWarning` no longer sees
+  these frames. A series with no usable frame no longer raises numpy's
+  "All-NaN slice" `RuntimeWarning` from the weights' scale or `mas`'s bias
+  scale.
 
 ### Fixed
 
@@ -41,11 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it out; `ols` reads no lookup and keeps it unless `min_cnr` is set. Under
   `subtract` and `mas` an unusable frame 0 leaves no frame fitted, as a NaN
   CNR at frame 0 does. On a lookup saved without per-frame variances, where
-  frame 0 is at weight 0, an infinite frame-0 CNR formerly still gave a D,
-  since its edge bias shifted every MSD point by one constant. `BiasLookup`
-  itself is unchanged, so `outside_calibration` still flags an infinite CNR
-  as read at the grid's edge. A series whose every CNR is finite and
-  positive gives the same output as before.
+  frame 0 is at weight 0, a frame-0 CNR that was not finite or not positive
+  formerly still gave a D, since its edge bias shifted every MSD point by one
+  constant. `BiasLookup` itself is unchanged, so `outside_calibration` still
+  flags an infinite CNR as read at the grid's edge. A series whose every CNR
+  is finite and positive, or NaN, gives the same output as before.
 
 ## [0.9.1] - 2026-12-30
 

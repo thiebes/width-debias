@@ -150,14 +150,15 @@ calibration's geometry but does not check it against the data.
   cutoff unless asked. A CNR that is not finite or not positive is an
   unusable frame, as a NaN CNR is, with or without the cutoff: a zero noise
   estimate gives an infinite CNR, and a series CNR is negative on a frame of
-  the other sign or one faded into the noise. Every scheme that reads the
-  lookup leaves such a frame out, and `msd_and_weights` and
-  `corrected_sigma2` issue an `UnusableCNRWarning` with the number of frames;
-  under `subtract` an unusable frame 0 leaves no frame fitted, since every
-  MSD point is measured from it. Any other positive CNR outside the
-  calibrated grid, or for a width-aware
-  lookup a width outside its width grid, takes the value at the nearest grid
-  edge; nothing is extrapolated. `msd_and_weights` (for the frames the slope
+  the other sign and can be negative on one faded into the noise. Every
+  scheme that reads the lookup leaves such a frame out (`ols`, which reads
+  none, keeps it unless the cutoff is set). `msd_and_weights` and
+  `corrected_sigma2` issue an `UnusableCNRWarning` with the number of such
+  frames, not counting those the cutoff leaves out anyway. Under `subtract`
+  and `mas` an unusable frame 0 leaves no frame fitted, since every MSD point
+  is measured from its corrected width. A finite positive CNR outside the
+  calibrated grid, or for a width-aware lookup a width outside its width
+  grid, takes the value at the nearest grid edge; nothing is extrapolated. `msd_and_weights` (for the frames the slope
   fit uses) and `corrected_sigma2` then issue a `CalibrationRangeWarning` that
   names the quantity out of range. `lookup.outside_calibration(cnr, sigma2)`
   returns the test of the bias read per frame as a boolean array, with `sigma2`
