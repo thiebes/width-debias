@@ -54,8 +54,8 @@ from .models import (ConstantBaselineModel, GaussianModel,
 from .fit import DFit, FitStalledWarning, fit_D
 from .montecarlo import Ensemble, run_ensemble
 from .bias_lookup import FrameStats, BiasLookup, frame_stats
-from .weights import (SCHEMES, CalibrationRangeWarning, calibration_D_se,
-                      corrected_sigma2, corrected_variance,
+from .weights import (SCHEMES, CalibrationRangeWarning, UnusableCNRWarning,
+                      calibration_D_se, corrected_sigma2, corrected_variance,
                       msd_and_weights)
 from .validate import (FrameDiagnostic, SchemeResult, calibrate,
                        calibrate_d_free, calibrate_fisher, evaluate,
@@ -79,6 +79,7 @@ __all__ = [
     "SCHEMES", "msd_and_weights", "corrected_sigma2",
     "corrected_variance", "calibration_D_se",
     "CalibrationRangeWarning", "FitStalledWarning", "OppositeContrastWarning",
+    "UnusableCNRWarning",
     "SchemeResult", "calibrate", "calibrate_d_free", "calibrate_fisher",
     "evaluate", "sweep_stats",
     "FrameDiagnostic", "per_frame_diagnostic",

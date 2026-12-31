@@ -147,9 +147,18 @@ calibration's geometry but does not check it against the data.
   and is higher for a smaller D or a tighter tolerance). The validations set
   the weight of frames below a per-frame CNR of 1.0 or 1.3 to zero before
   `fit_D`; `msd_and_weights(..., min_cnr=...)` does the same, and applies no
-  cutoff unless asked. A CNR outside the calibrated grid, or for a width-aware
-  lookup a width outside its width grid, takes the value at the nearest grid
-  edge; nothing is extrapolated. `msd_and_weights` (for the frames the slope
+  cutoff unless asked. A CNR that is not finite or not positive is an
+  unusable frame, as a NaN CNR is, with or without the cutoff: a zero noise
+  estimate gives an infinite CNR, and a series CNR is negative on a frame of
+  the other sign and can be negative on one faded into the noise. Every
+  scheme that reads the lookup leaves such a frame out (`ols`, which reads
+  none, keeps it unless the cutoff is set). `msd_and_weights` and
+  `corrected_sigma2` issue an `UnusableCNRWarning` with the number of such
+  frames, not counting those the cutoff leaves out anyway. Under `subtract`
+  and `mas` an unusable frame 0 leaves no frame fitted, since every MSD point
+  is measured from its corrected width. A finite positive CNR outside the
+  calibrated grid, or for a width-aware lookup a width outside its width
+  grid, takes the value at the nearest grid edge; nothing is extrapolated. `msd_and_weights` (for the frames the slope
   fit uses) and `corrected_sigma2` then issue a `CalibrationRangeWarning` that
   names the quantity out of range. `lookup.outside_calibration(cnr, sigma2)`
   returns the test of the bias read per frame as a boolean array, with `sigma2`
@@ -233,9 +242,10 @@ calibration's geometry but does not check it against the data.
   profiles, and pass `series_cnr` either the inverted profiles or the
   profiles as measured with `contrast=-1`, which gives the same output. The
   series CNR is signed, so a frame whose fitted amplitude has the other sign
-  reads a negative CNR and fails the cutoff; the single-frame CNR is a
-  magnitude and passes it. When more frames read a series CNR of -1 or below
-  than +1 or above, and at least two do, `series_cnr` issues an
+  reads a negative CNR, which every scheme that reads the lookup leaves out
+  ("Drop frames below the cutoff", above); the single-frame CNR is a
+  magnitude and lets it in. When more frames read a series CNR of -1 or
+  below than +1 or above, and at least two do, `series_cnr` issues an
   `OppositeContrastWarning`: the declared contrast is most likely wrong, or
   the rows carry a baseline offset that the fit has no constant for.
 - **A stalled fit warns.** A width fit that stops within one step of its

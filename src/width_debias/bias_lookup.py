@@ -522,11 +522,15 @@ class BiasLookup:
         :class:`~width_debias.weights.CalibrationRangeWarning` covers every
         read the correction makes, for the frames the slope fit uses, and
         :func:`~width_debias.weights.msd_and_weights` also reads the weights.
-        For a lookup without a width axis both are read at the CNR, so this
-        array is exactly the warning's test. For a width-aware lookup the
-        weights are read at the CNR alone unless ``key_sigma2`` is given and
-        the lookup has per-frame variances; ``outside_calibration(cnr)``
-        tests that read.
+        For a lookup without a width axis both are read at the CNR, so for a
+        finite positive CNR this array is exactly the warning's test. At a
+        CNR that is not finite or not positive the correction does not read
+        the lookup and leaves the frame out
+        (:class:`~width_debias.weights.UnusableCNRWarning`), though this
+        array flags such a CNR, infinite or at or below zero, as read at the
+        grid's edge. For a width-aware lookup the weights are read at the CNR
+        alone unless ``key_sigma2`` is given and the lookup has per-frame
+        variances; ``outside_calibration(cnr)`` tests that read.
         """
         cnr_out, width_out = self._outside_calibration_by_axis(cnr, sigma2, n_iter)
         return np.asarray(cnr_out | width_out)

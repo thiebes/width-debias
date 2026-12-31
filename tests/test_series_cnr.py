@@ -32,8 +32,9 @@ from scipy.stats import spearmanr
 
 from width_debias import (BiasLookup, ConstantBaselineModel, Experiment,
                           GaussianModel, GeneralizedGaussianModel, MomentModel,
-                          OppositeContrastWarning, VoigtModel, calibrate_cnr_sigma2,
-                          calibrate_d_free, model_from_spec, series_cnr, spec_tag)
+                          OppositeContrastWarning, UnusableCNRWarning, VoigtModel,
+                          calibrate_cnr_sigma2, calibrate_d_free, model_from_spec,
+                          series_cnr, spec_tag)
 from width_debias import cnr as cnr_module
 from width_debias.cnr import (SERIES_FFT_CNR_MIN, _installed_fft_cnr_version,
                               _template_centres, _template_sigma2, _theil_sen,
@@ -822,7 +823,9 @@ def test_series_cnr_of_a_dip_is_negative_and_fails_every_frame_at_the_cutoff():
     assert record.pop(OppositeContrastWarning).filename == __file__   # points at the caller
     np.testing.assert_array_equal(down.cnr, -up.cnr)
     assert np.all(up.cnr >= 1.0) and np.all(down.cnr < 0.0)
-    _, w = msd_and_weights("subtract", sigma2, down.cnr, _analytic_lookup(), min_cnr=1.0)
+    # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
+    with pytest.warns(UnusableCNRWarning, match=f"1 of {exp.n_frames} frames has.*it is frame 0"):
+        _, w = msd_and_weights("subtract", sigma2, down.cnr, _analytic_lookup(), min_cnr=1.0)
     assert not np.any(w)                                   # every frame of the dip is left out
 
 
@@ -860,8 +863,33 @@ def test_a_frame_of_the_wrong_sign_fails_the_cutoff_under_either_contrast():
         flipped[wrong] *= -1.0
         res = series_cnr(flipped, exp.x, exp.times, model, contrast=contrast, **kw)
         assert res.cnr[wrong] < -1.0 and np.all(np.delete(res.cnr, wrong) >= 1.0)
-        _, w = msd_and_weights("subtract", sigma2, res.cnr, _analytic_lookup(), min_cnr=1.0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UnusableCNRWarning)   # the cutoff leaves it out
+            _, w = msd_and_weights("subtract", sigma2, res.cnr, _analytic_lookup(),
+                                   min_cnr=1.0)
         assert w[wrong] == 0.0 and np.all(np.delete(w, wrong) > 0.0)
+
+
+def test_a_frame_of_the_wrong_sign_is_left_out_without_a_cutoff():
+    """The series CNR flows into msd_and_weights and fit_D: with no cutoff, the frame
+    whose feature has the other sign is still left out, so D matches the fit without
+    it. Read at its negative CNR, the lookup would have subtracted its largest bias."""
+    from width_debias import fit_D, msd_and_weights
+    exp, model, peak, dip, sigma2, sigma = _peak_and_dip()
+    kw = dict(sigma2=sigma2, centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
+    wrong = 3
+    flipped = peak.copy()
+    flipped[wrong] *= -1.0
+    res = series_cnr(flipped, exp.x, exp.times, model, **kw)
+    assert res.cnr[wrong] < 0.0
+    lookup = _analytic_lookup()
+    with pytest.warns(UnusableCNRWarning, match="1 of .* frames has"):
+        msd, w = msd_and_weights("subtract", sigma2, res.cnr, lookup)
+    assert np.isnan(msd[wrong]) and np.all(np.isfinite(np.delete(msd, wrong)))
+    keep = np.arange(exp.n_frames) != wrong
+    msd_k, w_k = msd_and_weights("subtract", sigma2[keep], res.cnr[keep], lookup)
+    np.testing.assert_allclose(fit_D(exp.times, msd, w).D,
+                               fit_D(exp.times[keep], msd_k, w_k).D, rtol=1e-12)
 
 
 def test_contrast_one_is_the_default_and_a_peak_does_not_warn(reference):
@@ -964,8 +992,11 @@ def test_a_dip_whose_late_frames_fade_into_the_noise_still_warns():
         res = series_cnr(dip, exp.x, exp.times, model, sigma2=exp.nominal_sigma2,
                          centres=np.full(exp.n_frames, exp.mean), noise_level=sigma)
     assert 2 * np.count_nonzero(res.cnr <= -1.0) <= res.cnr.size     # not a majority
-    _, w = msd_and_weights("subtract", exp.nominal_sigma2, res.cnr, _analytic_lookup(),
-                           min_cnr=1.0)
+    # The cutoff leaves every frame out; the warning counts frame 0, the MSD origin.
+    assert res.cnr[0] < 0.0
+    with pytest.warns(UnusableCNRWarning, match=f"1 of {res.cnr.size} frames has.*it is frame 0"):
+        _, w = msd_and_weights("subtract", exp.nominal_sigma2, res.cnr, _analytic_lookup(),
+                               min_cnr=1.0)
     assert not np.any(w)
 
 
